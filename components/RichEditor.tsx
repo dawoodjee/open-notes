@@ -19,7 +19,12 @@ import { Box } from '@/components/ui/box';
 
 import { useTheme } from '@/contexts/ThemeContext';
 import { toEnrichedHtml } from '@/lib/notes/htmlMigrate';
-import { INTERACTION_EVENTS, isEdit } from '@/lib/notes/editGate';
+import {
+  INTERACTION_EVENTS,
+  RENDITION_WINDOW_MS,
+  isEdit,
+  isRemoteRendition,
+} from '@/lib/notes/editGate';
 import { FormatBar } from './FormatBar';
 import { TextStylePanel } from './TextStylePanel';
 import { PadStylePanel } from './PadStylePanel';
@@ -270,6 +275,12 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
    */
   const userActedRef = useRef(false);
   const gateArmedRef = useRef(false);
+  /**
+   * Until when change events are the editor DISPLAYING a version another
+   * device wrote (set by `applyRemote`, closed early by a key press). The
+   * native counterpart of the web gate -- see `isRemoteRendition`.
+   */
+  const renditionUntilRef = useRef(0);
   const editorWrapRef = useRef<View>(null);
 
   // A LAYOUT effect, and it has to be. React runs a child's passive effects
@@ -312,6 +323,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
         // next is an edit. Its button is outside the editor element, where the
         // interaction listeners cannot see it.
         userActedRef.current = true;
+        renditionUntilRef.current = 0;
         ref.current?.setValue(html);
       },
     }),
@@ -417,6 +429,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       // platform's serialisation. The next key press re-opens the gate before
       // its own change event (capture-phase listener).
       userActedRef.current = false;
+      renditionUntilRef.current = Date.now() + RENDITION_WINDOW_MS;
       ref.current?.setValue(next);
     },
     [rememberEcho]
@@ -485,6 +498,9 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       // a remote edit was applied). Saving it rewrote every note just by
       // opening it -- see lib/notes/editGate.ts.
       if (!isEdit({ armed: gateArmedRef.current, userActed: userActedRef.current })) return;
+      // Native has no armed gate, so without this every remote version the
+      // editor displays was saved back as this device's own edit.
+      if (isRemoteRendition({ now: Date.now(), renditionUntil: renditionUntilRef.current })) return;
 
       lastTypedAtRef.current = Date.now();
 
@@ -495,6 +511,10 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     },
     [rememberEcho]
   );
+
+  const handleKeyPress = useCallback(() => {
+    renditionUntilRef.current = 0;
+  }, []);
 
   const [styleState, setStyleState] = useState<OnChangeStateEvent | null>(null);
   const [barExpanded, setBarExpanded] = useState(false);
@@ -594,6 +614,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       // A toolbar button or shortcut is the person acting, and the bar sits
       // outside the editor element where the listeners cannot see the press.
       userActedRef.current = true;
+      renditionUntilRef.current = 0;
 
       /**
        * BODY IS NOT A FORMAT, it is the absence of one, and the editor has no
@@ -709,6 +730,9 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           onFocus={handleFocus}
           textShortcuts={LIST_SHORTCUTS}
           onChangeHtml={handleChangeHtml}
+          // A key press is a person: it ends the remote-rendition window at
+          // once, so the first keystroke after a remote apply still saves.
+          onKeyPress={handleKeyPress}
           onChangeState={handleChangeState}
           onChangeSelection={handleChangeSelection}
           onChangeText={handleChangeText}

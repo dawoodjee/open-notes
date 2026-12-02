@@ -922,3 +922,18 @@ export function normalizeHtml(html: string): string {
   walkChildren(body, out, null);
   return out.buf;
 }
+
+/*
+ * Native HTML is pretty-printed, so a nested list arrives with line breaks
+ * around it inside its item: `<li>a\n<ul>...</ul>\n</li>` (the normaliser
+ * itself also moves the break onto the item's text). The web item schema is
+ * `paragraph (list)?`, so ProseMirror keeps that break as a space in the
+ * paragraph and "a" silently becomes "a " the first time the note is edited
+ * on web. Whitespace holding a line break next to a list tag is formatting,
+ * never content: drop it. A typed space has no line break and is kept.
+ */
+export function trimNestedListWhitespace(html: string): string {
+  return html
+    .replace(/[ \t]*\n\s*(?=<(?:ul|ol)[\s>])/gi, '')
+    .replace(/(<\/(?:ul|ol)>)[ \t]*\n\s*(?=<\/li>)/gi, '$1');
+}

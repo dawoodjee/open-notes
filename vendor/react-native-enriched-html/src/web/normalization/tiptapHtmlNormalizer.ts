@@ -5,7 +5,7 @@ import {
   checkboxHtmlFromTiptap,
 } from './checkboxHtmlNormalizer';
 import { normalizeColorToHex } from './colorNormalizer';
-import { normalizeHtml } from './htmlNormalizer';
+import { normalizeHtml, trimNestedListWhitespace } from './htmlNormalizer';
 
 export function prepareHtmlForTiptap(
   html: string,
@@ -16,6 +16,7 @@ export function prepareHtmlForTiptap(
   if (useHtmlNormalizer) {
     html = normalizeHtml(html);
   }
+  html = trimNestedListWhitespace(html);
   html = checkboxHtmlForTiptap(html);
   html = html.replace(/<br\s*\/?>/gi, '<p></p>');
   return html;

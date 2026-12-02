@@ -374,6 +374,33 @@ style makes redundant.
 - Watching Android for flicker by eye. The editor is `flex: 1` and doesn't resize as you type.
 
 
+### Stage 20, after review: "indent puts text on the wrong line, and drops letters" (2026-12-02)
+
+Adam reported this from iOS and web while typing. There were three causes, and only one was about nesting itself.
+
+- **Web: a nested list sat beside its item, not below it.** "Fruit · Apples" on one row made Indent look like it moved the wrong line. Each item is a flex row, and the nested list now wraps onto its own line (`EnrichedText.css`).
+- **Web: native HTML left a trailing space on the parent item.** Pretty-printed `<li>xxx\n<ul>` read as "xxx ", and would have been saved that way on the first web edit. Fixed in `trimNestedListWhitespace` (htmlNormalizer, used by the editor input and the read-only view), with jest tests. Both web fixes are patch `0004`.
+- **iOS and Android: two devices with the same note open corrupted it.** This is the real cause of the wrong lines and lost letters.
+  - The native edit gate was unarmed, so a phone saved every remote version its editor displayed as if it had been typed there.
+  - The upload merge (`mergeBody`) then replayed the other device's edits onto a server copy that already held them, producing spliced HTML (`</ul>\n<</literifgh</p>` was caught in the log).
+  - Each echo reloaded the other editor mid-typing: the caret jumped to the end, so the next Outdent hit the last line, and text was trimmed. Adam's stray `asas>` and `/li>` lines are leftovers of this.
+  - Fixed in `RichEditor` with `isRemoteRendition` (`lib/notes/editGate.ts`): change events within 600 ms of applying a remote version aren't saved. A key press or toolbar button ends the window early. See the Decisions Log.
+
+**Run:**
+- **Before the fix, logged on both sides:** an iOS keystroke led to "SAVE on android", then an iOS reload and "SAVE on ios", every time.
+- **After the fix, both apps relaunched clean with the note open on both:** a 7-step iOS burst (Return, type, Indent, Return, type, Outdent, type) gave 21 saves, all from iOS and none from Android. Android showed the same structure ("Oranges" nested, "Limetree" outdented). The only Android save was the existing save that happens when a phone opens a note.
+- **Round trip with the new nested fixtures `fx-16`–`fx-19`** (`dev-docs/roundtrip/*-sdk55-vendored-echo-fix.jsonl`):
+  - iOS and Android: all four byte-identical to their seed, and every note matches the checkpoint logs except the test note edited during this work;
+  - web: all four clean, with no stray space.
+- **Library clone:** jest 487/487, typecheck clean.
+- **App:** tsc clean, 371/371 tests (4 new `isRemoteRendition` tests), lint 0 errors.
+- **Web, real keystrokes:** Tab and Shift-Tab nest and un-nest. That closes the "not run" item above.
+
+**Left as is:**
+- The note "iOS rule check" (dev stack) still holds damage from before the fix: `asas>`, `/li>`, "xx", and lost nesting.
+- `mergeBody` still splices HTML as text when two devices *genuinely* edit at once. That's a known MVP limit, now much rarer because devices no longer echo. It's not scheduled.
+- An item whose text is only a space, followed by a nested list, is flattened on web load. This is pre-existing and rare.
+
 ## Stage 21: Undo / redo (spike first)
 
 Measure two routes and escalate with a recommendation:
@@ -539,3 +566,9 @@ Listed so these don't evaporate:
 - **Decision (mine):** `androidExperimentalSynchronousEvents={false}`. It had been on since Stage 11.5 with no recorded reason. The library offers it only against flicker when the input *resizes*, and this editor is `flex: 1`.
 - **Consequence:** if any Android input flicker appears, this is the first suspect. To undo, set the prop back. That brings back the wrong formatting bar until #869 lands.
 
+### 2026-12-02 — Phones no longer save a remote version they are only displaying (decided without Adam; reversible)
+
+- **Found:** with one note open on two devices, each saved the other's edits back as its own. The upload merge then spliced them into broken HTML, which reloaded the typing device's editor mid-sentence. Details are in the Stage 20 section, "after review".
+- **Decision (mine):** a 600 ms "rendition window" after `applyRemote`, in which change events aren't saved (`isRemoteRendition`). A key press or toolbar button ends it at once.
+  - I didn't use `onKeyPress` as a full native gate, because dictation, autocorrect and paste may not fire it, and a missing event would silently drop an edit.
+- **Consequence:** an edit made with no key press inside those 600 ms isn't saved on its own; the next keystroke saves the whole document. It's narrow, because a remote apply only happens after 1.5 s without typing. To undo, set `RENDITION_WINDOW_MS` to 0.

@@ -1,0 +1,35 @@
+{"id": "fx-01-title-body", "rendered": "<html>\n<h1>Groceries</h1>\n<p>Things for the weekend</p>\n</html>"}
+{"id": "fx-02-headings", "rendered": "<html>\n<h1>Title</h1>\n<h2>Heading</h2>\n<h3>Subheading</h3>\n<p>Body</p>\n</html>"}
+{"id": "fx-03-marks", "rendered": "<html>\n<p><b>bold</b> <i>italic</i> <u>under</u> <s>strike</s> <b><i>both</i></b></p>\n</html>"}
+{"id": "fx-04-bullets", "rendered": "<html>\n<ul>\n<li>Milk</li>\n<li>Eggs</li>\n<li>Bread</li>\n</ul>\n</html>"}
+{"id": "fx-05-numbered", "rendered": "<html>\n<ol>\n<li>One</li>\n<li>Two</li>\n</ol>\n</html>"}
+{"id": "fx-06-checklist", "rendered": "<html>\n<ul data-type=\"checkbox\">\n<li checked>Done</li>\n<li>Not done</li>\n</ul>\n</html>"}
+{"id": "fx-07-quote", "rendered": "<html>\n<blockquote>\n<p>Quoted line</p>\n</blockquote>\n</html>"}
+{"id": "fx-08-codeblock", "rendered": "<html>\n<codeblock>\n<p>const a = 1;</p>\n<p>const b = 2;</p>\n</codeblock>\n</html>"}
+{"id": "fx-09-inline-code-link", "rendered": "<html>\n<p>Run <code>npm test</code> then see <a href=\"https://example.com\">docs</a></p>\n</html>"}
+{"id": "fx-10-entities", "rendered": "<html>\n<p>Fish &amp; chips &lt;3 \"quoted\" it's 5 &gt; 4</p>\n</html>"}
+{"id": "fx-11-empty-paragraphs", "rendered": "<html>\n<h1>Gaps</h1>\n<br>\n<p>after a blank line</p>\n<br>\n<p>end</p>\n</html>"}
+{"id": "fx-12-spaces-unicode", "rendered": "<html>\n<p>two  spaces, nbsp&nbsp;here, emoji \ud83c\udf73, accents caf\u00e9</p>\n</html>"}
+{"id": "fx-13-empty-note", "rendered": "<html>\n<h1></h1>\n</html>"}
+{"id": "fx-14-plain-legacy", "rendered": "<html>\n<p>Plaintextfrombeforetheeditorsecondline</p>\n</html>"}
+{"id": "fx-15-tentap-legacy", "rendered": "<html>\n<h1>Old note</h1>\n<p>From TenTap</p>\n<ul>\n<li>item </li>\n</ul>\n</html>"}
+{"id": "fx-16-nested-then-paragraph", "rendered": "<html>\n<p>alpha</p>\n<ul>\n<li>xxx<ul>\n<li>hello</li>\n<li>Ru</li>\n</ul>\n</li>\n</ul>\n<p>after</p>\n</html>"}
+{"id": "fx-17-nested-highlight", "rendered": "<html>\n<ul>\n<li>xxx<ul>\n<li><span style=\"color: #DD002A; background-color: #DD002A33;\">hello</span></li>\n</ul>\n</li>\n</ul>\n</html>"}
+{"id": "fx-18-nested-then-sibling", "rendered": "<html>\n<ul>\n<li>a<ul>\n<li>b<ul>\n<li>c</li>\n</ul>\n</li>\n</ul>\n</li>\n<li>d</li>\n</ul>\n</html>"}
+{"id": "fx-19-nested-mixed", "rendered": "<html>\n<ol>\n<li>one<ul data-type=\"checkbox\">\n<li checked>done</li>\n<li>todo</li>\n</ul>\n</li>\n<li>two</li>\n</ol>\n</html>"}
+{"id": "0dd98c24-b248-4413-86d2-632928d724bc", "rendered": "<html>\n<h1>Star test</h1>\n<ul>\n<li>Bullet</li>\n</ul>\n<p>second</p>\n</html>"}
+{"id": "221671aa-187f-43e5-8f3e-d0e748da5db8", "rendered": "<html>\n<p>Android check</p>\n<ul>\n<li>one</li>\n<li>two</li>\n</ul>\n<p>After list</p>\n</html>"}
+{"id": "2902c6fa-3125-4e64-81cc-a6035df56f16", "rendered": "<html>\n<h1>SDK55 check</h1>\n<ul>\n<li>one</li>\n<li>two</li>\n</ul>\n<p>After list</p>\n</html>"}
+{"id": "46b0d0e3-b04e-4369-91c1-71b60ee14b66", "rendered": "<html>\n<h1>Ship notes</h1>\n<br>\n<ul>\n<li>Ship stage 11 this week, and 12, THrough to 15, 16, all of them!</li>\n<li></li>\n<li></li>\n</ul>\n</html>"}
+{"id": "50083328-e2f1-459b-aad5-4e707142cafb", "rendered": "<html>\n<h1>Fresh <span style=\"color: #A740DB; background-color: #A740DB33;\">start</span></h1>\n</html>"}
+{"id": "570d331a-89b9-423f-bf67-efcb853d5839", "rendered": "<html>\n<p>Hello title</p>\n<p>body line</p>\n</html>"}
+{"id": "6f0b89e9-76b2-4230-86fe-cb725388fe79", "rendered": "<html>\n<h1>Title</h1>\n<br>\n<ul>\n<li>Item</li>\n<li>On </li>\n<li></li>\n</ul>\n</html>"}
+{"id": "91285ad4-0de1-4e36-b09e-d967746182b5", "rendered": "<html>\n<h1>realtime native editor</h1>\n</html>"}
+{"id": "a212dba8-ca80-4c38-bd70-bcddb5f60978", "rendered": "<html>\n<h1>Rule title</h1>\n<p>Body text</p>\n<p>* Star</p>\n<br>\n<ol>\n<li>Num</li>\n</ol>\n<p>after</p>\n</html>"}
+{"id": "ab384853-b33e-432f-ba2a-f9bc1602d18c", "rendered": "<html>\n<p>R</p>\n<p>Lklkrrrrrrrrrrrrrrrrrrrrrrrrrrr</p>\n</html>"}
+{"id": "b67f935d-6f20-45d0-b789-041ab0a76db3", "rendered": "<html>\n<h1>Hello title</h1>\n<p>Body lin more words</p>\n</html>"}
+{"id": "b832d487-e7b6-429a-a328-aa3b9d5a962a", "rendered": "<html>\n<h1>Imported on Android</h1>\n<p>This note came from a zip.</p>\n<ul data-type=\"checkbox\">\n<li>a task</li>\n<li checked>a done task</li>\n</ul>\n<p><b>bold</b> and <i>italic</i></p>\n</html>"}
+{"id": "c15d29d8-7237-4fb4-a624-e0ed35e0b70f", "rendered": "<html>\n<h1>Grocery list</h1>\n<p>Milk, eggs, bread, butter</p>\n<p>Asd</p>\n</html>"}
+{"id": "d0aa59b7-3ecd-483c-aa96-9ef72014ccdf", "rendered": "<html>\n<ul>\n<li>hi</li>\n<li> </li>\n</ul>\n</html>"}
+{"id": "edadd3eb-aef9-4c3a-8c7c-20d74b04ccc6", "rendered": "<html>\n<h1>asd</h1>\n<p>Asd</p>\n</html>"}
+{"id": "f1a94853-1663-4b17-b72a-3de030f2590f", "rendered": "<html>\n<h1>iOS rule check</h1>\n<p>Second line</p>\n<p>alpha</p>\n<p>asas&gt; </p>\n<p>/li&gt; </p>\n<p>xx</p>\n<ul>\n<li><span style=\"color: #DD002A; background-color: #DD002A33;\">hello</span></li>\n<li>inted</li>\n<li>Ru</li>\n<li>Kiwi</li>\n<li>Lemonade</li>\n<li>Melon</li>\n<li>Fig</li>\n<li>Pearyzz<ul>\n<li>Oranges</li>\n</ul>\n</li>\n<li>Limetree</li>\n</ul>\n<br>\n<br>\n<ul>\n<li>Grapes<ul>\n<li>Limey</li>\n<li>Date<ul>\n<li>Alpha</li>\n</ul>\n</li>\n<li>Beta</li>\n</ul>\n</li>\n</ul>\n</html>"}

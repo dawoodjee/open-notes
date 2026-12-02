@@ -39,3 +39,35 @@ export const INTERACTION_EVENTS = [
   'compositionstart',
   'pointerdown',
 ] as const;
+
+/**
+ * How long after the app pushes another device's version into the editor its
+ * change events count as the editor DISPLAYING that version, not as typing.
+ *
+ * WHY NATIVE NEEDS THIS. `isEdit` is unarmed on native, so every change event
+ * there is an edit -- including the ones the editor fires when `applyRemote`
+ * calls `setValue`. That saved each remote edit straight back as if this
+ * device had made it, and the upload merge (lib/powersync/mergeBody.ts) then
+ * replayed the other device's changes on top of a server copy that already
+ * held them. Two devices with one note open fed each other spliced HTML --
+ * `<</literifgh</p>` -- and every echo reloaded the other editor mid-typing,
+ * jumping the caret to the end (Stage 20, iOS + Android, logged both sides).
+ *
+ * A window, not "the next event": iOS fires two change events per setValue
+ * (a flattened intermediate, then the document), and a count would be wrong
+ * the day that changes. 600 ms is generous for those -- they arrive within a
+ * frame or two -- and short against the 1.5 s of idle a remote apply already
+ * waits for. A key press closes it early, so typing is never withheld.
+ */
+export const RENDITION_WINDOW_MS = 600;
+
+/** Is this change event the editor displaying an applied remote version? */
+export function isRemoteRendition({
+  now,
+  renditionUntil,
+}: {
+  now: number;
+  renditionUntil: number;
+}): boolean {
+  return now < renditionUntil;
+}

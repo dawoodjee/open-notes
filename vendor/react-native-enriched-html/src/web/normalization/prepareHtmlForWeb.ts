@@ -1,4 +1,4 @@
-import { normalizeHtml } from './htmlNormalizer';
+import { normalizeHtml, trimNestedListWhitespace } from './htmlNormalizer';
 import { withBaseFontFamilyFallback } from '../styleConversion/enrichedStyleToCSSVariables';
 
 export function prepareHtmlForWeb(
@@ -8,6 +8,8 @@ export function prepareHtmlForWeb(
   if (useHtmlNormalizer) {
     html = normalizeHtml(html);
   }
+
+  html = trimNestedListWhitespace(html);
 
   const parser = new DOMParser();
   const doc = parser.parseFromString(html, 'text/html');

@@ -25,6 +25,9 @@ Ours, in order:
 - `0003`: the same normaliser fix in C (`cpp/parser/GumboNormalizer.c`), used by iOS and Android.
 
   Upstream's normaliser, on by default (`useHtmlNormalizer`), pours a nested list's items into the parent list. That flattens every nested list on load, on all three platforms. The PRs say they don't cover the normaliser.
+- `0004`: **web reads native nesting cleanly**:
+  - the nested list wraps below its item's text instead of beside it (CSS);
+  - `trimNestedListWhitespace` stops pretty-printed `<li>a\n<ul>` reading as "a ".
 
 **Stored form, on every platform:** `<ul><li>a<ul><li>b</li></ul></li></ul>`. It's standard HTML, and the form both PRs write. Checklists nest as `<ul data-type="checkbox">`.
 
@@ -42,7 +45,7 @@ Ours, in order:
 
 ## Tests (run in a clone, not here)
 
-- The library's jest suite: 484 tests, including `src/web/__tests__/nestedLists.test.tsx`.
+- The library's jest suite: 487 tests, including `src/web/__tests__/nestedLists.test.tsx`.
 - `yarn typecheck:lib`.
 - `cpp/tests/GumboParserTest.cpp`: 211 checks, including `NestedListsStayInsideTheirItem`.
 
@@ -50,7 +53,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-3]*.patch`.
+3. `git am ../react-native-enriched-html.patches/000[1-4]*.patch`.
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm

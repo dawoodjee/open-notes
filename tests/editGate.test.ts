@@ -1,5 +1,5 @@
 import { describe, it, expect } from './harness';
-import { INTERACTION_EVENTS, isEdit } from '../lib/notes/editGate';
+import { INTERACTION_EVENTS, RENDITION_WINDOW_MS, isEdit, isRemoteRendition } from '../lib/notes/editGate';
 
 describe('isEdit — did a person cause this change event?', () => {
   it('armed, nobody has acted: a rendition, not an edit', () => {
@@ -24,5 +24,25 @@ describe('INTERACTION_EVENTS', () => {
     for (const name of ['keydown', 'beforeinput', 'paste', 'cut', 'drop', 'compositionstart', 'pointerdown']) {
       expect((INTERACTION_EVENTS as readonly string[]).includes(name)).toBe(true);
     }
+  });
+});
+
+describe('isRemoteRendition — the editor displaying another device\'s version', () => {
+  it('inside the window after a remote apply: a rendition, not saved', () => {
+    expect(isRemoteRendition({ now: 1000, renditionUntil: 1000 + RENDITION_WINDOW_MS })).toBe(true);
+  });
+
+  it('once the window has passed: an edit again', () => {
+    expect(isRemoteRendition({ now: 1000 + RENDITION_WINDOW_MS, renditionUntil: 1000 + RENDITION_WINDOW_MS })).toBe(false);
+  });
+
+  it('no remote apply yet (window 0): never a rendition', () => {
+    expect(isRemoteRendition({ now: 5, renditionUntil: 0 })).toBe(false);
+  });
+
+  it('the window is shorter than the idle a remote apply waits for', () => {
+    // RichEditor holds a remote edit until 1.5 s after the last keystroke, so
+    // a window this short cannot swallow typing that was already under way.
+    expect(RENDITION_WINDOW_MS < 1500).toBe(true);
   });
 });
