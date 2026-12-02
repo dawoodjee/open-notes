@@ -3,7 +3,7 @@
 **Governs:** iteration 3 only. Iteration 2 is closed; its plan and Decisions Log
 (`iteration-2-build-plan.md`) are history but still explain the code they built.
 
-**Status (2026-12-02):** Stages 17 and 18 merged. **Stage 19 (colour)** in progress on `stage-19-colour`.
+**Status (2026-12-02):** Stages 17 and 18 merged. **Stage 19 (colour)** built on `stage-19-colour`, awaiting Adam's review.
 
 **The goal, in Adam's words:** "we want to copy the apple notes editing
 experience." Concretely: the first line is automatically a Title, Enter on an
@@ -269,6 +269,51 @@ To capture:
   - that markup goes into the stored format;
   - what Markdown export does with colour: drop it, or keep inline HTML.
 
+  Both are decided; see the Decisions Log, 2026-12-02.
+
+### Phase 0: Apple's colour spec (macOS Notes, 2026-12-02)
+
+| Behaviour | Apple Notes |
+|---|---|
+| Controls | The Aa panel's top row: a highlighter, then a dot showing the current hue (`macos-aa-panel-on-body-line.jpg`). The dot is a **"Highlight color"** menu. Apple has **no separate text colour**. |
+| Hues | Five: Purple, Pink, Orange, Mint, Blue (`macos-highlight-colour-menu.jpg`). There is no "none"; you remove a highlight with the highlighter. |
+| What a highlight looks like | The text is drawn in the hue, with a translucent tint of the same hue behind it (`macos-highlight-pink-and-mint.jpg`). |
+| Picking a hue | Applies it to the selection straight away, and makes it the current hue. |
+| Highlighter on text already in the current hue | Removes the highlight. |
+| Highlighter on text in another hue | Switches it to the current hue. A second press then removes it. |
+
+### Stage 19 checkpoint (2026-12-02)
+
+**Built:**
+- `lib/notes/colourPalette.ts`: the five hues, `highlightStyle`, `hueOf`, and `highlighterAction` (Apple's rule).
+- `components/HueSwatches.tsx`: the swatch row, and the dot glyph in the current hue.
+- `RichEditor.tsx`: the highlighter and `pickHue`, both through `setStyle`. The current hue is remembered while the app runs.
+- `FormatBar`: the swatch row replaces the bar's buttons, with a back chevron.
+- `TextStylePanel` and `PadStylePanel`: the swatch row expands under the marks.
+- `highlight` and `textColor` (now labelled "Highlight colour") have left `UNSUPPORTED`.
+
+**Hues** (each passes ≥ 3:1 on its own tint, on #FBFBFD and on #0A0A0C, enforced by the test): Purple `#A740DB`, Pink `#DD002A`, Orange `#A96300`, Mint `#00817B`, Blue `#006EE7`, with the tint at `33` (20%). Orange and Mint are darker than Apple's, because Apple's light-mode values don't reach 3:1 on our light page.
+
+**Alpha.** All three platforms write `#RRGGBBAA` (`EnrichedColorParser.colorToHex`, `UIColor hexString`, `normalizeColorToHex`), so Phase 1 was folded into the device checks below.
+
+**Run:**
+- `npx tsc --noEmit` is clean. `npm test` passes 363/363: 10 new palette tests and 1 Markdown export test. `npx expo lint` reports 0 errors.
+- **Web (light):**
+  - Mint on "star" was stored as `<span style="color: #00817B; background-color: #00817B33">`.
+  - After a page reload it was still Mint, and the highlighter read as on.
+  - With the current hue Purple, the highlighter switched the selected letter to `#A740DB`; pressed again, the span was removed.
+- **iOS Simulator (dark):**
+  - The bar showed the highlighter and the dot. The dot swapped the bar for the 5 swatches, and Pink applied to "hello".
+  - After `simctl terminate` and a relaunch, the note reopened with pink text on a translucent tint, so the alpha survived iOS's own save and parse.
+- **Android emulator `notes_b` (dark):**
+  - The highlighter applied Purple to "start".
+  - After `am force-stop` and a relaunch, it reopened purple on a translucent tint.
+- The stored bodies are encrypted (`enc:v1:`), so the markup on iOS and Android was checked by re-rendering it, not by reading the database.
+
+**Not run:**
+- iPad `PadStylePanel` on a device. It typechecks and shares `HueSwatches`, but wasn't opened.
+- The highlighter's remove path on native. It's the same JS rule as web, which was exercised.
+
 ## Stage 20: Nested lists / indent (spike first)
 
 Measure three options and escalate with costs:
@@ -402,3 +447,31 @@ Listed so these don't evaporate:
 - **Consequence accepted:**
   - Until Stage 20, `- ` and `* ` both make dotted lists.
   - After it, a phone on an older build turns a dashed list back into dots when it edits that note.
+
+### 2026-12-02 — Colour: a fixed palette, stored as the editor writes it; export drops it
+
+- **What 1.3 stores (read from its serializers):** the same markup on all three platforms, `<span style="color: #hex; background-color: #hex;">`.
+  - Android: `EnrichedParser.java`, the `EnrichedCustomStyleSpan` branch.
+  - iOS: `HtmlParser.mm`, `CustomStyle`.
+  - Web: `EnrichedCustomStyle.ts`, normalised to hex by `tiptapHtmlNormalizer.ts`.
+- **Decision (Adam):** a fixed Apple-style palette, each colour checked for contrast on both the light and dark backgrounds, stored exactly as the editor writes it.
+  - Highlights are translucent if alpha survives the iOS and Android round trip; otherwise soft solid shades.
+  - Rejected: swapping colours per theme at display time. Phones save a note when they open it, so the stored hex would change with each device's theme.
+  - Rejected: a free colour picker, which lets text become unreadable in the other theme.
+- **Markdown export (Adam):** drop colour. That's what `lib/dataio/htmlToMarkdown.ts` already does (`span` is in `TRANSPARENT`), so there's no change.
+- **Consequence accepted:**
+  - Colours don't adapt to the theme, so each palette entry is a compromise between light and dark.
+  - Exported Markdown loses all colour and highlight.
+  - The palette's hex values become stored data: changing one later leaves old notes in the old shade.
+
+### 2026-12-02 — Colour copies Apple: one highlighter, five hues, no text colour
+
+- **Decision (Adam):** copy Apple exactly (spec: Stage 19 Phase 0).
+  - There is one highlighter plus a hue picker: Purple, Pink, Orange, Mint, Blue.
+  - The dimmed "Text colour" button becomes the hue dot.
+  - This replaces the approved plan's separate text-colour palette and its "none" swatch.
+- **Stored form:** a highlight is `<span style="color: <hue>; background-color: <translucent hue>;">`. That's the library's own markup, as already decided.
+- **Consequence accepted:**
+  - No free text colour. Text can only be coloured as part of a highlight.
+  - One palette of five hues has to read on both themes.
+

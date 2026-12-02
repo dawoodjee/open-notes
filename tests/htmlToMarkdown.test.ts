@@ -23,6 +23,12 @@ describe('htmlToMarkdown — every construct the editor stores', () => {
     expect(md('<html><p><u>sample text</u></p></html>')).toBe('<u>sample text</u>\n');
   });
 
+  it('a highlight exports as its plain text (Markdown has no colour; Decisions Log 2026-12-02)', () => {
+    expect(
+      md('<html><p>a <span style="color: #00817B; background-color: #00817B33;">mint</span> word</p></html>')
+    ).toBe('a mint word\n');
+  });
+
   it('nested marks', () => {
     expect(md('<html><p><b><i>both</i></b></p></html>')).toBe('***both***\n');
   });

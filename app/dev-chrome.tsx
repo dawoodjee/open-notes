@@ -159,6 +159,8 @@ function Harness() {
             onClose={() => setStyleOpen(false)}
             active={active}
             onRun={runFixture}
+            hue="purple"
+            onPickHue={(key) => note(`hue ${key}`)}
             top={BAR_HEIGHT - 8}
           />
           <ScrollView

@@ -1,4 +1,4 @@
-import React, { useCallback, useRef } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text as RNText, View } from 'react-native';
 import {
   Bold,
@@ -9,13 +9,14 @@ import {
   List,
   ListChecks,
   ListOrdered,
-  Palette,
   Quote,
   Strikethrough,
   Underline,
 } from 'lucide-react-native';
 
 import { IconButton, IconButtonGroup } from './IconButton';
+import { HUE_DOT, HueSwatches } from './HueSwatches';
+import type { HueKey } from '@/lib/notes/colourPalette';
 import { isSupported, type ToolKey } from '@/lib/notes/toolbarContext';
 import { activeTextStyle } from '@/lib/notes/paragraphStyle';
 
@@ -59,7 +60,8 @@ const INLINE: { key: ToolKey; icon: React.ComponentType<any>; label: string }[] 
 
 const MARKS: { key: ToolKey; icon: React.ComponentType<any>; label: string }[] = [
   { key: 'highlight', icon: Highlighter, label: 'Highlight' },
-  { key: 'textColor', icon: Palette, label: 'Text colour' },
+  // Apple's dot: which hue the highlighter uses; drawn per hue in `group`.
+  { key: 'textColor', icon: Highlighter, label: 'Highlight colour' },
 ];
 
 const LISTS: { key: ToolKey; icon: React.ComponentType<any>; label: string }[] = [
@@ -79,12 +81,30 @@ export interface PadStylePanelProps {
   active: Partial<Record<ToolKey, boolean>>;
   blocked?: Partial<Record<ToolKey, boolean>>;
   onRun: (key: ToolKey) => void;
+  /** The highlighter's current hue, and how to pick another. */
+  hue: HueKey;
+  onPickHue: (key: HueKey) => void;
   /** Distance from the top of the editor to the underside of the bar. */
   top: number;
 }
 
-export function PadStylePanel({ open, onClose, active, blocked, onRun, top }: PadStylePanelProps) {
+export function PadStylePanel({
+  open,
+  onClose,
+  active,
+  blocked,
+  onRun,
+  hue,
+  onPickHue,
+  top,
+}: PadStylePanelProps) {
   const paragraph = activeTextStyle(active);
+
+  // The hue row expands under the marks row; closed whenever the panel is.
+  const [huesOpen, setHuesOpen] = useState(false);
+  useEffect(() => {
+    if (!open) setHuesOpen(false);
+  }, [open]);
 
   /**
    * Scroll the ACTIVE pill into view when the panel opens.
@@ -119,17 +139,17 @@ export function PadStylePanel({ open, onClose, active, blocked, onRun, top }: Pa
       {items.map(({ key, icon, label }) => (
         <IconButton
           key={key}
-          icon={icon}
+          icon={key === 'textColor' ? HUE_DOT[hue] : icon}
           label={label}
           surface="none"
-          selected={active[key] === true}
+          selected={key === 'textColor' ? huesOpen : active[key] === true}
           disabled={!isSupported(key) || blocked?.[key] === true}
           disabledReason={
             !isSupported(key)
               ? 'Not available in this editor yet'
               : 'Not available where the cursor is'
           }
-          onPress={() => onRun(key)}
+          onPress={() => (key === 'textColor' ? setHuesOpen((v) => !v) : onRun(key))}
         />
       ))}
     </IconButtonGroup>
@@ -209,6 +229,18 @@ export function PadStylePanel({ open, onClose, active, blocked, onRun, top }: Pa
             {group(LISTS)}
           </View>
         </View>
+
+        {huesOpen ? (
+          <View className="bg-foreground/10 rounded-2xl items-center">
+            <HueSwatches
+              current={hue}
+              onPick={(key) => {
+                onPickHue(key);
+                setHuesOpen(false);
+              }}
+            />
+          </View>
+        ) : null}
 
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <View className="bg-foreground/10 rounded-2xl px-1 py-0.5">{group(NESTING)}</View>
