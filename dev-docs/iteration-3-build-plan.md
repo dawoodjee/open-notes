@@ -99,6 +99,51 @@ the set are where the risk is, and only a build on each platform tells.
    - Swipes work under a real finger.
    - The round-trip diff is empty or explained.
 
+### Stage 17: findings from the 1.1.1 baseline (2026-12-02)
+
+The harness is `app/dev-roundtrip.tsx`. Its 15 fixtures plus every dev note ran
+on each platform, and the outputs are in `dev-docs/roundtrip/<platform>-enriched-1.1.1.jsonl`.
+Each run was written to file by a local collector (POST to `127.0.0.1:8765`;
+Android needs `adb reverse tcp:8765 tcp:8765`), never copied from a log. A hand
+copy taken from the Metro log was compared against it: 21 of 22 lines matched,
+and the one mismatch was a real change explained below.
+
+**Existing renditions, before any upgrade.** Each of these is what a note turns
+into the moment it is opened on that platform. Native saves it, because its
+edit gate is unarmed.
+
+- **Web:**
+  - empty paragraphs become runs of `<br>`;
+  - plain-text line breaks collapse to spaces;
+  - a legacy TenTap list grows an extra empty `<li>`;
+  - double spaces collapse.
+- **iOS:**
+  - **entities are double-encoded.** `&quot;` becomes `&amp;quot;`, and
+    `&nbsp;` (which web emits) becomes visible `&nbsp;` text;
+  - a plain-text legacy body loses **every space**
+    ("Plaintextfrombeforetheeditor…");
+  - a body written on Android re-serialises with different line breaks.
+- **Android:**
+  - **an empty note's `<h1></h1>` is dropped entirely**, so the first line
+    typed in a new note on Android is Body, not Title. This is a direct cause of
+    "the title isn't automatically H1", and Stage 18 must cover it;
+  - accents and emoji become numeric entities (`caf&#233;`, `&#127859;`), and a
+    non-breaking space becomes `&#160;`;
+  - `<b><i>` is reordered to `<i><b>`;
+  - double spaces collapse.
+
+**A false alarm, recorded so it isn't re-raised.** Between two runs, note
+`d0aa…` changed from `<li></li>` to `<li> </li>` without any typing. The server's
+`updated_at` was 2026-10-13, so it was not a local rewrite. The simulator had
+been off since October and synced the server's newer copy down on launch, along
+with a note imported on Android (`b832…`). Opening the "Title" note in the real
+editor without typing did NOT change it.
+
+**What this means for the rest of Stage 17:** even before 1.3, the three
+platforms serialise the same note differently. The native edit gate should
+probably be armed regardless of the 1.3 diff. That decision is taken with the
+diff in hand.
+
 ## Stage 18: Apple Notes editing behaviours
 
 **Phase 0: the spec comes from Apple Notes itself.**
