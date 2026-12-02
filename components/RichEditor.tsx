@@ -724,7 +724,14 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
             fontSize: 17,
             lineHeight: 24,
           }}
-          androidExperimentalSynchronousEvents
+          // OFF (Stage 20). With synchronous events Android delivered the
+          // editor's state events out of order: the library dispatched
+          // "list inactive" then "list active" 21 ms apart and JS kept the
+          // first, so on a list item the bar showed plain-text controls (no
+          // indent/outdent). Measured with logs on both sides. The library
+          // only offers it against flicker when the input RESIZES, and this
+          // editor is flex:1 -- it never resizes as you type.
+          androidExperimentalSynchronousEvents={false}
           cursorColor="#84cc16"
           selectionColor="#84cc1655"
           placeholderTextColor={muted}
