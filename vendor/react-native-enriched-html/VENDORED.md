@@ -34,6 +34,10 @@ Ours, in order:
 - **Types:** they come from `lib/typescript/`, declaration files generated in the clone with `npx tsc -p tsconfig.build.json --noEmit false --declaration --emitDeclarationOnly --outDir <dir>`.
   - Why not from `src/`: the app's `tsc` would then typecheck the library's source against the app's React Native types. NativeWind widens `style.cursor` to `string` there, which fails three library files that are correct on their own terms.
   - Regenerate the declarations whenever `src/` changes.
+- **Native glue:** `android/generated` and `ios/generated` are React Native's codegen output for the component spec (`src/spec`). Upstream generates them at publish time (`includesGeneratedCode: true`), so they aren't in git.
+  - Here they come from the app's own React Native: `node node_modules/react-native/scripts/generate-codegen-artifacts.js -p vendor/react-native-enriched-html -t all -s library`.
+  - Regenerate whenever `src/spec` changes. The PRs changed it, adding `indentList`, `outdentList` and `depth`.
+- **Kept for the podspec:** `author` and `homepage`, which `ReactNativeEnrichedHtml.podspec` reads.
 - **Left out:** scripts, dev dependencies, example apps and docs.
 
 ## Tests (run in a clone, not here)
@@ -47,7 +51,7 @@ Ours, in order:
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
 3. `git am ../react-native-enriched-html.patches/000[1-3]*.patch`.
-4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript`, and re-apply the `package.json` edits described above.
+4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm
 

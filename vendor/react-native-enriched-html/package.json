@@ -85,5 +85,15 @@
   "peerDependencies": {
     "react": "*",
     "react-native": ">=0.82.0"
-  }
+  },
+  "author": "Software Mansion <contact@swmansion.com> (https://swmansion.com)",
+  "homepage": "https://enriched.swmansion.com/html",
+  "bugs": {
+    "url": "https://github.com/software-mansion/react-native-enriched-html/issues"
+  },
+  "keywords": [
+    "react-native",
+    "ios",
+    "android"
+  ]
 }
