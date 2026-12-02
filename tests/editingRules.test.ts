@@ -4,33 +4,33 @@
  * shapes come from.
  */
 import { describe, it, expect } from './harness';
-import { LIST_SHORTCUTS, needsTitleOnOpen } from '../lib/notes/editingRules';
+import { LIST_SHORTCUTS, needsTitle } from '../lib/notes/editingRules';
 
-describe('needsTitleOnOpen', () => {
+describe('needsTitle', () => {
   it('Android: an empty note that lost its <h1> seed gets one', () => {
     // What Android's parser hands back for the `<html>\n<h1></h1>\n</html>` seed.
-    expect(needsTitleOnOpen('<html>\n</html>')).toBe(true);
-    expect(needsTitleOnOpen('<html></html>')).toBe(true);
-    expect(needsTitleOnOpen('')).toBe(true);
+    expect(needsTitle('<html>\n</html>')).toBe(true);
+    expect(needsTitle('<html></html>')).toBe(true);
+    expect(needsTitle('')).toBe(true);
   });
 
   it('a blank body line or a zero-width anchor is still empty', () => {
-    expect(needsTitleOnOpen('<html>\n<p></p>\n</html>')).toBe(true);
-    expect(needsTitleOnOpen('<html>\n<p>​</p>\n</html>')).toBe(true);
-    expect(needsTitleOnOpen('<html><br></html>')).toBe(true);
+    expect(needsTitle('<html>\n<p></p>\n</html>')).toBe(true);
+    expect(needsTitle('<html>\n<p>​</p>\n</html>')).toBe(true);
+    expect(needsTitle('<html><br></html>')).toBe(true);
   });
 
   it('NEVER when the heading survived — toggling would turn it off', () => {
     // iOS and web keep the seed.
-    expect(needsTitleOnOpen('<html>\n<h1></h1>\n</html>')).toBe(false);
-    expect(needsTitleOnOpen('<html><h1></h1></html>')).toBe(false);
-    expect(needsTitleOnOpen('<html><h1>​</h1></html>')).toBe(false);
+    expect(needsTitle('<html>\n<h1></h1>\n</html>')).toBe(false);
+    expect(needsTitle('<html><h1></h1></html>')).toBe(false);
+    expect(needsTitle('<html><h1>​</h1></html>')).toBe(false);
   });
 
   it('NEVER when there is text, whatever style it is in', () => {
-    expect(needsTitleOnOpen('<html>\n<p>Body first, on purpose</p>\n</html>')).toBe(false);
-    expect(needsTitleOnOpen('<html>\n<ul>\n<li>Milk</li>\n</ul>\n</html>')).toBe(false);
-    expect(needsTitleOnOpen('<html>\n<h1>Groceries</h1>\n</html>')).toBe(false);
+    expect(needsTitle('<html>\n<p>Body first, on purpose</p>\n</html>')).toBe(false);
+    expect(needsTitle('<html>\n<ul>\n<li>Milk</li>\n</ul>\n</html>')).toBe(false);
+    expect(needsTitle('<html>\n<h1>Groceries</h1>\n</html>')).toBe(false);
   });
 });
 

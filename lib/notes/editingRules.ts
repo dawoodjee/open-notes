@@ -15,10 +15,12 @@
 import { isBlankNote } from '@/types/note';
 
 /**
- * Does a note that has just been opened need its first line made a Title?
+ * Does this note need its first line made a Title?
  *
- * APPLE NOTES: a new note's first line is a Title -- read back from Notes as
- * `<h1>Groceries</h1>` (Phase 0, 2026-12-02).
+ * Asked at two moments, both Apple Notes behaviour (Phase 0, 2026-12-02):
+ * when a note is opened (a new note's first line is a Title -- read back from
+ * Notes as `<h1>Groceries</h1>`), and when its text has just been cleared
+ * (select all, delete, type: the first line is a Title again).
  *
  * WHY THIS IS NEEDED AT ALL. New notes are seeded `<h1></h1>`
  * (lib/notes/htmlMigrate.ts), and on iOS and web that is enough. Android's
@@ -32,7 +34,7 @@ import { isBlankNote } from '@/types/note';
  * there means the seed survived (iOS, web) and toggling would turn it OFF --
  * the editor's toggles are their own inverse.
  */
-export function needsTitleOnOpen(html: string): boolean {
+export function needsTitle(html: string): boolean {
   // The editor anchors empty blocks on a zero-width space; it is not content.
   const visible = html.replace(/​/g, '');
   if (!isBlankNote(visible)) return false;
