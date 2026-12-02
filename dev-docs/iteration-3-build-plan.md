@@ -3,7 +3,7 @@
 **Governs:** iteration 3 only. Iteration 2 is closed; its plan and Decisions Log
 (`iteration-2-build-plan.md`) are history but still explain the code they built.
 
-**Status (2026-12-02):** Stage 17 merged. **Stage 18 (Apple Notes editing) built** on `stage-18-apple-notes-editing`, awaiting Adam's review. Stage 19 (colour) next.
+**Status (2026-12-02):** Stages 17 and 18 merged. **Stage 19 (colour)** in progress on `stage-19-colour`.
 
 **The goal, in Adam's words:** "we want to copy the apple notes editing
 experience." Concretely: the first line is automatically a Title, Enter on an
@@ -221,7 +221,7 @@ Recorded on macOS Notes, 2026-12-02, with real key presses. Background control i
 | Cleared note, first line Title again | ✅ Same rule, also run when the text goes from something to nothing. Verified on Android, f6935b4. |
 | Enter after Title gives Body | ✅ Already worked. |
 | `* ` bulleted, `1. ` numbered | ✅ `* ` added via `LIST_SHORTCUTS` (e3b0535); `1. ` already worked. |
-| `- ` dashed list | ⚠️ Gives a **bulleted** list. The editor has no dashed style (`dashedList` is UNSUPPORTED). Needs a dashed list style, so it lands with Stage 19's custom styles or Stage 20's list work. |
+| `- ` dashed list | ⚠️ Gives a **bulleted** list. The editor has no dashed style (`dashedList` is UNSUPPORTED). Lands in **Stage 20** (Decisions Log, "Dashed lists are a per-list style, built in Stage 20"). |
 | Enter on an empty item leaves the list | ✅ Editor 1.3. |
 | Backspace at the start of an item | Kept as is, by decision: ours removes the bullet first, and a second Backspace merges. Apple (Mac and iPhone) merges in one. See the Decisions Log, 2026-12-02. |
 | Ticked checklist item moves to the bottom | Not copied, by decision: ticked items stay where they are. |
@@ -276,6 +276,17 @@ Measure three options and escalate with costs:
 2. patching the library on all three platforms;
 3. paragraph-margin indent. This looks nested but is not a nested list in the
    stored HTML or in the export.
+
+**Also in Stage 20: dashed lists** (Decisions Log, 2026-12-02). `- ` makes a
+dashed list and `* ` a dotted one, stored per list as `<ul data-type="dash">`.
+This patches the same native list code as nesting:
+- parser on all three platforms keeps the marker;
+- iOS and Android draw a dash where they now draw a circle;
+- web gets a matching style;
+- `LIST_SHORTCUTS` points `- ` at it; `dashedList` leaves `UNSUPPORTED`.
+
+It also has to settle the Settings → Bullets (Dash/Dot) control, which a per-list
+style makes redundant.
 
 ## Stage 21: Undo / redo (spike first)
 
@@ -380,3 +391,14 @@ Listed so these don't evaporate:
   - **Consequence accepted:** one extra keypress compared with Apple; the same as Google Docs and Notion.
 - **Ticked checklist items (Adam):** stay in place. Apple, with Adam's settings, moves them to the bottom.
   - **Consequence accepted:** a long checklist keeps its ticked items mixed in among the unticked ones.
+
+### 2026-12-02 — Dashed lists are a per-list style, built in Stage 20
+
+- **Asked for (Adam):** `* ` makes dot bullets and `- ` makes dash bullets, as in Apple Notes.
+- **Why it isn't just HTML and CSS:**
+  - iOS and Android draw every bullet natively as a filled circle (Android `EnrichedUnorderedListSpan` calls `canvas.drawCircle`).
+  - The editor's parsers recognise one marker on `<ul>`, `data-type="checkbox"`, so any other class or attribute is dropped the first time a phone saves the note.
+- **Decision (Adam):** merge Stage 18 without it, and build dashed lists in Stage 20. That stage already patches the same native list code for nesting, so it's one patch and one round of three-device testing. The stored form will be `<ul data-type="dash">`.
+- **Consequence accepted:**
+  - Until Stage 20, `- ` and `* ` both make dotted lists.
+  - After it, a phone on an older build turns a dashed list back into dots when it edits that note.
