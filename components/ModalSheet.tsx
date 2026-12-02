@@ -14,8 +14,8 @@
  * the native module is never in the web bundle at all. Guarding at the call
  * site would not have worked -- the throw is at import.
  */
-import React, { useState } from 'react';
-import { Platform } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { BackHandler, Platform } from 'react-native';
 import {
   ModalBottomSheet as NativeModalBottomSheet,
   type ModalBottomSheetProps,
@@ -38,7 +38,31 @@ import { initialSheetMount, reduceSheetMount } from '@/lib/layout/sheetMount';
  * component that RENDERS the sheet survives a close as before; only state
  * inside the sheet's children starts fresh on each open, on Android.
  */
-export function ModalBottomSheet(props: ModalBottomSheetProps) {
+type Props = ModalBottomSheetProps & {
+  /**
+   * Android's Back button, while the sheet is open. Without it Back fell
+   * through to NotesLayout's handler, which has nothing to say about sheets, so
+   * the OS default ran and the whole app closed under an open Settings sheet.
+   *
+   * Android runs the most recently added Back listener first, and this one is
+   * added when the sheet opens -- after the layout's -- so it wins for exactly
+   * as long as the sheet is up. Callers decide what Back means (close, or step
+   * out of a sub-view first); the sheet only routes the press.
+   */
+  onRequestClose?: () => void;
+};
+
+export function ModalBottomSheet({ onRequestClose, ...props }: Props) {
+  const open = props.index > 0;
+  useEffect(() => {
+    if (!open || !onRequestClose || Platform.OS !== 'android') return;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      onRequestClose();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [open, onRequestClose]);
+
   if (Platform.OS !== 'android') return <NativeModalBottomSheet {...props} />;
   return <AndroidModalBottomSheet {...props} />;
 }

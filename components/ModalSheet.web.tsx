@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -25,6 +25,8 @@ export interface ModalBottomSheetProps {
   surface?: React.ReactNode;
   /** Native-only; accepted and ignored so the call sites do not branch. */
   nativeOverlay?: boolean;
+  /** Escape, while open -- web's counterpart to Android's Back (see ModalSheet.tsx). */
+  onRequestClose?: () => void;
 }
 
 export function ModalBottomSheet({
@@ -34,8 +36,19 @@ export function ModalBottomSheet({
   onSettle,
   scrimColor = 'rgba(0,0,0,0.4)',
   surface,
+  onRequestClose,
 }: ModalBottomSheetProps) {
-  if (index <= 0) return null;
+  const open = index > 0;
+  useEffect(() => {
+    if (!open || !onRequestClose) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onRequestClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, onRequestClose]);
+
+  if (!open) return null;
 
   // Only the numeric detents are meaningful here; 'content' and friends would
   // need the native measurement pass, so they fall back to filling the screen.

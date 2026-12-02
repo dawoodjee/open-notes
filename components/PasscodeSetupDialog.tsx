@@ -115,6 +115,7 @@ export function PasscodeSetupDialog({
       scrimColor="rgba(0,0,0,0.4)"
       detents={[0, 620]}
       index={isOpen ? 1 : 0}
+      onRequestClose={onCancel}
       onSettle={(i) => {
         if (i === 0 && isOpen) onCancel();
       }}

@@ -3,7 +3,7 @@
 **Governs:** iteration 3 only. Iteration 2 is closed; its plan and Decisions Log
 (`iteration-2-build-plan.md`) are history but still explain the code they built.
 
-**Status (2026-12-02):** Stage 17 (SDK 55 + editor 1.3) built and checkpoint run on iOS, Android and web — awaiting Adam's review on `stage-17-sdk-55`. Stage 18 next.
+**Status (2026-12-02):** Stages 17 and 18 merged. **Stage 19 (colour)** in progress on `stage-19-colour`.
 
 **The goal, in Adam's words:** "we want to copy the apple notes editing
 experience." Concretely: the first line is automatically a Title, Enter on an
@@ -179,13 +179,55 @@ diff in hand.
 
 ### In-app issues found during Stage 17 (inputs to Stage 18 unless noted)
 
-1. **Android: a new note's first line is Body, not Title.** Android 1.3 still drops the `<h1></h1>` seed (seen in the round trip and when typing on the emulator). iOS gets it right. This is Adam's "title isn't automatically H1".
+1. ✅ **Fixed in Stage 18** (`needsTitle`). Was: **Android: a new note's first line is Body, not Title.** Android 1.3 still drops the `<h1></h1>` seed (seen in the round trip and when typing on the emulator). iOS gets it right. This is Adam's "title isn't automatically H1".
 2. **iOS: Bold is dimmed while the caret is in the H1 title** (the editor reports it as blocked). Check against Apple Notes in Stage 18 Phase 0.
-3. **Android: no formatting bar in a new, empty note** until the first keystroke, because the editor reports no style state yet. iOS shows it at once.
-4. **Android: Back with a sheet open (Settings) exits the app** instead of closing the sheet. `NotesLayout`'s Back handler covers an open note and the folder pane, but not sheets. This predates the upgrade; it's an in-app fix, not editor work.
+3. ✅ **Fixed as a side effect of the Title rule** (the editor reports state once H1 is set). Was: **Android: no formatting bar in a new, empty note** until the first keystroke, because the editor reports no style state yet. iOS shows it at once.
+4. ✅ **Fixed in Stage 18** (sheets take `onRequestClose`: Android Back closes them, stepping out of a Settings sub-view first; Escape does the same on web). Was: **Android: Back with a sheet open (Settings) exits the app** instead of closing the sheet. `NotesLayout`'s Back handler covers an open note and the folder pane, but not sheets. This predates the upgrade; it's an in-app fix, not editor work.
 5. **Web: React 19.2 logs "Unknown event handler property `onStartShouldSetResponder`"** and similar warnings. They come from react-native-svg's web helper (`web/utils/prepare.js`) passing touch-responder props to a DOM `<svg>`. Development-only noise; React drops the props. Left alone.
 
+### Android Title: why the library parser is not patched (tried, reverted, 2026-12-02)
+
+- **Root cause.** In `EnrichedParser.java`, headings never set `isEmptyTag = true`, unlike `<p>`, `<li>`, `<blockquote>` and `<codeblock>`. So an empty `<h1></h1>` gets no zero-width-space anchor for its span, and it vanishes.
+- **Tried:** setting the flag in `startHeading`. The round trip then kept `<h1> </h1>`. But in the live editor the first line was displayed as Body with a visible leading space, while the stored note had the `<h1>`. That makes things worse: what you see differs from what is saved.
+- **It also lost data.** With the trial build, a note typed as "body line" saved as "Body lin". The extra anchor character shifted the serialised text by one and dropped the last character. On the clean build the same steps save in full (re-checked twice). So this is not an app bug, but it is a warning against patching the parser's offsets.
+- **Reverted.** The Title rule goes in the app instead, in Stage 18's rules layer: on an empty note, switch the caret's line to H1 through the editor's own `toggleH1`, exactly as tapping the H1 button does.
+
 ## Stage 18: Apple Notes editing behaviours
+
+### Phase 0 findings so far (macOS Notes, folder `open-notes reference`)
+
+Recorded on macOS Notes, 2026-12-02, with real key presses. Background control inserts Return as pasted text, which skips Notes' own Enter logic, so full-screen control was used. Captures are in `dev-docs/design/iteration-3/apple-notes-editing/`. The structure of each note was read back over AppleScript; that export is lossy (checklists and numbered lists come back as `<ul>`).
+
+| Behaviour | Apple Notes (macOS) |
+|---|---|
+| New note, first line | **Title**, stored as `<h1>`. Enter after it gives **Body**. |
+| Note cleared (select all, delete), then typing | **Title** again. |
+| `- ` at the start of a line | **Dashed list** (– markers; `<ul class="Apple-dash-list">`), not a bulleted one. |
+| `* ` | Bulleted list (•). |
+| `1. ` | Numbered list. |
+| Enter on an empty list or checklist item | Leaves the list; the line becomes Body. |
+| Backspace on an empty item | The item is removed and the cursor goes to the end of the item above. |
+| Backspace at the start of an item with text | It **merges into the item above** ("Alpha" + "beta" gave "Alphabeta"). There is no "remove the bullet first" step. |
+| Shortcut typed mid-list (`- ` inside a numbered list) | Stays literal text. Shortcuts only work on a plain line. |
+| Tab on a list item | **Nests it** (a real nested list). This is Stage 20. |
+| Ticking a checklist item | With Adam's Notes settings, the ticked item **moves to the bottom** of its checklist (`macos-checklist-ticked-item-moves-to-bottom.jpg`). |
+| `Aa` panel | B / I / U / S, highlighter, colour; Title, Heading, Subheading, Body, Monostyled, Bulleted, Dashed and Numbered List, Block Quote (`macos-aa-panel-on-body-line.jpg`). This matches the iteration-2 desktop panel reference. |
+
+**Our app against that spec (2026-12-02, Android emulator and iOS Simulator):**
+
+| Behaviour | Status |
+|---|---|
+| New note's first line is Title | ✅ All three platforms. Android needed the rule (`needsTitle`, run on first focus), 0d30fcc. |
+| Cleared note, first line Title again | ✅ Same rule, also run when the text goes from something to nothing. Verified on Android, f6935b4. |
+| Enter after Title gives Body | ✅ Already worked. |
+| `* ` bulleted, `1. ` numbered | ✅ `* ` added via `LIST_SHORTCUTS` (e3b0535); `1. ` already worked. |
+| `- ` dashed list | ⚠️ Gives a **bulleted** list. The editor has no dashed style (`dashedList` is UNSUPPORTED). Lands in **Stage 20** (Decisions Log, "Dashed lists are a per-list style, built in Stage 20"). |
+| Enter on an empty item leaves the list | ✅ Editor 1.3. |
+| Backspace at the start of an item | Kept as is, by decision: ours removes the bullet first, and a second Backspace merges. Apple (Mac and iPhone) merges in one. See the Decisions Log, 2026-12-02. |
+| Ticked checklist item moves to the bottom | Not copied, by decision: ticked items stay where they are. |
+| Tab nests a list item | Stage 20. |
+
+**The iOS keyboard bar is still to confirm on Adam's iPhone.** Backspace may behave differently on iOS than on macOS.
 
 **Phase 0: the spec comes from Apple Notes itself.**
 - Drive macOS Notes through each behaviour, using throwaway notes in an
@@ -235,6 +277,17 @@ Measure three options and escalate with costs:
 3. paragraph-margin indent. This looks nested but is not a nested list in the
    stored HTML or in the export.
 
+**Also in Stage 20: dashed lists** (Decisions Log, 2026-12-02). `- ` makes a
+dashed list and `* ` a dotted one, stored per list as `<ul data-type="dash">`.
+This patches the same native list code as nesting:
+- parser on all three platforms keeps the marker;
+- iOS and Android draw a dash where they now draw a circle;
+- web gets a matching style;
+- `LIST_SHORTCUTS` points `- ` at it; `dashedList` leaves `UNSUPPORTED`.
+
+It also has to settle the Settings → Bullets (Dash/Dot) control, which a per-list
+style makes redundant.
+
 ## Stage 21: Undo / redo (spike first)
 
 Measure two routes and escalate with a recommendation:
@@ -256,6 +309,19 @@ Listed so these don't evaporate:
   `notes-casa-subdomains` stays unmerged until the site is live.
 
 ---
+
+### Stage 18 checkpoint (2026-12-02)
+
+- **Static checks:** `npx tsc --noEmit` clean; `npm test` 352/352 (the new `tests/editingRules.test.ts` adds 6); `npx expo lint` 0 errors.
+- **Verified on devices:**
+  - First line is a Title in a new note: Android, iOS and web.
+  - Title again after clearing: Android.
+  - `* ` starts a bulleted list: Android and iOS.
+  - Enter on an empty item leaves the list: Android and iOS.
+  - Android Back steps out of Settings → Data, then closes Settings, and the app stays open.
+  - Escape closes Settings on web.
+- **Not verifiable by automation:** list shortcuts on **web**. The web editor runs them on ProseMirror's `handleTextInput`, which automated text insertion does not trigger; even `- `, which works for a person, didn't convert. Our list does reach the plugin (`getTextShortcuts`). This needs one real keystroke check by Adam.
+- **Apple Notes test folder** deleted after the spec was recorded; its 8 notes are in Notes' Recently Deleted.
 
 ## Decisions Log
 
@@ -310,3 +376,29 @@ Listed so these don't evaporate:
 - **Consequence accepted:** a new dev dependency (patch-package), plus a patch to re-check on every editor update. patch-package fails loudly if the patched line has moved, so an update can't silently drop it. **Remove the patch** when the library fixes the call or the app reaches an RN that has the overload (likely SDK 56, RN 0.85).
 - **Upstream, not yet filed.** Adam to post if he wants it:
   > **[Android] 1.3.0 fails to compile on React Native 0.83: `getEventDispatcher(reactContext)` needs `uiManagerType`.** `peerDependencies` says `react-native >= 0.82.0`, but `EnrichedTextInputView.onScrollChanged` (android/.../textinput/EnrichedTextInputView.kt:381, added with the scroll-position feature) calls the one-argument `UIManagerHelper.getEventDispatcher(context)`, which doesn't exist in RN 0.83 (Expo SDK 55). `getEventDispatcher(reactContext, UIManagerType.FABRIC)` compiles on 0.83 and later. Either use the two-argument form or raise the peer range.
+
+### 2026-12-02 — Notes keep saving on open (native edit gate stays unarmed)
+
+- **Decision (Adam):** "the note should save on-open". Phones keep treating the editor's rendition of an opened note as a save, as today. No "open is not an edit" gate is added on iOS or Android. Web's existing gate (`lib/notes/editGate.ts`) is unchanged.
+- **Consequence accepted:** each platform serialises the same note slightly differently (see the Stage 17 round-trip findings). Opening a note on a phone can therefore re-save and re-sync it in that platform's dialect, even if nothing was typed.
+
+### 2026-12-02 — List Backspace takes two presses; ticked items stay in place
+
+- **Backspace at the start of a list item (Adam):** keep the editor's behaviour. One press removes the bullet, a second merges into the line above.
+  - Apple merges in one press. Adam confirmed this on his iPhone.
+  - Both of our platforms remove the bullet first: Android was checked with `adb`, and iOS on the Simulator (on an empty item).
+  - Matching Apple would mean intercepting the key and rewriting the note's HTML through `setValue` and `setSelection` on that keypress, outside the editor's own editing path. That risks cursor jumps, fights with autocorrect, and races with incoming sync.
+  - **Consequence accepted:** one extra keypress compared with Apple; the same as Google Docs and Notion.
+- **Ticked checklist items (Adam):** stay in place. Apple, with Adam's settings, moves them to the bottom.
+  - **Consequence accepted:** a long checklist keeps its ticked items mixed in among the unticked ones.
+
+### 2026-12-02 — Dashed lists are a per-list style, built in Stage 20
+
+- **Asked for (Adam):** `* ` makes dot bullets and `- ` makes dash bullets, as in Apple Notes.
+- **Why it isn't just HTML and CSS:**
+  - iOS and Android draw every bullet natively as a filled circle (Android `EnrichedUnorderedListSpan` calls `canvas.drawCircle`).
+  - The editor's parsers recognise one marker on `<ul>`, `data-type="checkbox"`, so any other class or attribute is dropped the first time a phone saves the note.
+- **Decision (Adam):** merge Stage 18 without it, and build dashed lists in Stage 20. That stage already patches the same native list code for nesting, so it's one patch and one round of three-device testing. The stored form will be `<ul data-type="dash">`.
+- **Consequence accepted:**
+  - Until Stage 20, `- ` and `* ` both make dotted lists.
+  - After it, a phone on an older build turns a dashed list back into dots when it edits that note.

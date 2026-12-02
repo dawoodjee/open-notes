@@ -24,6 +24,7 @@ import { FormatBar } from './FormatBar';
 import { TextStylePanel } from './TextStylePanel';
 import { PadStylePanel } from './PadStylePanel';
 import { BLOCK_STYLES, paragraphStyleToggles } from '@/lib/notes/paragraphStyle';
+import { LIST_SHORTCUTS, needsTitle } from '@/lib/notes/editingRules';
 import { useKeyboardShown } from '@/hooks/useKeyboardShown';
 import type { ToolKey } from '@/lib/notes/toolbarContext';
 
@@ -592,6 +593,47 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
 
   runToolRef.current = runTool;
 
+  /**
+   * A note's first line is a Title, as in Apple Notes: in a new note, and again
+   * after the note is cleared.
+   *
+   * The decision is lib/notes/editingRules.ts's; this only reads the document
+   * and, when told to, presses H1 the way the toolbar does. On iOS and web a new
+   * note's `<h1></h1>` seed survives and the check finds nothing to do; on
+   * Android the parser drops an empty heading, and this puts it back.
+   */
+  const ensureTitle = useCallback(async () => {
+    const instance = ref.current;
+    if (!instance) return;
+    const html = await instance.getHTML();
+    if (needsTitle(html)) RUN.heading?.(instance);
+  }, []);
+
+  /** Once per opened note, on its first focus -- the moment someone is about to type. */
+  const titleCheckedRef = useRef(false);
+  const handleFocus = useCallback(() => {
+    if (titleCheckedRef.current) return;
+    titleCheckedRef.current = true;
+    void ensureTitle();
+  }, [ensureTitle]);
+
+  /**
+   * And when the text goes from something to nothing (select all, delete).
+   * Only on that transition: an empty note someone deliberately set to Body is
+   * left alone until they type and clear it again.
+   */
+  const hadTextRef = useRef(false);
+  const handleChangeText = useCallback(
+    (event: { nativeEvent: { value: string } }) => {
+      const value = event.nativeEvent.value;
+      onPlainTextChange?.(value);
+      const hasText = value.replace(/[\u200B\s]/g, '').length > 0;
+      if (hadTextRef.current && !hasText) void ensureTitle();
+      hadTextRef.current = hasText;
+    },
+    [onPlainTextChange, ensureTitle]
+  );
+
   const isDark = scheme === 'dark';
   const text = isDark ? '#fafafa' : '#111111';
   const muted = isDark ? '#8b8b8b' : '#6b6b6b';
@@ -604,10 +646,12 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           ref={ref}
           defaultValue={seedRef.current}
           autoFocus={autoFocus}
+          onFocus={handleFocus}
+          textShortcuts={LIST_SHORTCUTS}
           onChangeHtml={handleChangeHtml}
           onChangeState={handleChangeState}
           onChangeSelection={handleChangeSelection}
-          onChangeText={(e) => onPlainTextChange?.(e.nativeEvent.value)}
+          onChangeText={handleChangeText}
           // color MUST be set explicitly. The input is a real UITextView and
           // defaults to black, so in dark mode the note rendered as black text
           // on a black background -- invisible, and it looked like the editor

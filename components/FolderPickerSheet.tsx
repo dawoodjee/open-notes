@@ -175,6 +175,7 @@ export function FolderPickerSheet({
       onSettle={(index) => {
         if (index === 0 && isOpen) onClose();
       }}
+      onRequestClose={onClose}
       // `surface` is the sheet's own background, sized natively to the full
       // sheet. Painting the background on a child instead leaves the corners
       // and the area under a bounce showing through.
