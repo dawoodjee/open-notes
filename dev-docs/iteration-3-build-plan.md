@@ -3,7 +3,7 @@
 **Governs:** iteration 3 only. Iteration 2 is closed; its plan and Decisions Log
 (`iteration-2-build-plan.md`) are history but still explain the code they built.
 
-**Status (2026-12-02):** planned. Stage 17 started on branch `stage-17-sdk-55`.
+**Status (2026-12-02):** Stage 17 (SDK 55 + editor 1.3) built and checkpoint run on iOS, Android and web — awaiting Adam's review on `stage-17-sdk-55`. Stage 18 next.
 
 **The goal, in Adam's words:** "we want to copy the apple notes editing
 experience." Concretely: the first line is automatically a Title, Enter on an
@@ -143,6 +143,47 @@ editor without typing did NOT change it.
 platforms serialise the same note differently. The native edit gate should
 probably be armed regardless of the 1.3 diff. That decision is taken with the
 diff in hand.
+
+### Stage 17 checkpoint (2026-12-02): what was run, and what it showed
+
+- **Static checks:** `npx tsc --noEmit` is clean, `npm test` passes 346/346, and `npx expo lint` reports 0 errors (the same 8 warnings as before).
+- **Round trip.** Each platform ran `app/dev-roundtrip.tsx` three times: on 1.1.1 under SDK 54, on 1.1.1 under SDK 55, and on 1.3.0 under SDK 55. Every run is in `dev-docs/roundtrip/`.
+  - **SDK 55 changed nothing:** iOS 23/23, Android 23/23 and web 16/16 match byte for byte.
+  - **Editor 1.3 changed no real note** on any platform. It changed only fixtures, and only for the better:
+    - iOS no longer double-encodes `&quot;` or `&nbsp;`;
+    - web keeps double spaces;
+    - web and iOS stop adding a phantom empty `<li>` to legacy TenTap lists.
+
+    One legacy plain-text body gained a trailing space on web.
+  - **So the native edit gate is not forced by this upgrade.** Whether to arm it anyway, because the three platforms still serialise the same note differently, is a sync-behaviour question for Adam in Stage 18.
+- **iOS Simulator (iPhone 17 Pro, `xcodebuild` + `simctl install`):**
+  - it boots and opens the last note;
+  - in a new note, the first line is H1, and `- ` starts a list;
+  - **Enter on an empty item leaves the list (1.3);**
+  - the note reached the server within seconds as `enc:v1:` ciphertext;
+  - a note made on Android arrived and decrypted;
+  - Settings → Data opens.
+- **Android emulator (`notes_b`, debug build with the patched 1.3):**
+  - `- ` lists work, and Enter on an empty item leaves the list;
+  - the note reached the server encrypted, and the iOS note arrived and decrypted;
+  - the Settings sheet is tappable;
+  - Export built `Notes export 2026-12-02.zip` and opened the share sheet (closed with Back, not shared);
+  - an `adb` swipe revealed Share / Move / Delete. That is real touch input on Android, so the vendored swipeable works on Reanimated 4.2 and Gesture Handler 2.30.
+- **Web (`localhost:8102`):** the full desktop layout renders, signed in, with the editor open.
+- **One SDK 55 regression, found and fixed (4822982).**
+  - Every Settings sub-view crashed with "Cannot convert null value to object".
+  - Cause: a `rotate-180` class on the back chevron reached react-native-svg 15.15's transform parser, which returned null.
+  - Fix: `ChevronLeft` instead of a rotated `ChevronRight`. Verified on Android and iOS.
+  - It was the only transform class on an SVG in the app.
+- **Not a bug, recorded so it isn't chased:** after `npm install` rewrote `node_modules` mid-session, hot reload re-ran the editor's modules ("Tried to register two views with the same name EnrichedTextInputView"). A running app then reported stale errors. Restart the app after any `npm install`.
+
+### In-app issues found during Stage 17 (inputs to Stage 18 unless noted)
+
+1. **Android: a new note's first line is Body, not Title.** Android 1.3 still drops the `<h1></h1>` seed (seen in the round trip and when typing on the emulator). iOS gets it right. This is Adam's "title isn't automatically H1".
+2. **iOS: Bold is dimmed while the caret is in the H1 title** (the editor reports it as blocked). Check against Apple Notes in Stage 18 Phase 0.
+3. **Android: no formatting bar in a new, empty note** until the first keystroke, because the editor reports no style state yet. iOS shows it at once.
+4. **Android: Back with a sheet open (Settings) exits the app** instead of closing the sheet. `NotesLayout`'s Back handler covers an open note and the folder pane, but not sheets. This predates the upgrade; it's an in-app fix, not editor work.
+5. **Web: React 19.2 logs "Unknown event handler property `onStartShouldSetResponder`"** and similar warnings. They come from react-native-svg's web helper (`web/utils/prepare.js`) passing touch-responder props to a DOM `<svg>`. Development-only noise; React drops the props. Left alone.
 
 ## Stage 18: Apple Notes editing behaviours
 
