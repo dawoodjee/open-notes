@@ -196,8 +196,24 @@ diff in hand.
 
 ### Phase 0 findings so far (macOS Notes, folder `open-notes reference`)
 
-- **A new note's first line is stored as a Title:** the note body read back over AppleScript was `<h1>Groceries</h1>`. (Notes' default is "New notes start with: Title".)
-- Paused when the Mac's screen locked, because macOS blocks app control while locked.
+Recorded on macOS Notes, 2026-12-02, with real key presses. Background control inserts Return as pasted text, which skips Notes' own Enter logic, so full-screen control was used. Captures are in `dev-docs/design/iteration-3/apple-notes-editing/`. The structure of each note was read back over AppleScript; that export is lossy (checklists and numbered lists come back as `<ul>`).
+
+| Behaviour | Apple Notes (macOS) |
+|---|---|
+| New note, first line | **Title**, stored as `<h1>`. Enter after it gives **Body**. |
+| Note cleared (select all, delete), then typing | **Title** again. |
+| `- ` at the start of a line | **Dashed list** (– markers; `<ul class="Apple-dash-list">`), not a bulleted one. |
+| `* ` | Bulleted list (•). |
+| `1. ` | Numbered list. |
+| Enter on an empty list or checklist item | Leaves the list; the line becomes Body. |
+| Backspace on an empty item | The item is removed and the cursor goes to the end of the item above. |
+| Backspace at the start of an item with text | It **merges into the item above** ("Alpha" + "beta" gave "Alphabeta"). There is no "remove the bullet first" step. |
+| Shortcut typed mid-list (`- ` inside a numbered list) | Stays literal text. Shortcuts only work on a plain line. |
+| Tab on a list item | **Nests it** (a real nested list). This is Stage 20. |
+| Ticking a checklist item | With Adam's Notes settings, the ticked item **moves to the bottom** of its checklist (`macos-checklist-ticked-item-moves-to-bottom.jpg`). |
+| `Aa` panel | B / I / U / S, highlighter, colour; Title, Heading, Subheading, Body, Monostyled, Bulleted, Dashed and Numbered List, Block Quote (`macos-aa-panel-on-body-line.jpg`). This matches the iteration-2 desktop panel reference. |
+
+**The iOS keyboard bar is still to confirm on Adam's iPhone.** Backspace may behave differently on iOS than on macOS.
 
 **Phase 0: the spec comes from Apple Notes itself.**
 - Drive macOS Notes through each behaviour, using throwaway notes in an
@@ -322,3 +338,8 @@ Listed so these don't evaporate:
 - **Consequence accepted:** a new dev dependency (patch-package), plus a patch to re-check on every editor update. patch-package fails loudly if the patched line has moved, so an update can't silently drop it. **Remove the patch** when the library fixes the call or the app reaches an RN that has the overload (likely SDK 56, RN 0.85).
 - **Upstream, not yet filed.** Adam to post if he wants it:
   > **[Android] 1.3.0 fails to compile on React Native 0.83: `getEventDispatcher(reactContext)` needs `uiManagerType`.** `peerDependencies` says `react-native >= 0.82.0`, but `EnrichedTextInputView.onScrollChanged` (android/.../textinput/EnrichedTextInputView.kt:381, added with the scroll-position feature) calls the one-argument `UIManagerHelper.getEventDispatcher(context)`, which doesn't exist in RN 0.83 (Expo SDK 55). `getEventDispatcher(reactContext, UIManagerType.FABRIC)` compiles on 0.83 and later. Either use the two-argument form or raise the peer range.
+
+### 2026-12-02 — Notes keep saving on open (native edit gate stays unarmed)
+
+- **Decision (Adam):** "the note should save on-open". Phones keep treating the editor's rendition of an opened note as a save, as today. No "open is not an edit" gate is added on iOS or Android. Web's existing gate (`lib/notes/editGate.ts`) is unchanged.
+- **Consequence accepted:** each platform serialises the same note slightly differently (see the Stage 17 round-trip findings). Opening a note on a phone can therefore re-save and re-sync it in that platform's dialect, even if nothing was typed.
