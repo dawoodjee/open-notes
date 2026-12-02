@@ -402,3 +402,20 @@ Listed so these don't evaporate:
 - **Consequence accepted:**
   - Until Stage 20, `- ` and `* ` both make dotted lists.
   - After it, a phone on an older build turns a dashed list back into dots when it edits that note.
+
+### 2026-12-02 — Colour: a fixed palette, stored as the editor writes it; export drops it
+
+- **What 1.3 stores (read from its serializers):** the same markup on all three platforms, `<span style="color: #hex; background-color: #hex;">`.
+  - Android: `EnrichedParser.java`, the `EnrichedCustomStyleSpan` branch.
+  - iOS: `HtmlParser.mm`, `CustomStyle`.
+  - Web: `EnrichedCustomStyle.ts`, normalised to hex by `tiptapHtmlNormalizer.ts`.
+- **Decision (Adam):** a fixed Apple-style palette, each colour checked for contrast on both the light and dark backgrounds, stored exactly as the editor writes it.
+  - Highlights are translucent if alpha survives the iOS and Android round trip; otherwise soft solid shades.
+  - Rejected: swapping colours per theme at display time. Phones save a note when they open it, so the stored hex would change with each device's theme.
+  - Rejected: a free colour picker, which lets text become unreadable in the other theme.
+- **Markdown export (Adam):** drop colour. That's what `lib/dataio/htmlToMarkdown.ts` already does (`span` is in `TRANSPARENT`), so there's no change.
+- **Consequence accepted:**
+  - Colours don't adapt to the theme, so each palette entry is a compromise between light and dark.
+  - Exported Markdown loses all colour and highlight.
+  - The palette's hex values become stored data: changing one later leaves old notes in the old shade.
+
