@@ -223,8 +223,8 @@ Recorded on macOS Notes, 2026-12-02, with real key presses. Background control i
 | `* ` bulleted, `1. ` numbered | ✅ `* ` added via `LIST_SHORTCUTS` (e3b0535); `1. ` already worked. |
 | `- ` dashed list | ⚠️ Gives a **bulleted** list. The editor has no dashed style (`dashedList` is UNSUPPORTED). Needs a dashed list style, so it lands with Stage 19's custom styles or Stage 20's list work. |
 | Enter on an empty item leaves the list | ✅ Editor 1.3. |
-| Backspace at the start of an item | ❓ Ours **removes the bullet first** (the line becomes Body). macOS merges into the item above. Waiting on Adam's iPhone to see which iOS does before changing anything. |
-| Ticked checklist item moves to the bottom | ❓ Not done. It reorders the note's text, so Adam decides. |
+| Backspace at the start of an item | Kept as is, by decision: ours removes the bullet first, and a second Backspace merges. Apple (Mac and iPhone) merges in one. See the Decisions Log, 2026-12-02. |
+| Ticked checklist item moves to the bottom | Not copied, by decision: ticked items stay where they are. |
 | Tab nests a list item | Stage 20. |
 
 **The iOS keyboard bar is still to confirm on Adam's iPhone.** Backspace may behave differently on iOS than on macOS.
@@ -357,3 +357,13 @@ Listed so these don't evaporate:
 
 - **Decision (Adam):** "the note should save on-open". Phones keep treating the editor's rendition of an opened note as a save, as today. No "open is not an edit" gate is added on iOS or Android. Web's existing gate (`lib/notes/editGate.ts`) is unchanged.
 - **Consequence accepted:** each platform serialises the same note slightly differently (see the Stage 17 round-trip findings). Opening a note on a phone can therefore re-save and re-sync it in that platform's dialect, even if nothing was typed.
+
+### 2026-12-02 — List Backspace takes two presses; ticked items stay in place
+
+- **Backspace at the start of a list item (Adam):** keep the editor's behaviour. One press removes the bullet, a second merges into the line above.
+  - Apple merges in one press. Adam confirmed this on his iPhone.
+  - Both of our platforms remove the bullet first: Android was checked with `adb`, and iOS on the Simulator (on an empty item).
+  - Matching Apple would mean intercepting the key and rewriting the note's HTML through `setValue` and `setSelection` on that keypress, outside the editor's own editing path. That risks cursor jumps, fights with autocorrect, and races with incoming sync.
+  - **Consequence accepted:** one extra keypress compared with Apple; the same as Google Docs and Notion.
+- **Ticked checklist items (Adam):** stay in place. Apple, with Adam's settings, moves them to the bottom.
+  - **Consequence accepted:** a long checklist keeps its ticked items mixed in among the unticked ones.
