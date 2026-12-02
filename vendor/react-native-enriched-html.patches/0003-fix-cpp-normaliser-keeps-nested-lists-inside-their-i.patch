@@ -1,0 +1,63 @@
+From 56a6e2765c2faad906b0feba2bc6a56a80f69dd0 Mon Sep 17 00:00:00 2001
+From: stage20 <s@x>
+Date: Wed, 2 Dec 2026 20:23:18 +0200
+Subject: [PATCH 3/3] fix(cpp): normaliser keeps nested lists inside their item
+
+---
+ cpp/parser/GumboNormalizer.c  | 17 +++++++++++++++--
+ cpp/tests/GumboParserTest.cpp | 14 ++++++++++++++
+ 2 files changed, 29 insertions(+), 2 deletions(-)
+
+diff --git a/cpp/parser/GumboNormalizer.c b/cpp/parser/GumboNormalizer.c
+index ab972ea0..8b0ed139 100644
+--- a/cpp/parser/GumboNormalizer.c
++++ b/cpp/parser/GumboNormalizer.c
+@@ -1295,8 +1295,21 @@ static void walk_node(GumboNode *node, buffer_t *out,
+       }
+ 
+       free(li_ib.data);
+-      for (int k = 0; k < nested_count; k++)
+-        walk_children(nested_lists[k], out, inherited);
++      /* Nested lists (vendored, Stage 20) stay INSIDE their item, in the form
++       * the native list parsers store: <li>a<ul>...</ul></li>. Upstream poured
++       * their items into the parent list, flattening every nested list on
++       * load. Mirrors htmlNormalizer.ts. */
++      if (nested_count > 0 && out->len >= 5 &&
++          memcmp(out->data + out->len - 5, "</li>", 5) == 0) {
++        out->len -= 5;
++        out->data[out->len] = '\0';
++        for (int k = 0; k < nested_count; k++)
++          walk_node(nested_lists[k], out, inherited);
++        buffer_append_str(out, "</li>");
++      } else {
++        for (int k = 0; k < nested_count; k++)
++          walk_children(nested_lists[k], out, inherited);
++      }
+       break;
+     }
+ 
+diff --git a/cpp/tests/GumboParserTest.cpp b/cpp/tests/GumboParserTest.cpp
+index 53819020..0e789267 100644
+--- a/cpp/tests/GumboParserTest.cpp
++++ b/cpp/tests/GumboParserTest.cpp
+@@ -863,3 +863,17 @@ TEST(GumboParserTest, NestedSpans) {
+             "<blockquote><p><span style=\"color: red\">A</span><span "
+             "style=\"color: blue\">B</span></p></blockquote>");
+ }
++
++// Vendored, Stage 20: a list inside a list item stays inside it -- the form
++// the native list parsers (iOS #814, Android #836) store. Mirrors the web
++// normaliser.
++TEST(GumboParserTest, NestedListsStayInsideTheirItem) {
++  EXPECT_EQ(GumboParser::normalizeHtml("<ul><li>a<ul><li>b</li></ul></li></ul>"),
++            "<ul><li>a<ul><li>b</li></ul></li></ul>");
++  EXPECT_EQ(GumboParser::normalizeHtml(
++                "<ul><li>a<ul><li>b<ol><li>c</li></ol></li></ul></li><li>d</li></ul>"),
++            "<ul><li>a<ul><li>b<ol><li>c</li></ol></li></ul></li><li>d</li></ul>");
++  EXPECT_EQ(GumboParser::normalizeHtml(
++                "<ul data-type=\"checkbox\"><li checked>a<ul data-type=\"checkbox\"><li>b</li></ul></li></ul>"),
++            "<ul data-type=\"checkbox\"><li checked>a<ul data-type=\"checkbox\"><li>b</li></ul></li></ul>");
++}
+-- 
+2.54.0 (Apple Git-157)
+

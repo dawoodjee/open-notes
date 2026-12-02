@@ -1,0 +1,58 @@
+# Vendored: react-native-enriched-html
+
+This is the editor library the notes app uses, copied into the repo so it can carry **nested lists** before upstream ships them. The decision and its tradeoff are in `dev-docs/iteration-3-build-plan.md`, Decisions Log, 2026-12-02.
+
+## What it is
+
+| Layer | Source |
+|---|---|
+| Base | upstream tag `v1.3.0` (`a49b8e7ab43772f03bbb572a4930041910ea89e8`) |
+| iOS nesting | PR #814, head `dd32d6b90d82e262d421494e31df766c237b3461` |
+| Android nesting | PR #836 (draft, stacked on #814), head `e72d6de8eca70fb6ab800d705e8432b6af114c69` |
+| Ours | the patches in `../react-native-enriched-html.patches/` |
+
+Ours, in order:
+
+- `0000`: how the merge's 7 conflicting files were resolved. The rule was to keep 1.3.0's behaviour and take the PR only where it's about list depth. In particular, 1.3's Enter-on-an-empty-item-exits-the-list (#859) and colour (custom style) state both survive.
+- `0001`: Android `getEventDispatcher(reactContext, UIManagerType.FABRIC)`. 1.3.0 doesn't compile on React Native 0.83 without it. This was `patches/react-native-enriched-html+1.3.0.patch`.
+- `0002`: **web nesting**, which upstream doesn't have:
+  - the list item schema is `paragraph (list)?`;
+  - `indentList` and `outdentList`;
+  - Tab and Shift-Tab;
+  - `depth` in `onChangeState`;
+  - HTML conversion in and out;
+  - the JS normaliser keeps a list inside its `<li>`.
+- `0003`: the same normaliser fix in C (`cpp/parser/GumboNormalizer.c`), used by iOS and Android.
+
+  Upstream's normaliser, on by default (`useHtmlNormalizer`), pours a nested list's items into the parent list. That flattens every nested list on load, on all three platforms. The PRs say they don't cover the normaliser.
+
+**Stored form, on every platform:** `<ul><li>a<ul><li>b</li></ul></li></ul>`. It's standard HTML, and the form both PRs write. Checklists nest as `<ul data-type="checkbox">`.
+
+## What differs from the npm package
+
+- **Code:** `package.json` points `main` and `exports` at `src/`, so Metro compiles the TypeScript like the app's own code, with no JS build step.
+- **Types:** they come from `lib/typescript/`, declaration files generated in the clone with `npx tsc -p tsconfig.build.json --noEmit false --declaration --emitDeclarationOnly --outDir <dir>`.
+  - Why not from `src/`: the app's `tsc` would then typecheck the library's source against the app's React Native types. NativeWind widens `style.cursor` to `string` there, which fails three library files that are correct on their own terms.
+  - Regenerate the declarations whenever `src/` changes.
+- **Left out:** scripts, dev dependencies, example apps and docs.
+
+## Tests (run in a clone, not here)
+
+- The library's jest suite: 484 tests, including `src/web/__tests__/nestedLists.test.tsx`.
+- `yarn typecheck:lib`.
+- `cpp/tests/GumboParserTest.cpp`: 211 checks, including `NestedListsStayInsideTheirItem`.
+
+## Taking a later upstream fix
+
+1. Clone upstream and check out the new tag.
+2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
+3. `git am ../react-native-enriched-html.patches/000[1-3]*.patch`.
+4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript`, and re-apply the `package.json` edits described above.
+
+## Going back to npm
+
+When upstream ships nested lists on all three platforms (check that the stored form is still `<li>a<ul>…</ul></li>`):
+
+1. Set `"react-native-enriched-html": "<version>"` in the app's `package.json`.
+2. Delete this folder and the `.patches` folder.
+3. Re-check whether `0001` is still needed.

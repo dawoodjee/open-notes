@@ -1,0 +1,546 @@
+From 88f80e567288e58c5b80cbc9f2162b518ec375b1 Mon Sep 17 00:00:00 2001
+From: stage20 <s@x>
+Date: Wed, 2 Dec 2026 20:22:14 +0200
+Subject: [PATCH 2/3] feat(web): nested lists -- schema, indent/outdent, Tab,
+ depth, HTML in/out; normaliser keeps lists inside their item
+
+---
+ src/web/EnrichedTextInput.tsx                 |   7 +-
+ src/web/__tests__/nestedLists.test.tsx        | 149 ++++++++++++++++++
+ src/web/formats/EnrichedCheckboxItem.ts       |   7 +-
+ src/web/formats/EnrichedListItem.ts           |   5 +-
+ src/web/formats/listNesting.ts                | 102 ++++++++++++
+ .../normalization/checkboxHtmlNormalizer.ts   |  45 +++++-
+ src/web/normalization/htmlNormalizer.ts       |  11 +-
+ src/web/normalization/tiptapHtmlNormalizer.ts |  13 +-
+ src/web/tiptapWatchers/useOnChangeState.ts    |  16 +-
+ 9 files changed, 329 insertions(+), 26 deletions(-)
+ create mode 100644 src/web/__tests__/nestedLists.test.tsx
+ create mode 100644 src/web/formats/listNesting.ts
+
+diff --git a/src/web/EnrichedTextInput.tsx b/src/web/EnrichedTextInput.tsx
+index 10f60ac1..a2980177 100644
+--- a/src/web/EnrichedTextInput.tsx
++++ b/src/web/EnrichedTextInput.tsx
+@@ -93,6 +93,7 @@ import { useBaseFontFamily } from './utils/useBaseFontFamily';
+ import { normalizeColorValue } from './normalization/colorNormalizer';
+ import { handleCheckboxPress } from './htmlExtensions/handleCheckboxPress';
+ import { runFocused } from './utils/runFocused';
++import { indentList, outdentList } from './formats/listNesting';
+ 
+ // Keep leading, trailing and consecutive spaces, which ProseMirror collapses by
+ // default. `true` rather than `'full'`, so that line breaks between blocks of
+@@ -418,10 +419,8 @@ export const EnrichedTextInput = ({
+         runFocused(editor, (c) => c.toggleUnorderedList()),
+       toggleCheckboxList: (checked: boolean) =>
+         runFocused(editor, (c) => c.toggleCheckboxList(checked)),
+-      // TODO: nested lists to be implemented on web, placeholder for now
+-      indentList: () => {},
+-      // TODO: nested lists to be implemented on web, placeholder for now
+-      outdentList: () => {},
++      indentList: () => runSafelyInEditor(editor, (e) => indentList(e)),
++      outdentList: () => runSafelyInEditor(editor, (e) => outdentList(e)),
+       setLink: (start: number, end: number, text: string, url: string) =>
+         runSafelyInEditor(editor, (e) => setLink(e, start, end, text, url)),
+       removeLink: (start: number, end: number) =>
+diff --git a/src/web/__tests__/nestedLists.test.tsx b/src/web/__tests__/nestedLists.test.tsx
+new file mode 100644
+index 00000000..75c41c79
+--- /dev/null
++++ b/src/web/__tests__/nestedLists.test.tsx
+@@ -0,0 +1,149 @@
++import { act, createRef } from 'react';
++import { createRoot, type Root } from 'react-dom/client';
++import { EnrichedTextInput } from '../EnrichedTextInput';
++import type {
++  EnrichedTextInputInstance,
++  OnChangeStateEvent,
++} from '../../types';
++
++jest.mock('../EnrichedText.css', () => ({}));
++
++// jsdom has no layout: ProseMirror's focus() scrolls the caret into view and
++// asks for client rects, which a real browser always has.
++beforeAll(() => {
++  const empty = () =>
++    ({
++      length: 0,
++      item: () => null,
++      [Symbol.iterator]: [][Symbol.iterator],
++    }) as unknown as DOMRectList;
++  const rect = () =>
++    ({
++      x: 0,
++      y: 0,
++      top: 0,
++      left: 0,
++      right: 0,
++      bottom: 0,
++      width: 0,
++      height: 0,
++      toJSON() {},
++    }) as DOMRect;
++  for (const proto of [
++    Element.prototype,
++    Range.prototype,
++    Text.prototype,
++  ] as any[]) {
++    proto.getClientRects ??= empty;
++    proto.getBoundingClientRect ??= rect;
++  }
++});
++
++/*
++ * Nested lists on web (formats/listNesting.ts). The stored form must be the
++ * one iOS #814 and Android #836 write -- <li>a<ul><li>b</li></ul></li> -- so a
++ * note nested on one platform opens nested on the others.
++ */
++
++const FLAT = '<html><ul><li>a</li><li>b</li></ul></html>';
++const NESTED = '<html><ul><li>a<ul><li>b</li></ul></li></ul></html>';
++
++describe('EnrichedTextInput nested lists', () => {
++  let container: HTMLDivElement;
++  let root: Root;
++  let lastState: OnChangeStateEvent | null;
++
++  beforeEach(() => {
++    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
++    container = document.createElement('div');
++    document.body.appendChild(container);
++    root = createRoot(container);
++    lastState = null;
++  });
++
++  afterEach(() => {
++    act(() => root.unmount());
++    container.remove();
++  });
++
++  async function mount(defaultValue: string) {
++    const ref = createRef<EnrichedTextInputInstance>();
++    act(() => {
++      root.render(
++        <EnrichedTextInput
++          ref={ref}
++          defaultValue={defaultValue}
++          onChangeState={(e) => {
++            lastState = e.nativeEvent;
++          }}
++        />
++      );
++    });
++    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
++    return ref.current!;
++  }
++
++  const settle = () =>
++    act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
++
++  test.each([
++    ['bullets, two levels', NESTED],
++    [
++      'bullets, three levels',
++      '<html><ul><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li></ul></html>',
++    ],
++    [
++      'numbered under bullet',
++      '<html><ul><li>a<ol><li>b</li><li>c</li></ol></li><li>d</li></ul></html>',
++    ],
++    [
++      'checklist, nested and ticked',
++      '<html><ul data-type="checkbox"><li>a<ul data-type="checkbox"><li checked>b</li></ul></li></ul></html>',
++    ],
++    [
++      'checklist under bullet',
++      '<html><ul><li>a<ul data-type="checkbox"><li>b</li></ul></li></ul></html>',
++    ],
++    [
++      'bullet under checklist',
++      '<html><ul data-type="checkbox"><li checked>a<ul><li>b</li></ul></li></ul></html>',
++    ],
++  ])('round-trips %s unchanged', async (_name, html) => {
++    const input = await mount(html);
++    expect(await input.getHTML()).toBe(html);
++  });
++
++  test('flat lists are untouched: same output as before nesting existed', async () => {
++    const html =
++      '<html><ul><li>a</li><li>b</li></ul><ol><li>c</li></ol><ul data-type="checkbox"><li checked>d</li><li>e</li></ul></html>';
++    const input = await mount(html);
++    expect(await input.getHTML()).toBe(html);
++  });
++
++  test('indent nests the item under the previous one; outdent undoes it', async () => {
++    const input = await mount(FLAT);
++    act(() => input.setSelection(3, 3)); // in "b" ("a\nb")
++    await settle();
++    act(() => input.indentList());
++    await settle();
++    expect(await input.getHTML()).toBe(NESTED);
++    expect(lastState?.unorderedList.depth).toBe(1);
++
++    act(() => input.outdentList());
++    await settle();
++    expect(await input.getHTML()).toBe(FLAT);
++    expect(lastState?.unorderedList.depth).toBe(0);
++  });
++
++  test('the first item cannot be indented; a top-level item cannot be outdented', async () => {
++    const input = await mount(FLAT);
++    act(() => input.setSelection(1, 1)); // in "a"
++    await settle();
++    act(() => input.indentList());
++    await settle();
++    expect(await input.getHTML()).toBe(FLAT);
++    act(() => input.outdentList());
++    await settle();
++    expect(await input.getHTML()).toBe(FLAT);
++  });
++});
+diff --git a/src/web/formats/EnrichedCheckboxItem.ts b/src/web/formats/EnrichedCheckboxItem.ts
+index 352a6132..9eb542b2 100644
+--- a/src/web/formats/EnrichedCheckboxItem.ts
++++ b/src/web/formats/EnrichedCheckboxItem.ts
+@@ -1,6 +1,7 @@
+ import { TaskItem } from '@tiptap/extension-list';
+ 
+ import { listBackspace, listEnter } from './listKeyboard';
++import { listTabShortcuts } from './listNesting';
+ 
+ const CHECKBOX_LIST_WRAPPERS = [
+   'checkboxList',
+@@ -13,16 +14,18 @@ export const EnrichedCheckboxItem = TaskItem.extend({
+ 
+   addOptions() {
+     return {
+-      nested: false,
++      nested: true,
+       HTMLAttributes: {},
+       taskListTypeName: 'checkboxList',
+     };
+   },
+ 
+-  content: 'paragraph',
++  // A paragraph, optionally followed by one nested list (listNesting.ts).
++  content: 'paragraph (unorderedList | orderedList | checkboxList)?',
+ 
+   addKeyboardShortcuts() {
+     return {
++      ...listTabShortcuts,
+       Enter: ({ editor }) => listEnter(editor, 'checkboxItem'),
+       Backspace: ({ editor }) => {
+         if (editor.isActive('listItem')) {
+diff --git a/src/web/formats/EnrichedListItem.ts b/src/web/formats/EnrichedListItem.ts
+index df113799..0ba29df8 100644
+--- a/src/web/formats/EnrichedListItem.ts
++++ b/src/web/formats/EnrichedListItem.ts
+@@ -1,14 +1,17 @@
+ import { ListItem } from '@tiptap/extension-list';
+ 
+ import { listBackspace, listEnter } from './listKeyboard';
++import { listTabShortcuts } from './listNesting';
+ 
+ const LIST_WRAPPERS = ['unorderedList', 'orderedList'] as const;
+ 
+ export const EnrichedListItem = ListItem.extend({
+-  content: 'paragraph',
++  // A paragraph, optionally followed by one nested list (listNesting.ts).
++  content: 'paragraph (unorderedList | orderedList | checkboxList)?',
+ 
+   addKeyboardShortcuts() {
+     return {
++      ...listTabShortcuts,
+       Enter: ({ editor }) => listEnter(editor, 'listItem'),
+       Backspace: ({ editor }) =>
+         listBackspace(editor, 'listItem', LIST_WRAPPERS),
+diff --git a/src/web/formats/listNesting.ts b/src/web/formats/listNesting.ts
+new file mode 100644
+index 00000000..453f6ba7
+--- /dev/null
++++ b/src/web/formats/listNesting.ts
+@@ -0,0 +1,102 @@
++import type { Editor } from '@tiptap/core';
++import type { EditorState } from '@tiptap/pm/state';
++
++import { withPreservedAlignment } from './formatRules';
++
++/*
++ * Nested lists on web -- the counterpart of iOS #814 and Android #836.
++ *
++ * Stored form, the same as native:
++ *   <ul><li>a<ul><li>b</li></ul></li></ul>
++ *
++ * In the editor a list item is `paragraph` optionally followed by ONE nested
++ * list (EnrichedListItem / EnrichedCheckboxItem `content`), which is the
++ * standard ProseMirror nested-list schema. Indent and outdent are
++ * ProseMirror's own sink/lift, so the structure stays valid by construction.
++ */
++
++export const LIST_NAMES = [
++  'unorderedList',
++  'orderedList',
++  'checkboxList',
++] as const;
++export type ListName = (typeof LIST_NAMES)[number];
++
++const ITEM_NAMES = ['listItem', 'checkboxItem'] as const;
++type ItemName = (typeof ITEM_NAMES)[number];
++
++/** The item the caret is in, innermost first -- the one Tab acts on. */
++function innermostItem(state: EditorState): ItemName | null {
++  const { $from } = state.selection;
++  for (let d = $from.depth; d > 0; d--) {
++    const name = $from.node(d).type.name;
++    if ((ITEM_NAMES as readonly string[]).includes(name))
++      return name as ItemName;
++  }
++  return null;
++}
++
++/** The lists around the caret, innermost first. */
++function enclosingLists(state: EditorState): ListName[] {
++  const { $from } = state.selection;
++  const out: ListName[] = [];
++  for (let d = $from.depth; d > 0; d--) {
++    const name = $from.node(d).type.name;
++    if ((LIST_NAMES as readonly string[]).includes(name))
++      out.push(name as ListName);
++  }
++  return out;
++}
++
++/**
++ * Nesting depth of the caret's list, reported per list type the way native
++ * does: 0 is top level; a type that is not the innermost list reports 0.
++ */
++export function listDepth(state: EditorState, type: ListName): number {
++  const lists = enclosingLists(state);
++  if (lists[0] !== type) return 0;
++  return lists.length - 1;
++}
++
++/**
++ * One level deeper. Needs a previous item to nest under (ProseMirror's
++ * `sinkListItem` refuses otherwise), which is also what Apple Notes does:
++ * the first item of a list cannot be indented.
++ */
++export function indentList(editor: Editor): boolean {
++  const item = innermostItem(editor.state);
++  if (!item) return false;
++  return withPreservedAlignment(editor, editor.chain(), (c) =>
++    c.focus().sinkListItem(item)
++  );
++}
++
++/**
++ * One level shallower, stopping at the top level: at depth 0 `liftListItem`
++ * would take the item out of the list altogether, which is Backspace's job,
++ * not outdent's.
++ */
++export function outdentList(editor: Editor): boolean {
++  const item = innermostItem(editor.state);
++  if (!item) return false;
++  if (enclosingLists(editor.state).length < 2) return false;
++  return withPreservedAlignment(editor, editor.chain(), (c) =>
++    c.focus().liftListItem(item)
++  );
++}
++
++/** Tab / Shift-Tab inside a list; outside one they fall through. */
++export const listTabShortcuts = {
++  'Tab': ({ editor }: { editor: Editor }) => {
++    if (!innermostItem(editor.state)) return false;
++    // Consumed even when sink is impossible (first item): a Tab that moved
++    // focus out of the note from inside a list would be worse than nothing.
++    indentList(editor);
++    return true;
++  },
++  'Shift-Tab': ({ editor }: { editor: Editor }) => {
++    if (!innermostItem(editor.state)) return false;
++    outdentList(editor);
++    return true;
++  },
++};
+diff --git a/src/web/normalization/checkboxHtmlNormalizer.ts b/src/web/normalization/checkboxHtmlNormalizer.ts
+index d198d61f..a090371f 100644
+--- a/src/web/normalization/checkboxHtmlNormalizer.ts
++++ b/src/web/normalization/checkboxHtmlNormalizer.ts
+@@ -13,6 +13,18 @@
+  *     <li checked>…</li>
+  *   </ul>
+  */
++const isList = (n: Node) =>
++  n.nodeType === Node.ELEMENT_NODE &&
++  ['UL', 'OL'].includes((n as Element).tagName.toUpperCase());
++
++/*
++ * Nested lists (listNesting.ts): an item may end in one nested list,
++ *   native  <li>a<ul>…</ul></li>
++ *   TipTap  <li …><label>…</label><div><p>a</p><ul>…</ul></div></li>
++ * so only the text BEFORE the nested list is the item's paragraph. Nodes are
++ * moved rather than re-serialised through innerHTML, which keeps nested lists
++ * attached so the outer loop still reaches them.
++ */
+ export function checkboxHtmlForTiptap(html: string): string {
+   const parser = new DOMParser();
+   const doc = parser.parseFromString(html, 'text/html');
+@@ -20,7 +32,8 @@ export function checkboxHtmlForTiptap(html: string): string {
+   doc.querySelectorAll('ul[data-type="checkbox"]').forEach((ul) => {
+     ul.setAttribute('data-type', 'checkboxList');
+ 
+-    ul.querySelectorAll('li').forEach((li) => {
++    Array.from(ul.children).forEach((li) => {
++      if (li.tagName.toUpperCase() !== 'LI') return;
+       li.setAttribute('data-type', 'checkboxItem');
+ 
+       if (li.hasAttribute('checked')) {
+@@ -30,8 +43,12 @@ export function checkboxHtmlForTiptap(html: string): string {
+         li.setAttribute('data-checked', 'false');
+       }
+ 
+-      const innerContent = li.innerHTML;
+-      li.innerHTML = `<p>${innerContent}</p>`;
++      const p = doc.createElement('p');
++      for (const node of Array.from(li.childNodes)) {
++        if (isList(node)) break;
++        p.appendChild(node);
++      }
++      li.insertBefore(p, li.firstChild);
+     });
+   });
+ 
+@@ -44,19 +61,31 @@ export function checkboxHtmlFromTiptap(html: string): string {
+ 
+   doc.querySelectorAll('ul[data-type="checkboxList"]').forEach((ul) => {
+     ul.setAttribute('data-type', 'checkbox');
++  });
+ 
+-    ul.querySelectorAll('li[data-type="checkboxItem"]').forEach((li) => {
++  // Innermost first, so an outer item is rebuilt from already-converted children.
++  Array.from(doc.querySelectorAll('li[data-type="checkboxItem"]'))
++    .reverse()
++    .forEach((li) => {
+       if (li.getAttribute('data-checked') === 'true') {
+         li.setAttribute('checked', '');
+       }
+-
+       li.removeAttribute('data-type');
+       li.removeAttribute('data-checked');
+ 
+-      const pTag = li.querySelector('div > p');
+-      li.innerHTML = pTag ? pTag.innerHTML : '';
++      const div = Array.from(li.children).find(
++        (c) => c.tagName.toUpperCase() === 'DIV'
++      );
++      const parts: Node[] = [];
++      if (div) {
++        const p = Array.from(div.children).find(
++          (c) => c.tagName.toUpperCase() === 'P'
++        );
++        if (p) parts.push(...Array.from(p.childNodes));
++        parts.push(...Array.from(div.children).filter(isList));
++      }
++      li.replaceChildren(...parts);
+     });
+-  });
+ 
+   return doc.body.innerHTML.replace(/checked=""/g, 'checked');
+ }
+diff --git a/src/web/normalization/htmlNormalizer.ts b/src/web/normalization/htmlNormalizer.ts
+index 802a13e9..b787868d 100644
+--- a/src/web/normalization/htmlNormalizer.ts
++++ b/src/web/normalization/htmlNormalizer.ts
+@@ -879,7 +879,16 @@ function walkNode(
+       out.buf += `<li${emitAttributes(ctx.el, 'li')}></li>`;
+     }
+ 
+-    for (const nl of nestedLists) walkChildren(nl, out, inherited);
++    // Nested lists (vendored: listNesting.ts) stay INSIDE their item, in the
++    // form native stores: <li>a<ul>…</ul></li>. Upstream poured their items
++    // into the parent list, which flattened every nested list on load.
++    if (nestedLists.length && out.buf.endsWith('</li>')) {
++      out.buf = out.buf.slice(0, -'</li>'.length);
++      for (const nl of nestedLists) walkNode(nl, out, inherited);
++      out.buf += '</li>';
++    } else {
++      for (const nl of nestedLists) walkChildren(nl, out, inherited);
++    }
+     return;
+   }
+ 
+diff --git a/src/web/normalization/tiptapHtmlNormalizer.ts b/src/web/normalization/tiptapHtmlNormalizer.ts
+index 27745d1e..0244d87d 100644
+--- a/src/web/normalization/tiptapHtmlNormalizer.ts
++++ b/src/web/normalization/tiptapHtmlNormalizer.ts
+@@ -31,10 +31,17 @@ export function normalizeHtmlFromTiptap(
+ 
+   // Strip <p> wrappers inside <li> elements.
+   // TipTap renders <li><p>text</p></li> but native expects <li>text</li>.
+-  // This regex is safe because EnrichedListItem.content is 'paragraph', which
+-  // prevents TipTap from ever emitting nested lists
++  // An item is one paragraph optionally followed by one nested list
++  // (listNesting.ts), so its <p> is always the li's first child. The text is
++  // matched as "anything but </p>" -- a plain lazy (.*?) can run on through
++  // `</p></li><li><p>` into the NEXT item and merge two items into one.
++  // Nested first -- <li><p>a</p><ul>…</ul></li> becomes <li>a<ul>…</ul></li>:
+   html = html.replace(
+-    /<li([^>]*)>\s*<p[^>]*>(.*?)<\/p>\s*<\/li>/gs,
++    /<li([^>]*)>\s*<p[^>]*>((?:(?!<\/p>).)*)<\/p>\s*(?=<(?:ul|ol)[\s>])/gs,
++    '<li$1>$2'
++  );
++  html = html.replace(
++    /<li([^>]*)>\s*<p[^>]*>((?:(?!<\/p>).)*)<\/p>\s*<\/li>/gs,
+     '<li$1>$2</li>'
+   );
+ 
+diff --git a/src/web/tiptapWatchers/useOnChangeState.ts b/src/web/tiptapWatchers/useOnChangeState.ts
+index 9993f3aa..c894178f 100644
+--- a/src/web/tiptapWatchers/useOnChangeState.ts
++++ b/src/web/tiptapWatchers/useOnChangeState.ts
+@@ -10,6 +10,7 @@ import {
+ } from '../formats/formatRules';
+ import type { HtmlStyle } from '../../types';
+ import { normalizeColorToHex } from '../normalization/colorNormalizer';
++import { listDepth } from '../formats/listNesting';
+ 
+ export const useOnChangeState = (
+   editor: Editor | null,
+@@ -85,18 +86,15 @@ function buildState(
+     ),
+     orderedList: {
+       ...paragraphFormat(editor.isActive('orderedList')),
+-      // TODO: nested lists to be implemented on web, placeholder for now
+-      depth: 0,
++      depth: listDepth(editor.state, 'orderedList'),
+     },
+     unorderedList: {
+       ...paragraphFormat(editor.isActive('unorderedList')),
+-      // TODO: nested lists to be implemented on web, placeholder for now
+-      depth: 0,
++      depth: listDepth(editor.state, 'unorderedList'),
+     },
+     checkboxList: {
+       ...paragraphFormat(editor.isActive('checkboxList')),
+-      // TODO: nested lists to be implemented on web, placeholder for now
+-      depth: 0,
++      depth: listDepth(editor.state, 'checkboxList'),
+     },
+     link: inlineFormat(
+       'link',
+@@ -175,7 +173,11 @@ function hashState(state: OnChangeStateEvent): string {
+     })
+     .join('');
+ 
+-  return `${formatHash}|${state.alignment}|${state.customStyle.foregroundColor}|${state.customStyle.backgroundColor}|${state.customStyle.fontSize}|${state.customStyle.fontFamily}`;
++  // Depth on its own must also re-emit: indenting changes nothing else (the
++  // same reason iOS tracks _recentlyEmittedListDepths).
++  const depthHash = `${state.unorderedList.depth},${state.orderedList.depth},${state.checkboxList.depth}`;
++
++  return `${formatHash}|${depthHash}|${state.alignment}|${state.customStyle.foregroundColor}|${state.customStyle.backgroundColor}|${state.customStyle.fontSize}|${state.customStyle.fontFamily}`;
+ }
+ 
+ function getFormatHash(
+-- 
+2.54.0 (Apple Git-157)
+

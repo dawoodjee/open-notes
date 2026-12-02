@@ -1,0 +1,3 @@
+import './EnrichedText.css';
+import type { EnrichedTextInputProps } from '../types';
+export declare const EnrichedTextInput: ({ ref, defaultValue, autoFocus, editable, placeholder, placeholderTextColor, cursorColor, selectionColor, autoCapitalize, scrollEnabled, mentionIndicators, onFocus, style, onBlur, onChangeSelection, onKeyPress, onChangeText, onChangeHtml, onChangeState, onLinkDetected, onLinkPress, onSubmitEditing, onScroll, returnKeyType, submitBehavior, onPasteImages, onMentionDetected, onStartMention, onChangeMention, onEndMention, linkRegex, htmlStyle, useHtmlNormalizer, sanitizationConfig, textShortcuts, }: EnrichedTextInputProps) => import("react").JSX.Element;
