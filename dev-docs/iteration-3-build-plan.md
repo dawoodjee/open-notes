@@ -185,7 +185,19 @@ diff in hand.
 4. **Android: Back with a sheet open (Settings) exits the app** instead of closing the sheet. `NotesLayout`'s Back handler covers an open note and the folder pane, but not sheets. This predates the upgrade; it's an in-app fix, not editor work.
 5. **Web: React 19.2 logs "Unknown event handler property `onStartShouldSetResponder`"** and similar warnings. They come from react-native-svg's web helper (`web/utils/prepare.js`) passing touch-responder props to a DOM `<svg>`. Development-only noise; React drops the props. Left alone.
 
+### Android Title: why the library parser is not patched (tried, reverted, 2026-12-02)
+
+- **Root cause.** In `EnrichedParser.java`, headings never set `isEmptyTag = true`, unlike `<p>`, `<li>`, `<blockquote>` and `<codeblock>`. So an empty `<h1></h1>` gets no zero-width-space anchor for its span, and it vanishes.
+- **Tried:** setting the flag in `startHeading`. The round trip then kept `<h1> </h1>`. But in the live editor the first line was displayed as Body with a visible leading space, while the stored note had the `<h1>`. That makes things worse: what you see differs from what is saved.
+- **It also lost data.** With the trial build, a note typed as "body line" saved as "Body lin". The extra anchor character shifted the serialised text by one and dropped the last character. On the clean build the same steps save in full (re-checked twice). So this is not an app bug, but it is a warning against patching the parser's offsets.
+- **Reverted.** The Title rule goes in the app instead, in Stage 18's rules layer: on an empty note, switch the caret's line to H1 through the editor's own `toggleH1`, exactly as tapping the H1 button does.
+
 ## Stage 18: Apple Notes editing behaviours
+
+### Phase 0 findings so far (macOS Notes, folder `open-notes reference`)
+
+- **A new note's first line is stored as a Title:** the note body read back over AppleScript was `<h1>Groceries</h1>`. (Notes' default is "New notes start with: Title".)
+- Paused when the Mac's screen locked, because macOS blocks app control while locked.
 
 **Phase 0: the spec comes from Apple Notes itself.**
 - Drive macOS Notes through each behaviour, using throwaway notes in an
