@@ -213,6 +213,20 @@ Recorded on macOS Notes, 2026-12-02, with real key presses. Background control i
 | Ticking a checklist item | With Adam's Notes settings, the ticked item **moves to the bottom** of its checklist (`macos-checklist-ticked-item-moves-to-bottom.jpg`). |
 | `Aa` panel | B / I / U / S, highlighter, colour; Title, Heading, Subheading, Body, Monostyled, Bulleted, Dashed and Numbered List, Block Quote (`macos-aa-panel-on-body-line.jpg`). This matches the iteration-2 desktop panel reference. |
 
+**Our app against that spec (2026-12-02, Android emulator and iOS Simulator):**
+
+| Behaviour | Status |
+|---|---|
+| New note's first line is Title | ✅ All three platforms. Android needed the rule (`needsTitle`, run on first focus), 0d30fcc. |
+| Cleared note, first line Title again | ✅ Same rule, also run when the text goes from something to nothing. Verified on Android, f6935b4. |
+| Enter after Title gives Body | ✅ Already worked. |
+| `* ` bulleted, `1. ` numbered | ✅ `* ` added via `LIST_SHORTCUTS` (e3b0535); `1. ` already worked. |
+| `- ` dashed list | ⚠️ Gives a **bulleted** list. The editor has no dashed style (`dashedList` is UNSUPPORTED). Needs a dashed list style, so it lands with Stage 19's custom styles or Stage 20's list work. |
+| Enter on an empty item leaves the list | ✅ Editor 1.3. |
+| Backspace at the start of an item | ❓ Ours **removes the bullet first** (the line becomes Body). macOS merges into the item above. Waiting on Adam's iPhone to see which iOS does before changing anything. |
+| Ticked checklist item moves to the bottom | ❓ Not done. It reorders the note's text, so Adam decides. |
+| Tab nests a list item | Stage 20. |
+
 **The iOS keyboard bar is still to confirm on Adam's iPhone.** Backspace may behave differently on iOS than on macOS.
 
 **Phase 0: the spec comes from Apple Notes itself.**
