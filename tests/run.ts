@@ -32,6 +32,7 @@ import './sheetMount.test';
 import './basePath.test';
 import './oauthReturn.test';
 import './editingRules.test';
+import './colourPalette.test';
 import { report } from './harness';
 
 report();

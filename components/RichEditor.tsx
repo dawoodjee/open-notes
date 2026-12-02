@@ -25,6 +25,13 @@ import { TextStylePanel } from './TextStylePanel';
 import { PadStylePanel } from './PadStylePanel';
 import { BLOCK_STYLES, paragraphStyleToggles } from '@/lib/notes/paragraphStyle';
 import { LIST_SHORTCUTS, needsTitle } from '@/lib/notes/editingRules';
+import {
+  DEFAULT_HUE,
+  highlightStyle,
+  highlighterAction,
+  hueOf,
+  type HueKey,
+} from '@/lib/notes/colourPalette';
 import { useKeyboardShown } from '@/hooks/useKeyboardShown';
 import type { ToolKey } from '@/lib/notes/toolbarContext';
 
@@ -161,6 +168,13 @@ const RUN: Partial<Record<ToolKey, (r: EnrichedTextInputInstance) => void>> = {
   code: (r) => r.toggleInlineCode(),
   codeBlock: (r) => r.toggleCodeBlock(),
 };
+
+/**
+ * The current highlight hue, remembered across notes for as long as the app
+ * runs -- Apple's highlighter keeps the last hue you picked. Not persisted:
+ * that would be a new setting, and a fresh launch on purple is harmless.
+ */
+let rememberedHue: HueKey = DEFAULT_HUE;
 
 /** ToolKey -> the editor's own state key, for the selected/blocked flags. */
 const STATE_KEY: Partial<Record<ToolKey, StyleKey>> = {
@@ -512,13 +526,20 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     !isActive(styleState, 'blockQuote') &&
     !isActive(styleState, 'codeBlock');
 
+  /** Which palette hue the selection is highlighted in, from the editor's own report. */
+  const selectionHue = hueOf(styleState?.customStyle?.foregroundColor);
+  const [hue, setHue] = useState<HueKey>(rememberedHue);
+
   const activeTools = useMemo(() => {
     const out: Partial<Record<ToolKey, boolean>> = {};
     for (const [tool, key] of Object.entries(STATE_KEY) as [ToolKey, StyleKey][]) {
       out[tool] = isActive(styleState, key);
     }
+    // Highlight is not a toggle in the editor's state -- it is a custom style
+    // whose colour happens to be one of ours.
+    out.highlight = selectionHue !== null;
     return out;
-  }, [styleState]);
+  }, [styleState, selectionHue]);
 
   const blockedTools = useMemo(() => {
     const out: Partial<Record<ToolKey, boolean>> = {};
@@ -582,16 +603,41 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
         return;
       }
 
+      /**
+       * The highlighter, Apple's rule (lib/notes/colourPalette.ts): on text in
+       * the current hue it removes the highlight, on anything else it applies
+       * the current hue. `setStyle` with nulls is the editor's "remove".
+       */
+      if (key === 'highlight') {
+        const action = highlighterAction(hue, selectionHue);
+        instance.setStyle(
+          action.kind === 'clear'
+            ? { foregroundColor: null, backgroundColor: null }
+            : highlightStyle(action.hue)
+        );
+        return;
+      }
+
       const run = RUN[key];
       // Unsupported keys reach here only if a disabled button were ever
       // pressable. Ignored rather than thrown: a formatting bar is not the
       // place to crash an editor holding unsaved text.
       if (run) run(instance);
     },
-    [activeTools]
+    [activeTools, hue, selectionHue]
   );
 
   runToolRef.current = runTool;
+
+  /** Picking a hue applies it straight away and makes it current, as Apple does. */
+  const pickHue = useCallback((key: HueKey) => {
+    rememberedHue = key;
+    setHue(key);
+    const instance = ref.current;
+    if (!instance) return;
+    userActedRef.current = true;
+    instance.setStyle(highlightStyle(key));
+  }, []);
 
   /**
    * A note's first line is a Title, as in Apple Notes: in a new note, and again
@@ -703,6 +749,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           active={activeTools}
           blocked={blockedTools}
           onRun={runTool}
+          hue={hue}
+          onPickHue={pickHue}
           top={textStyleTop}
         />
       ) : (
@@ -712,6 +760,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           active={activeTools}
           blocked={blockedTools}
           onRun={runTool}
+          hue={hue}
+          onPickHue={pickHue}
           top={textStyleTop}
         />
       )}
@@ -722,6 +772,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
         onListItem={onListItem}
         onBlankBodyLine={onBlankBodyLine}
         onRun={runTool}
+        hue={hue}
+        onPickHue={pickHue}
         expanded={barExpanded}
         onToggleExpanded={() => setBarExpanded((v) => !v)}
         visible={!suppressFormatBar && styleState !== null && (keyboardShown || hasSelection)}

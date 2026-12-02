@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text as RNText, View } from 'react-native';
-import { Bold, Check, Highlighter, Italic, Palette, Strikethrough, Underline } from 'lucide-react-native';
+import { Bold, Check, Highlighter, Italic, Strikethrough, Underline } from 'lucide-react-native';
 
 import { IconButton, IconButtonGroup } from './IconButton';
+import { HUE_DOT, HueSwatches } from './HueSwatches';
+import type { HueKey } from '@/lib/notes/colourPalette';
 import { isSupported, type ToolKey } from '@/lib/notes/toolbarContext';
 import { activeParagraphStyle } from '@/lib/notes/paragraphStyle';
 
@@ -56,7 +58,8 @@ const INLINE_ROW: { key: ToolKey; icon: React.ComponentType<any>; label: string 
   { key: 'underline', icon: Underline, label: 'Underline' },
   { key: 'strikethrough', icon: Strikethrough, label: 'Strikethrough' },
   { key: 'highlight', icon: Highlighter, label: 'Highlight' },
-  { key: 'textColor', icon: Palette, label: 'Text colour' },
+  // Apple's dot: which hue the highlighter uses. Its icon is drawn per hue below.
+  { key: 'textColor', icon: Highlighter, label: 'Highlight colour' },
 ];
 
 /**
@@ -80,11 +83,30 @@ export interface TextStylePanelProps {
   active: Partial<Record<ToolKey, boolean>>;
   blocked?: Partial<Record<ToolKey, boolean>>;
   onRun: (key: ToolKey) => void;
+  /** The highlighter's current hue, and how to pick another. */
+  hue: HueKey;
+  onPickHue: (key: HueKey) => void;
   /** Distance from the top of the editor to the underside of the bar. */
   top: number;
 }
 
-export function TextStylePanel({ open, onClose, active, blocked, onRun, top }: TextStylePanelProps) {
+export function TextStylePanel({
+  open,
+  onClose,
+  active,
+  blocked,
+  onRun,
+  hue,
+  onPickHue,
+  top,
+}: TextStylePanelProps) {
+  // The hue row opens under the top row, as Apple's menu opens off its dot.
+  // Closed again whenever the panel closes, so it never reopens half-expanded.
+  const [huesOpen, setHuesOpen] = useState(false);
+  useEffect(() => {
+    if (!open) setHuesOpen(false);
+  }, [open]);
+
   if (!open) return null;
 
   /**
@@ -127,20 +149,31 @@ export function TextStylePanel({ open, onClose, active, blocked, onRun, top }: T
             {INLINE_ROW.map(({ key, icon, label }) => (
               <IconButton
                 key={key}
-                icon={icon}
+                icon={key === 'textColor' ? HUE_DOT[hue] : icon}
                 label={label}
                 surface="none"
-                selected={active[key] === true}
+                selected={key === 'textColor' ? huesOpen : active[key] === true}
                 disabled={!isSupported(key) || blocked?.[key] === true}
                 disabledReason={
                   !isSupported(key)
                     ? 'Not available in this editor yet'
                     : 'Not available where the cursor is'
                 }
-                onPress={() => onRun(key)}
+                onPress={() => (key === 'textColor' ? setHuesOpen((v) => !v) : onRun(key))}
               />
             ))}
           </IconButtonGroup>
+          {huesOpen ? (
+            <View style={{ alignItems: 'center', paddingTop: 2 }}>
+              <HueSwatches
+                current={hue}
+                onPick={(key) => {
+                  onPickHue(key);
+                  setHuesOpen(false);
+                }}
+              />
+            </View>
+          ) : null}
         </View>
 
         <ScrollView contentContainerStyle={{ paddingVertical: 4 }}>

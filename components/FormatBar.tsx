@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, View, useWindowDimensions } from 'react-native';
 import Animated, {
   useAnimatedKeyboard,
@@ -25,7 +25,7 @@ import {
   type LucideIcon,
   Menu,
   Minus,
-  Palette,
+  ChevronLeft,
   Pilcrow,
   Quote,
   SquareCode,
@@ -35,6 +35,8 @@ import {
 } from 'lucide-react-native';
 
 import { IconButton, SLOT, SURFACE } from './IconButton';
+import { HUE_DOT, HueSwatches } from './HueSwatches';
+import type { HueKey } from '@/lib/notes/colourPalette';
 import { spring, SPRING_EXPAND } from '@/lib/theme/motion';
 import { isSupported, toolbarOrder, type ToolKey } from '@/lib/notes/toolbarContext';
 
@@ -96,7 +98,8 @@ const ICONS: Record<ToolKey, LucideIcon> = {
   indent: IndentIncrease,
   outdent: IndentDecrease,
   highlight: Highlighter,
-  textColor: Palette,
+  // Drawn as a dot in the current hue (HUE_DOT); this is only the fallback.
+  textColor: Highlighter,
   table: Table,
 };
 
@@ -121,7 +124,7 @@ const LABELS: Record<ToolKey, string> = {
   indent: 'Indent',
   outdent: 'Outdent',
   highlight: 'Highlight',
-  textColor: 'Text colour',
+  textColor: 'Highlight colour',
   table: 'Table',
 };
 
@@ -136,6 +139,9 @@ export interface FormatBarProps {
   onListItem: boolean;
   onBlankBodyLine: boolean;
   onRun: (key: ToolKey) => void;
+  /** The highlighter's current hue, and how to pick another. */
+  hue: HueKey;
+  onPickHue: (key: HueKey) => void;
   expanded: boolean;
   onToggleExpanded: () => void;
   /** False before the editor has reported any state at all. */
@@ -148,10 +154,27 @@ export function FormatBar({
   onListItem,
   onBlankBodyLine,
   onRun,
+  hue,
+  onPickHue,
   expanded,
   onToggleExpanded,
   visible,
 }: FormatBarProps) {
+  /**
+   * The hue picker REPLACES the bar's buttons rather than popping over them,
+   * the way iOS Notes swaps its keyboard bar for a colour row: a popover above
+   * a keyboard-docked bar would land on the note you are formatting. Shut
+   * again whenever the bar goes away, so it never comes back mid-pick.
+   */
+  const [huesOpen, setHuesOpen] = useState(false);
+  useEffect(() => {
+    if (!visible) setHuesOpen(false);
+  }, [visible]);
+  const openHues = () => {
+    if (expanded) onToggleExpanded();
+    setHuesOpen(true);
+  };
+
   const insets = useSafeAreaInsets();
   const { height: screenHeight } = useWindowDimensions();
 
@@ -216,7 +239,7 @@ export function FormatBar({
   const button = (key: ToolKey) => (
     <IconButton
       key={key}
-      icon={ICONS[key]}
+      icon={key === 'textColor' ? HUE_DOT[hue] : ICONS[key]}
       label={LABELS[key]}
       // The capsule around them provides the surface, so each glyph paints
       // only its own inset -- see IconButton's `surface` prop.
@@ -229,7 +252,7 @@ export function FormatBar({
           ? 'Not available in this editor yet'
           : 'Not available where the cursor is'
       }
-      onPress={() => onRun(key)}
+      onPress={() => (key === 'textColor' ? openHues() : onRun(key))}
     />
   );
 
@@ -276,7 +299,25 @@ export function FormatBar({
           contentContainerStyle={{ paddingHorizontal: 4, alignItems: 'center' }}
           style={{ flex: 1 }}
         >
-          {order.map(button)}
+          {huesOpen ? (
+            <>
+              <IconButton
+                icon={ChevronLeft}
+                label="Back to formatting"
+                surface="none"
+                onPress={() => setHuesOpen(false)}
+              />
+              <HueSwatches
+                current={hue}
+                onPick={(key) => {
+                  onPickHue(key);
+                  setHuesOpen(false);
+                }}
+              />
+            </>
+          ) : (
+            order.map(button)
+          )}
         </ScrollView>
 
         {/* Pinned, so it never scrolls away from the thumb reaching for it.

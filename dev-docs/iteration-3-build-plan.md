@@ -3,7 +3,7 @@
 **Governs:** iteration 3 only. Iteration 2 is closed; its plan and Decisions Log
 (`iteration-2-build-plan.md`) are history but still explain the code they built.
 
-**Status (2026-12-02):** Stages 17 and 18 merged. **Stage 19 (colour)** in progress on `stage-19-colour`.
+**Status (2026-12-02):** Stages 17 and 18 merged. **Stage 19 (colour)** built on `stage-19-colour`, awaiting Adam's review.
 
 **The goal, in Adam's words:** "we want to copy the apple notes editing
 experience." Concretely: the first line is automatically a Title, Enter on an
@@ -281,6 +281,38 @@ To capture:
 | Picking a hue | Applies it to the selection straight away, and makes it the current hue. |
 | Highlighter on text already in the current hue | Removes the highlight. |
 | Highlighter on text in another hue | Switches it to the current hue. A second press then removes it. |
+
+### Stage 19 checkpoint (2026-12-02)
+
+**Built:**
+- `lib/notes/colourPalette.ts`: the five hues, `highlightStyle`, `hueOf`, and `highlighterAction` (Apple's rule).
+- `components/HueSwatches.tsx`: the swatch row, and the dot glyph in the current hue.
+- `RichEditor.tsx`: the highlighter and `pickHue`, both through `setStyle`. The current hue is remembered while the app runs.
+- `FormatBar`: the swatch row replaces the bar's buttons, with a back chevron.
+- `TextStylePanel` and `PadStylePanel`: the swatch row expands under the marks.
+- `highlight` and `textColor` (now labelled "Highlight colour") have left `UNSUPPORTED`.
+
+**Hues** (each passes ≥ 3:1 on its own tint, on #FBFBFD and on #0A0A0C, enforced by the test): Purple `#A740DB`, Pink `#DD002A`, Orange `#A96300`, Mint `#00817B`, Blue `#006EE7`, with the tint at `33` (20%). Orange and Mint are darker than Apple's, because Apple's light-mode values don't reach 3:1 on our light page.
+
+**Alpha.** All three platforms write `#RRGGBBAA` (`EnrichedColorParser.colorToHex`, `UIColor hexString`, `normalizeColorToHex`), so Phase 1 was folded into the device checks below.
+
+**Run:**
+- `npx tsc --noEmit` is clean. `npm test` passes 363/363: 10 new palette tests and 1 Markdown export test. `npx expo lint` reports 0 errors.
+- **Web (light):**
+  - Mint on "star" was stored as `<span style="color: #00817B; background-color: #00817B33">`.
+  - After a page reload it was still Mint, and the highlighter read as on.
+  - With the current hue Purple, the highlighter switched the selected letter to `#A740DB`; pressed again, the span was removed.
+- **iOS Simulator (dark):**
+  - The bar showed the highlighter and the dot. The dot swapped the bar for the 5 swatches, and Pink applied to "hello".
+  - After `simctl terminate` and a relaunch, the note reopened with pink text on a translucent tint, so the alpha survived iOS's own save and parse.
+- **Android emulator `notes_b` (dark):**
+  - The highlighter applied Purple to "start".
+  - After `am force-stop` and a relaunch, it reopened purple on a translucent tint.
+- The stored bodies are encrypted (`enc:v1:`), so the markup on iOS and Android was checked by re-rendering it, not by reading the database.
+
+**Not run:**
+- iPad `PadStylePanel` on a device. It typechecks and shares `HueSwatches`, but wasn't opened.
+- The highlighter's remove path on native. It's the same JS rule as web, which was exercised.
 
 ## Stage 20: Nested lists / indent (spike first)
 

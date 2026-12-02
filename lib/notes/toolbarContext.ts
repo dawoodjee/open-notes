@@ -87,8 +87,6 @@ export type ToolKey =
 export const UNSUPPORTED: readonly ToolKey[] = [
   'indent',
   'outdent',
-  'highlight',
-  'textColor',
   'table',
   // Rendered by the desktop panel, disabled: `react-native-enriched-html` has
   // one bulleted list. The stored bullet-style preference (Settings ->
