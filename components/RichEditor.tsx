@@ -24,6 +24,7 @@ import { FormatBar } from './FormatBar';
 import { TextStylePanel } from './TextStylePanel';
 import { PadStylePanel } from './PadStylePanel';
 import { BLOCK_STYLES, paragraphStyleToggles } from '@/lib/notes/paragraphStyle';
+import { needsTitleOnOpen } from '@/lib/notes/editingRules';
 import { useKeyboardShown } from '@/hooks/useKeyboardShown';
 import type { ToolKey } from '@/lib/notes/toolbarContext';
 
@@ -592,6 +593,27 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
 
   runToolRef.current = runTool;
 
+  /**
+   * A new note's first line is a Title, as in Apple Notes.
+   *
+   * Checked once per opened note, on its first focus -- the moment someone is
+   * about to type into it. The decision is lib/notes/editingRules.ts's; this
+   * only reads the document and, when told to, presses H1 the way the toolbar
+   * does. On iOS and web the `<h1></h1>` seed survives and this finds nothing to
+   * do; on Android the parser drops an empty heading, and this puts it back.
+   */
+  const titleCheckedRef = useRef(false);
+  const handleFocus = useCallback(() => {
+    if (titleCheckedRef.current) return;
+    titleCheckedRef.current = true;
+    void (async () => {
+      const instance = ref.current;
+      if (!instance) return;
+      const html = await instance.getHTML();
+      if (needsTitleOnOpen(html)) RUN.heading?.(instance);
+    })();
+  }, []);
+
   const isDark = scheme === 'dark';
   const text = isDark ? '#fafafa' : '#111111';
   const muted = isDark ? '#8b8b8b' : '#6b6b6b';
@@ -604,6 +626,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           ref={ref}
           defaultValue={seedRef.current}
           autoFocus={autoFocus}
+          onFocus={handleFocus}
           onChangeHtml={handleChangeHtml}
           onChangeState={handleChangeState}
           onChangeSelection={handleChangeSelection}
