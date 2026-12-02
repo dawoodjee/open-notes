@@ -38,3 +38,22 @@ export function needsTitleOnOpen(html: string): boolean {
   if (!isBlankNote(visible)) return false;
   return !/<h1[\s>]/i.test(visible);
 }
+
+/**
+ * Typed at the start of a line, these turn it into a list -- Apple Notes' set
+ * (Phase 0, 2026-12-02): `* ` is a bulleted list, `1. ` a numbered list, `- ` a
+ * DASHED list.
+ *
+ * `- ` maps to the bulleted list here because the editor has no dashed list
+ * yet (`dashedList` is in toolbarContext's UNSUPPORTED). That is the one known
+ * difference from Apple: when a dashed style exists, change this line, and
+ * notes made in the meantime stay bulleted.
+ *
+ * Passing this list REPLACES the editor's defaults (`- ` and `1. ` only), which
+ * is why both of those are repeated.
+ */
+export const LIST_SHORTCUTS: { trigger: string; style: 'unordered_list' | 'ordered_list' }[] = [
+  { trigger: '- ', style: 'unordered_list' },
+  { trigger: '* ', style: 'unordered_list' },
+  { trigger: '1. ', style: 'ordered_list' },
+];

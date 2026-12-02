@@ -24,7 +24,7 @@ import { FormatBar } from './FormatBar';
 import { TextStylePanel } from './TextStylePanel';
 import { PadStylePanel } from './PadStylePanel';
 import { BLOCK_STYLES, paragraphStyleToggles } from '@/lib/notes/paragraphStyle';
-import { needsTitleOnOpen } from '@/lib/notes/editingRules';
+import { LIST_SHORTCUTS, needsTitleOnOpen } from '@/lib/notes/editingRules';
 import { useKeyboardShown } from '@/hooks/useKeyboardShown';
 import type { ToolKey } from '@/lib/notes/toolbarContext';
 
@@ -627,6 +627,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           defaultValue={seedRef.current}
           autoFocus={autoFocus}
           onFocus={handleFocus}
+          textShortcuts={LIST_SHORTCUTS}
           onChangeHtml={handleChangeHtml}
           onChangeState={handleChangeState}
           onChangeSelection={handleChangeSelection}
