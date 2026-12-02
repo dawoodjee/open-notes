@@ -179,10 +179,10 @@ diff in hand.
 
 ### In-app issues found during Stage 17 (inputs to Stage 18 unless noted)
 
-1. **Android: a new note's first line is Body, not Title.** Android 1.3 still drops the `<h1></h1>` seed (seen in the round trip and when typing on the emulator). iOS gets it right. This is Adam's "title isn't automatically H1".
+1. ✅ **Fixed in Stage 18** (`needsTitle`). Was: **Android: a new note's first line is Body, not Title.** Android 1.3 still drops the `<h1></h1>` seed (seen in the round trip and when typing on the emulator). iOS gets it right. This is Adam's "title isn't automatically H1".
 2. **iOS: Bold is dimmed while the caret is in the H1 title** (the editor reports it as blocked). Check against Apple Notes in Stage 18 Phase 0.
-3. **Android: no formatting bar in a new, empty note** until the first keystroke, because the editor reports no style state yet. iOS shows it at once.
-4. **Android: Back with a sheet open (Settings) exits the app** instead of closing the sheet. `NotesLayout`'s Back handler covers an open note and the folder pane, but not sheets. This predates the upgrade; it's an in-app fix, not editor work.
+3. ✅ **Fixed as a side effect of the Title rule** (the editor reports state once H1 is set). Was: **Android: no formatting bar in a new, empty note** until the first keystroke, because the editor reports no style state yet. iOS shows it at once.
+4. ✅ **Fixed in Stage 18** (sheets take `onRequestClose`: Android Back closes them, stepping out of a Settings sub-view first; Escape does the same on web). Was: **Android: Back with a sheet open (Settings) exits the app** instead of closing the sheet. `NotesLayout`'s Back handler covers an open note and the folder pane, but not sheets. This predates the upgrade; it's an in-app fix, not editor work.
 5. **Web: React 19.2 logs "Unknown event handler property `onStartShouldSetResponder`"** and similar warnings. They come from react-native-svg's web helper (`web/utils/prepare.js`) passing touch-responder props to a DOM `<svg>`. Development-only noise; React drops the props. Left alone.
 
 ### Android Title: why the library parser is not patched (tried, reverted, 2026-12-02)

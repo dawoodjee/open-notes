@@ -135,6 +135,9 @@ export default function SettingsDialog({ isOpen, onClose }: SettingsDialogProps)
       onSettle={(index) => {
         if (index === 0 && isOpen) handleClose();
       }}
+      // Back steps out of a sub-view first, like the on-screen back arrow; from
+      // the top level it closes Settings.
+      onRequestClose={() => (view === 'root' ? handleClose() : setView('root'))}
       surface={<View className="flex-1 bg-background rounded-t-2xl" />}
     >
       <View className="flex-1 pb-8">
