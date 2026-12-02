@@ -78,15 +78,10 @@ export type ToolKey =
  * hidden so the bar's layout is final now and does not shift the day the
  * native editor gains them -- Adam's call, 2026-08-22. See the Decisions Log.
  *
- * `indent`/`outdent` are the sharp end of this: they are two of the three
- * controls the list context is specified to bring forward, so on a bullet the
- * bar leads with two buttons that are visibly there and visibly unavailable.
- * That is the honest rendering of the current state, and it is why the third,
- * strikethrough, matters -- it is the one that works.
+ * `indent`/`outdent` were on this list until Stage 20, when the vendored
+ * editor (vendor/react-native-enriched-html) gained nested lists.
  */
 export const UNSUPPORTED: readonly ToolKey[] = [
-  'indent',
-  'outdent',
   'table',
   // Rendered by the desktop panel, disabled: `react-native-enriched-html` has
   // one bulleted list. The stored bullet-style preference (Settings ->

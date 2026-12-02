@@ -21,7 +21,8 @@
  * blockquotes were all verified round-tripping unchanged.
  *
  * WHAT IS LOST, accepted deliberately (see the Decisions Log):
- *  - nested lists flatten to one level;
+ *  - nested lists flattened to one level (true when these legacy notes were
+ *    migrated; the editor nests since Stage 20, but what was flattened stays so);
  *  - task-list checked state;
  *  - `<pre><code>` becomes the library's non-standard `<codeblock>`.
  */

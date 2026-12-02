@@ -94,6 +94,10 @@ function toVisibleLines(body: string): string[] {
     // and no space at all ("MilkEggsBread"). Harmless where it already works
     // (two newlines collapse and the blank line is filtered below).
     .replace(/<\/li>/gi, '\n')
+    // A nested list starts a new line: native stores <li>Fruit<ul><li>Apples…,
+    // which would otherwise read "FruitApples". Unconditional because the
+    // blank line it adds before a top-level list is filtered below.
+    .replace(/<(ul|ol)(?=[\s>])/gi, '\n<$1')
     .replace(/<[^>]+>/g, '')
     .trim()
     .split('\n')

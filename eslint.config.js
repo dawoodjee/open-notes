@@ -11,7 +11,7 @@ module.exports = defineConfig([
     // the signal that matters was buried under vendor noise. CONTRIBUTING.md
     // asks contributors to run this before opening a PR, which only means
     // something if a clean tree passes.
-    ignores: ['dist/*', 'components/ui/**'],
+    ignores: ['dist/*', 'components/ui/**', 'vendor/**'],
   },
   {
     // The encryption key is reachable from exactly one directory.

@@ -32,7 +32,6 @@ import { escapeAttr, escapeHtml, parseHtml, textContent, type HtmlElement, type 
  *
  * The editor cannot represent everything Markdown can. The rule from the
  * Stage 15 prompt is "degrade to plain text rather than drop":
- *   - nested lists flatten into their parent list (the editor is one level);
  *   - tables become one paragraph per row, cells joined by " | ";
  *   - a horizontal rule becomes a paragraph reading "---";
  *   - headings, lists and code inside a blockquote become quoted paragraphs;
@@ -160,42 +159,38 @@ function paragraphs(nodes: HtmlNode[], ctx: Ctx): string[] {
 }
 
 /**
- * Lists, flattened to the editor's one level.
+ * Lists, nested as written (Stage 20: the editor nests -- `<li>a<ul>…</ul></li>`,
+ * the form iOS #814 / Android #836 store).
  *
  * A list with ANY task item becomes a checklist: `marked` renders GitHub task
  * items as a plain `<ul>` with an `<input type=checkbox>` inside each `<li>`
  * (measured), and the editor's checklist is a list-level property, not an
- * item-level one.
+ * item-level one. Decided per level, so a checklist can sit under a bullet.
  */
 function list(node: HtmlElement, ctx: Ctx): string {
-  const items: { html: string; checked: boolean; isTask: boolean }[] = [];
+  const items: { html: string; checked: boolean; isTask: boolean; nested: string }[] = [];
 
-  const collect = (listNode: HtmlElement, depth: number) => {
-    for (const item of listNode.children) {
-      if (item.type !== 'element' || item.tag !== 'li') continue;
-      const checkbox = findCheckbox(item);
-      const inlineParts: HtmlNode[] = [];
-      const nested: HtmlElement[] = [];
-      for (const child of item.children) {
-        if (child.type === 'element' && (child.tag === 'ul' || child.tag === 'ol')) nested.push(child);
-        else if (child.type === 'element' && child.tag === 'p') inlineParts.push(...child.children, { type: 'text', text: ' ' });
-        else if (child.type === 'element' && child.tag === 'input') continue;
-        else inlineParts.push(child);
-      }
-      const html = inline(inlineParts, ctx).replace(/<br>/g, ' ').trim();
-      items.push({ html, checked: checkbox?.checked ?? false, isTask: !!checkbox });
-      if (nested.length && depth === 0) ctx.degraded.add('nested list');
-      for (const sub of nested) collect(sub, depth + 1);
+  for (const item of node.children) {
+    if (item.type !== 'element' || item.tag !== 'li') continue;
+    const checkbox = findCheckbox(item);
+    const inlineParts: HtmlNode[] = [];
+    let nested = '';
+    for (const child of item.children) {
+      if (child.type === 'element' && (child.tag === 'ul' || child.tag === 'ol')) nested += list(child, ctx);
+      else if (child.type === 'element' && child.tag === 'p') inlineParts.push(...child.children, { type: 'text', text: ' ' });
+      else if (child.type === 'element' && child.tag === 'input') continue;
+      else inlineParts.push(child);
     }
-  };
-  collect(node, 0);
+    const html = inline(inlineParts, ctx).replace(/<br>/g, ' ').trim();
+    items.push({ html, checked: checkbox?.checked ?? false, isTask: !!checkbox, nested });
+  }
 
   if (!items.length) return '';
   const isChecklist = items.some((i) => i.isTask);
   const open = isChecklist ? '<ul data-type="checkbox">' : node.tag === 'ol' ? '<ol>' : '<ul>';
   const close = isChecklist || node.tag !== 'ol' ? '</ul>' : '</ol>';
   const lis = items
-    .map((i) => (isChecklist && i.checked ? `<li checked>${i.html}</li>` : `<li>${i.html}</li>`))
+    .map((i) => `<li${isChecklist && i.checked ? ' checked' : ''}>${i.html}${i.nested}</li>`)
     .join('');
   return open + lis + close;
 }

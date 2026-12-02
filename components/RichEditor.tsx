@@ -167,6 +167,9 @@ const RUN: Partial<Record<ToolKey, (r: EnrichedTextInputInstance) => void>> = {
   blockquote: (r) => r.toggleBlockQuote(),
   code: (r) => r.toggleInlineCode(),
   codeBlock: (r) => r.toggleCodeBlock(),
+  // Nested lists (Stage 20, the vendored editor -- vendor/react-native-enriched-html).
+  indent: (r) => r.indentList(),
+  outdent: (r) => r.outdentList(),
 };
 
 /**
@@ -541,14 +544,25 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     return out;
   }, [styleState, selectionHue]);
 
+  /** How deep the caret's list item is nested: 0 is top level. */
+  const listDepth = Math.max(
+    styleState?.unorderedList?.depth ?? 0,
+    styleState?.orderedList?.depth ?? 0,
+    styleState?.checkboxList?.depth ?? 0
+  );
+
   const blockedTools = useMemo(() => {
     const out: Partial<Record<ToolKey, boolean>> = {};
     for (const [tool, key] of Object.entries(STATE_KEY) as [ToolKey, StyleKey][]) {
       const entry = styleState?.[key] as ToggleState | undefined;
       out[tool] = entry?.isBlocking === true;
     }
+    // Indent and outdent only mean something on a list item, and a top-level
+    // item has nowhere further out to go -- Backspace is how it leaves the list.
+    out.indent = !onListItem;
+    out.outdent = !onListItem || listDepth === 0;
     return out;
-  }, [styleState]);
+  }, [styleState, onListItem, listDepth]);
 
   /**
    * Whether any text is actually SELECTED, as opposed to the caret merely

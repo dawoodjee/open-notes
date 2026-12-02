@@ -97,13 +97,12 @@ describe('toolbarOrder — invariants across every context', () => {
     expect(toolbarOrder(PLAIN).includes('heading2')).toBe(false);
   });
 
-  it('the list context leads with two controls that do not work yet', () => {
-    // Recorded deliberately rather than glossed: indent and outdent are
-    // unsupported, so on a bullet the bar leads with two dimmed buttons and one
-    // live one. If this test ever starts failing because they became
-    // supported, that is the good outcome -- update it then.
-    expect(isSupported('indent')).toBe(false);
-    expect(isSupported('outdent')).toBe(false);
+  it('the list context leads with three controls that all work (Stage 20)', () => {
+    // This test used to record indent and outdent as dead -- "if it ever fails
+    // because they became supported, that is the good outcome". It did: the
+    // vendored editor nests lists.
+    expect(isSupported('indent')).toBe(true);
+    expect(isSupported('outdent')).toBe(true);
     expect(isSupported('strikethrough')).toBe(true);
   });
 });

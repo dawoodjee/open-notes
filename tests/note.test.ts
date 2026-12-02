@@ -167,3 +167,14 @@ describe('the new enriched format', () => {
     expect(noteToPlainText('<html>\n<codeblock>\n<p>x=1</p>\n</codeblock>\n</html>')).toBe('x=1');
   });
 });
+
+describe('parseNoteContent — nested lists (Stage 20)', () => {
+  it('a nested item is its own line, not glued to its parent', () => {
+    const html = '<html><h1>Groceries</h1><ul><li>Fruit<ul><li>Apples</li></ul></li><li>Milk</li></ul></html>';
+    expect(parseNoteContent(html)).toEqual({ title: 'Groceries', preview: 'Fruit' });
+  });
+  it('a nested list as the first content still gives a clean title', () => {
+    expect(parseNoteContent('<html><ul><li>Fruit<ol><li>Apples</li></ol></li></ul></html>').title).toBe('Fruit');
+  });
+});
+
