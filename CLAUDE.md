@@ -22,7 +22,7 @@ Escalate before acting only when a choice is expensive to undo or changes someth
 
 The test when unsure: would undoing this in two weeks take minutes or days? Minutes, decide. Days, ask. And if I explicitly delegate a decision in a prompt ("decide and implement"), that overrides all of the above — just make the call.
 
-When I accept a tradeoff on an escalated decision, record it in the Decisions Log of the **current** build plan in `dev-docs/` — `dev-docs/iteration-2-build-plan.md` today; `dev-docs/mvp-build-plan.md` holds the MVP-era log and is history. Record the decision, the reasoning, and the consequence I accepted, before moving on.
+When I accept a tradeoff on an escalated decision, record it in the Decisions Log of the **current** build plan in `dev-docs/` — `dev-docs/iteration-3-build-plan.md` today; `dev-docs/iteration-2-build-plan.md` and `dev-docs/mvp-build-plan.md` hold earlier logs and are history. Record the decision, the reasoning, and the consequence I accepted, before moving on.
 
 ## Devices
 Reuse the simulators and emulators that are already booted. Keep the app

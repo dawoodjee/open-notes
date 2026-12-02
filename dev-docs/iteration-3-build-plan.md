@@ -1,0 +1,312 @@
+# Iteration 3 build plan: an editor that feels like Apple Notes
+
+**Governs:** iteration 3 only. Iteration 2 is closed; its plan and Decisions Log
+(`iteration-2-build-plan.md`) are history but still explain the code they built.
+
+**Status (2026-12-02):** Stage 17 (SDK 55 + editor 1.3) built and checkpoint run on iOS, Android and web — awaiting Adam's review on `stage-17-sdk-55`. Stage 18 next.
+
+**The goal, in Adam's words:** "we want to copy the apple notes editing
+experience." Concretely: the first line is automatically a Title, Enter on an
+empty list item leaves the list, lists, checklists and the formatting bar behave
+like Apple Notes. Then highlight and colour, nesting, and undo.
+
+**Working practices:** unchanged. One branch per stage, Plan Mode before
+non-trivial work, verify rather than assert, escalate expensive or user-visible
+decisions and log them below.
+
+---
+
+## Where it starts (audit, 2026-12-02)
+
+- **Six controls are permanently dimmed** as "Not available in this editor yet":
+  - indent and outdent;
+  - highlight and text colour;
+  - table;
+  - dashed list.
+
+  `UNSUPPORTED` in `lib/notes/toolbarContext.ts` is the source of truth. Attach
+  on the desktop bar and Undo on the phone's nav bar are dimmed too.
+- **The editor library is behind, and blocked.** `react-native-enriched-html` is
+  on 1.1.1.
+  - 1.2.0 (2026-10-28) adds background and foreground colour on iOS, Android and
+    web (PR #817), plus about 30 iOS typing fixes.
+  - 1.3.0 (2026-12-01) exits a list on Enter in an empty item on all three
+    platforms (PR #859), plus parser and normaliser changes.
+  - Both declare `react-native >= 0.82.0`. We are on Expo SDK 54 (RN 0.81.5);
+    SDK 55 ships RN 0.83.
+- **The title is derived, not styled.** `parseNoteContent` in `types/note.ts`
+  takes the first visible line in any style. New notes are seeded `<h1></h1>`
+  by `lib/notes/htmlMigrate.ts`, but nothing keeps the first line a Title once
+  it is edited.
+- **Not in the library at all:**
+  - nested lists (upstream PR #814 is open and iOS-only);
+  - undo/redo on native. Web gets it from Tiptap; there is no public API on any
+    platform.
+- **No font is set anywhere.** Each platform uses its system font.
+
+---
+
+## Stage order & why
+
+| Stage | What | Branch |
+|---|---|---|
+| 17 | Expo SDK 55 + editor 1.3 | `stage-17-sdk-55` |
+| 18 | Apple Notes editing behaviours | `stage-18-apple-notes-editing` |
+| 19 | Highlight and text colour | `stage-19-colour` |
+| 20 | Nested lists / indent: spike, then build | `spike/nested-lists` |
+| 21 | Undo / redo: spike, then build | `spike/undo` |
+
+Stage 17 goes first because everything after it wants editor 1.3. Stage 18 goes
+before colour, because behaviour is what Adam feels on every keystroke and
+colour is an occasional act.
+
+---
+
+## Stage 17: Expo SDK 55 + editor 1.3
+
+**What an SDK upgrade is.** An Expo SDK is a matched set: one React Native
+version, plus the `expo-*` modules and popular native libraries known to work
+with it. `npx expo install expo@^55 --fix` moves the whole set at once. Then
+`npx expo prebuild --clean` regenerates `ios/` and `android/`. Libraries outside
+the set are where the risk is, and only a build on each platform tells.
+
+1. **Round-trip baseline, before anything changes.**
+   - Add `app/dev-roundtrip.tsx`: it loads every dev-stack note into a real
+     `EnrichedTextInput` and records what `getHTML()` returns for it.
+   - Run it on iOS, Android and web, and keep the output.
+   - The reason: native's edit gate treats every change as an edit
+     (`lib/notes/editGate.ts` is armed only on web). If 1.3 renders a stored
+     note differently, merely opening it on a phone would re-save and re-sync
+     it.
+2. **Upgrade to SDK 55.**
+   - Work through its breaking changes, then prebuild.
+   - Check each out-of-set library:
+     - `@swmansion/react-native-bottom-sheet`
+     - `@op-engineering/op-sqlite`
+     - `@powersync/*`
+     - the `nativewind` preview
+     - `react-native-pulsar`
+     - `react-native-otp-entry`
+     - the vendored `components/vendor/ReanimatedSwipeable`
+3. **Editor to 1.3.0.**
+   - Re-run the round trip and diff it against the baseline.
+   - If anything differs, arm the edit gate on native too before shipping.
+4. **Checkpoint.**
+   - tsc, tests and lint pass.
+   - iOS, Android and web boot.
+   - Sign-in, sync, unlock and export work.
+   - Android sheets are tappable.
+   - Swipes work under a real finger.
+   - The round-trip diff is empty or explained.
+
+### Stage 17: findings from the 1.1.1 baseline (2026-12-02)
+
+The harness is `app/dev-roundtrip.tsx`. Its 15 fixtures plus every dev note ran
+on each platform, and the outputs are in `dev-docs/roundtrip/<platform>-enriched-1.1.1.jsonl`.
+Each run was written to file by a local collector (POST to `127.0.0.1:8765`;
+Android needs `adb reverse tcp:8765 tcp:8765`), never copied from a log. A hand
+copy taken from the Metro log was compared against it: 21 of 22 lines matched,
+and the one mismatch was a real change explained below.
+
+**Existing renditions, before any upgrade.** Each of these is what a note turns
+into the moment it is opened on that platform. Native saves it, because its
+edit gate is unarmed.
+
+- **Web:**
+  - empty paragraphs become runs of `<br>`;
+  - plain-text line breaks collapse to spaces;
+  - a legacy TenTap list grows an extra empty `<li>`;
+  - double spaces collapse.
+- **iOS:**
+  - **entities are double-encoded.** `&quot;` becomes `&amp;quot;`, and
+    `&nbsp;` (which web emits) becomes visible `&nbsp;` text;
+  - a plain-text legacy body loses **every space**
+    ("Plaintextfrombeforetheeditor…");
+  - a body written on Android re-serialises with different line breaks.
+- **Android:**
+  - **an empty note's `<h1></h1>` is dropped entirely**, so the first line
+    typed in a new note on Android is Body, not Title. This is a direct cause of
+    "the title isn't automatically H1", and Stage 18 must cover it;
+  - accents and emoji become numeric entities (`caf&#233;`, `&#127859;`), and a
+    non-breaking space becomes `&#160;`;
+  - `<b><i>` is reordered to `<i><b>`;
+  - double spaces collapse.
+
+**A false alarm, recorded so it isn't re-raised.** Between two runs, note
+`d0aa…` changed from `<li></li>` to `<li> </li>` without any typing. The server's
+`updated_at` was 2026-10-13, so it was not a local rewrite. The simulator had
+been off since October and synced the server's newer copy down on launch, along
+with a note imported on Android (`b832…`). Opening the "Title" note in the real
+editor without typing did NOT change it.
+
+**What this means for the rest of Stage 17:** even before 1.3, the three
+platforms serialise the same note differently. The native edit gate should
+probably be armed regardless of the 1.3 diff. That decision is taken with the
+diff in hand.
+
+### Stage 17 checkpoint (2026-12-02): what was run, and what it showed
+
+- **Static checks:** `npx tsc --noEmit` is clean, `npm test` passes 346/346, and `npx expo lint` reports 0 errors (the same 8 warnings as before).
+- **Round trip.** Each platform ran `app/dev-roundtrip.tsx` three times: on 1.1.1 under SDK 54, on 1.1.1 under SDK 55, and on 1.3.0 under SDK 55. Every run is in `dev-docs/roundtrip/`.
+  - **SDK 55 changed nothing:** iOS 23/23, Android 23/23 and web 16/16 match byte for byte.
+  - **Editor 1.3 changed no real note** on any platform. It changed only fixtures, and only for the better:
+    - iOS no longer double-encodes `&quot;` or `&nbsp;`;
+    - web keeps double spaces;
+    - web and iOS stop adding a phantom empty `<li>` to legacy TenTap lists.
+
+    One legacy plain-text body gained a trailing space on web.
+  - **So the native edit gate is not forced by this upgrade.** Whether to arm it anyway, because the three platforms still serialise the same note differently, is a sync-behaviour question for Adam in Stage 18.
+- **iOS Simulator (iPhone 17 Pro, `xcodebuild` + `simctl install`):**
+  - it boots and opens the last note;
+  - in a new note, the first line is H1, and `- ` starts a list;
+  - **Enter on an empty item leaves the list (1.3);**
+  - the note reached the server within seconds as `enc:v1:` ciphertext;
+  - a note made on Android arrived and decrypted;
+  - Settings → Data opens.
+- **Android emulator (`notes_b`, debug build with the patched 1.3):**
+  - `- ` lists work, and Enter on an empty item leaves the list;
+  - the note reached the server encrypted, and the iOS note arrived and decrypted;
+  - the Settings sheet is tappable;
+  - Export built `Notes export 2026-12-02.zip` and opened the share sheet (closed with Back, not shared);
+  - an `adb` swipe revealed Share / Move / Delete. That is real touch input on Android, so the vendored swipeable works on Reanimated 4.2 and Gesture Handler 2.30.
+- **Web (`localhost:8102`):** the full desktop layout renders, signed in, with the editor open.
+- **One SDK 55 regression, found and fixed (4822982).**
+  - Every Settings sub-view crashed with "Cannot convert null value to object".
+  - Cause: a `rotate-180` class on the back chevron reached react-native-svg 15.15's transform parser, which returned null.
+  - Fix: `ChevronLeft` instead of a rotated `ChevronRight`. Verified on Android and iOS.
+  - It was the only transform class on an SVG in the app.
+- **Not a bug, recorded so it isn't chased:** after `npm install` rewrote `node_modules` mid-session, hot reload re-ran the editor's modules ("Tried to register two views with the same name EnrichedTextInputView"). A running app then reported stale errors. Restart the app after any `npm install`.
+
+### In-app issues found during Stage 17 (inputs to Stage 18 unless noted)
+
+1. **Android: a new note's first line is Body, not Title.** Android 1.3 still drops the `<h1></h1>` seed (seen in the round trip and when typing on the emulator). iOS gets it right. This is Adam's "title isn't automatically H1".
+2. **iOS: Bold is dimmed while the caret is in the H1 title** (the editor reports it as blocked). Check against Apple Notes in Stage 18 Phase 0.
+3. **Android: no formatting bar in a new, empty note** until the first keystroke, because the editor reports no style state yet. iOS shows it at once.
+4. **Android: Back with a sheet open (Settings) exits the app** instead of closing the sheet. `NotesLayout`'s Back handler covers an open note and the folder pane, but not sheets. This predates the upgrade; it's an in-app fix, not editor work.
+5. **Web: React 19.2 logs "Unknown event handler property `onStartShouldSetResponder`"** and similar warnings. They come from react-native-svg's web helper (`web/utils/prepare.js`) passing touch-responder props to a DOM `<svg>`. Development-only noise; React drops the props. Left alone.
+
+## Stage 18: Apple Notes editing behaviours
+
+**Phase 0: the spec comes from Apple Notes itself.**
+- Drive macOS Notes through each behaviour, using throwaway notes in an
+  `open-notes reference` folder that is deleted afterwards.
+- Save screenshots to `dev-docs/design/iteration-3/apple-notes-editing/`.
+- Adam confirms the iOS keyboard bar on his phone.
+
+To capture:
+- **Title:**
+  - the first line is a Title;
+  - Enter after it starts Body;
+  - clearing the note restores Title;
+  - pasting into an empty note.
+- **Lists:**
+  - Enter on an empty item exits;
+  - Backspace at the start of an item drops the bullet first;
+  - `- `, `* ` and `1. ` start a list.
+- **Checklists:**
+  - tapping ticks an item;
+  - Enter on an empty item exits;
+  - what happens to ticked items (ask before copying anything that reorders
+    text).
+- **Formatting bar and `Aa` panel:** layout, order and what the caret's context
+  brings forward.
+
+**Build:**
+- A pure, tested rules module, `lib/notes/editingRules.ts`. From the editor's
+  state and the key pressed, it decides which toggles to run.
+- `RichEditor.tsx` executes those decisions through `RUN` / `runTool`. This is
+  the same pattern as `paragraphStyle.ts`.
+- Every change still flows through the echo ledger.
+
+## Stage 19: Highlight and text colour
+
+- Remove `highlight` and `textColor` from `UNSUPPORTED`, wire them into `RUN`,
+  and add a palette like Apple's.
+- **Escalation at the start (stored data shape):** show Adam the exact markup
+  1.3 emits on each platform. Then he decides two things:
+  - that markup goes into the stored format;
+  - what Markdown export does with colour: drop it, or keep inline HTML.
+
+## Stage 20: Nested lists / indent (spike first)
+
+Measure three options and escalate with costs:
+1. upstream PR #814;
+2. patching the library on all three platforms;
+3. paragraph-margin indent. This looks nested but is not a nested list in the
+   stored HTML or in the export.
+
+## Stage 21: Undo / redo (spike first)
+
+Measure two routes and escalate with a recommendation:
+1. the native text view's own undo: iOS `UITextView` has one, Android
+   `EditText` does not;
+2. a JS stack of (HTML, selection) snapshots, restored with `setValue` and
+   `setSelection`.
+
+---
+
+## Out of scope for iteration 3
+
+Listed so these don't evaporate:
+- tables and attachments;
+- a font selector in Settings (only open-licence fonts, never SF Pro);
+- the three "Coming soon" themes (Glass, Cosmic, Horizon);
+- Apple sign-in, which needs credentials;
+- notes.casa hosting, paused on the server question. Branch
+  `notes-casa-subdomains` stays unmerged until the site is live.
+
+---
+
+## Decisions Log
+
+### 2026-12-02 — Expo SDK 55 first, then editor 1.3
+
+- **Decision:** upgrade Expo SDK 54 → 55 (RN 0.81 → 0.83) as its own stage,
+  then move the editor from 1.1.1 to 1.3.0.
+- **Reasoning:** editor 1.2+ requires RN ≥ 0.82. SDK 55 is the smallest hop
+  that satisfies that. Going straight to SDK 58 (RN 0.88) means four SDKs of
+  breaking changes at once.
+- **Consequence accepted:** a stage that delivers no visible feature, plus a
+  full device pass on every platform. Later SDKs remain a separate, optional
+  step.
+
+### 2026-12-02 — Apple Notes is the reference for editing behaviour
+
+- **Decision:** where the editor's behaviour is in question, Apple Notes'
+  behaviour is the answer. It is captured from macOS Notes, and from Adam's
+  phone for the iOS keyboard bar, never from memory.
+- **Consequence accepted:** behaviours that reorder or restyle text (for
+  example ticked checklist items moving down) are still asked about before they
+  are copied.
+
+### 2026-12-02 — The editor keeps system fonts
+
+- **Decision:** no bundled font. iPhone, iPad and Mac show SF Pro, the same as
+  Apple Notes; Android shows Roboto; other browsers show the OS default.
+- **Reasoning:** Apple's SF Pro licence covers Apple platforms only, so it
+  cannot be bundled for Android or web. That would also redistribute it through
+  a public MIT repo. Inter, the closest open alternative, was offered and
+  declined for now.
+- **Consequence accepted:** Android does not look like Apple Notes
+  typographically. A font selector, bundling only open-licence fonts, is a later
+  item.
+
+### 2026-12-02 — iOS minimum raised to 16.0 (decided without Adam; reversible)
+
+- **Decision:** the app's minimum iOS version goes from 15.1 (SDK 55's default) to 16.0. It is set by `plugins/withIosDeploymentTarget.js` in three places: Podfile properties, the app target, and every pod.
+- **Why:**
+  - expo-router 55.0.18, the newest SDK 55 release, sets `UIAction.subtitle` with no availability check (`ios/LinkPreview/LinkPreviewNativeActionView.swift:141`). Xcode 27.2's SDK marks that API iOS 16+, so building for 15.1 fails with "error: 'subtitle' is only available in iOS 16.0 or newer".
+  - Xcode 27.2 also refuses any target below 15.0, and some pod resource bundles still declare 9.0, 12.4 and 13.4. The same plugin raises those.
+- **Alternatives rejected:**
+  - patching expo-router's Swift, which needs a new patch dependency and has to be re-done on every update;
+  - compiling only that pod for 16, which produces a binary that can crash on iOS 15.
+- **Consequence:** iOS 15 devices (iPhone 6s/7 era) can't install the app. Nothing runs there today: the app isn't on the App Store, and SDK 56 raises the floor to 16.4 anyway. To undo, set `MINIMUM` back to `'15.1'` once expo-router guards the call.
+
+### 2026-12-02 — Editor 1.3.0 carried with a one-line patch (patch-package)
+
+- **Decision (Adam):** patch-package. The fix is `patches/react-native-enriched-html+1.3.0.patch`, and `"postinstall": "patch-package"` re-applies it on every install. Chosen over staying on editor 1.2.0 and over jumping to SDK 56.
+- **The bug:** 1.3.0 declares `react-native >= 0.82`, but its new scroll-event code (`EnrichedTextInputView.kt:381`) calls `UIManagerHelper.getEventDispatcher(reactContext)`, a one-argument overload React Native 0.83 doesn't have. The Kotlin compile fails: "No value passed for parameter 'uiManagerType'". The patch passes `UIManagerType.FABRIC`, which is valid on 0.83 and later. iOS and web are unaffected.
+- **Why not 1.2.0:** it lacks two 1.3 fixes this iteration depends on: Enter on an empty list item exiting the list (#859), and iOS no longer double-encoding `&quot;` and `&nbsp;` (#849).
+- **Consequence accepted:** a new dev dependency (patch-package), plus a patch to re-check on every editor update. patch-package fails loudly if the patched line has moved, so an update can't silently drop it. **Remove the patch** when the library fixes the call or the app reaches an RN that has the overload (likely SDK 56, RN 0.85).
+- **Upstream, not yet filed.** Adam to post if he wants it:
+  > **[Android] 1.3.0 fails to compile on React Native 0.83: `getEventDispatcher(reactContext)` needs `uiManagerType`.** `peerDependencies` says `react-native >= 0.82.0`, but `EnrichedTextInputView.onScrollChanged` (android/.../textinput/EnrichedTextInputView.kt:381, added with the scroll-position feature) calls the one-argument `UIManagerHelper.getEventDispatcher(context)`, which doesn't exist in RN 0.83 (Expo SDK 55). `getEventDispatcher(reactContext, UIManagerType.FABRIC)` compiles on 0.83 and later. Either use the two-argument form or raise the peer range.
