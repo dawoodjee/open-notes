@@ -2,14 +2,17 @@
 import { createToastHook } from '@gluestack-ui/core/toast/creator';
 import type { VariantProps } from '@gluestack-ui/utils/nativewind-utils';
 import { tva, useStyleContext, withStyleContext } from '@gluestack-ui/utils/nativewind-utils';
-import { styled } from 'nativewind';
+import { styledLoose } from '@/lib/theme/styledLoose';
 import React from 'react';
-import { AccessibilityInfo, Text, View } from 'react-native';
-import Animated, { SlideInUp } from 'react-native-reanimated';
+import { AccessibilityInfo, Text, View, type ViewProps } from 'react-native';
+import Animated, { SlideInUp, type AnimatedProps } from 'react-native-reanimated';
 const useToast = createToastHook(View);
 const SCOPE = 'TOAST';
 const AnimatedView = Animated.createAnimatedComponent(View);
-const StyledAnimatedView = styled(AnimatedView, { className: 'style' });
+// styledLoose, not styled: see lib/theme/styledLoose.ts (TS2590 since SDK 55).
+const StyledAnimatedView = styledLoose<AnimatedProps<ViewProps>>(AnimatedView, {
+  className: 'style',
+});
 const toastStyle = tva({
   base: 'p-4 m-1 rounded-md gap-1 web:pointer-events-auto border-border',
   variants: {

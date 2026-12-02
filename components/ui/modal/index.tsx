@@ -2,22 +2,28 @@
 import { createModal } from '@gluestack-ui/core/modal/creator';
 import type { VariantProps } from '@gluestack-ui/utils/nativewind-utils';
 import { tva, useStyleContext, withStyleContext } from '@gluestack-ui/utils/nativewind-utils';
-import { styled } from 'nativewind';
+import { styledLoose } from '@/lib/theme/styledLoose';
 import React from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View, type PressableProps, type ViewProps } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
   FadeOut,
-  ZoomIn
+  ZoomIn,
+  type AnimatedProps,
 } from 'react-native-reanimated';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const AnimatedView = Animated.createAnimatedComponent(View);
 const SCOPE = 'MODAL';
 
-const StyledAnimatedPressable = styled(AnimatedPressable, { className: 'style' });
-const StyledAnimatedView = styled(AnimatedView, { className: 'style' });
+// styledLoose, not styled: see lib/theme/styledLoose.ts (TS2590 since SDK 55).
+const StyledAnimatedPressable = styledLoose<AnimatedProps<PressableProps>>(AnimatedPressable, {
+  className: 'style',
+});
+const StyledAnimatedView = styledLoose<AnimatedProps<ViewProps>>(AnimatedView, {
+  className: 'style',
+});
 const UIModal = createModal({
   Root: withStyleContext(View as any, SCOPE),
   Backdrop: StyledAnimatedPressable,

@@ -3,10 +3,10 @@ import { createMenu } from '@gluestack-ui/core/menu/creator';
 import type { VariantProps } from '@gluestack-ui/utils/nativewind-utils';
 
 import { tva } from '@gluestack-ui/utils/nativewind-utils';
-import { styled } from 'nativewind';
+import { styledLoose } from '@/lib/theme/styledLoose';
 import React from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
-import Animated, { FadeOut, ZoomIn } from 'react-native-reanimated';
+import { Pressable, ScrollView, Text, View, type ScrollViewProps } from 'react-native';
+import Animated, { FadeOut, ZoomIn, type AnimatedProps } from 'react-native-reanimated';
 
 const AnimatedView = Animated.createAnimatedComponent(ScrollView);
 
@@ -103,7 +103,8 @@ const Separator = React.forwardRef<
   );
 });
 
-const StyledAnimatedView = styled(AnimatedView, {
+// styledLoose, not styled: see lib/theme/styledLoose.ts (TS2590 since SDK 55).
+const StyledAnimatedView = styledLoose<AnimatedProps<ScrollViewProps>>(AnimatedView, {
   className: 'style',
 });
 export const UIMenu = createMenu({

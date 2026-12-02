@@ -26,7 +26,7 @@ import { Layers, Sparkles, Square, Sunrise } from 'lucide-react-native';
  * (`@deprecated Use useColorScheme from "react-native" instead`), so the one
  * switch that drives everything is RN's:
  *
- *     Appearance.setColorScheme('light' | 'dark' | null)   // null = follow OS
+ *     Appearance.setColorScheme('light' | 'dark' | 'unspecified')   // 'unspecified' = follow OS
  *
  * That single call drives Tailwind's `dark:` variants AND the
  * `@media (prefers-color-scheme: dark)` block in global.css, which is where
@@ -215,10 +215,11 @@ export function useTheme() {
 }
 
 function toColorScheme(preference: ThemePreference): ColorSchemeName {
-  // null is what "follow the device" is spelled as. Passing the string
-  // 'system' straight through -- which gluestack's provider does -- is not the
-  // same thing: setColorScheme only understands 'light', 'dark' and null.
-  return preference === 'system' ? null : preference;
+  // 'unspecified' is how "follow the device" is spelled (it was null before
+  // React Native 0.83). Passing the string 'system' straight through -- which
+  // gluestack's provider does -- is not the same thing: setColorScheme only
+  // understands 'light', 'dark' and 'unspecified'.
+  return preference === 'system' ? 'unspecified' : preference;
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
@@ -317,8 +318,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // edgeToEdgeEnabled the platform owns the bar itself: it is transparent, our
   // content draws behind it, and setBackgroundColorAsync/setPositionAsync are
   // inert there. What is left to control is whether the icons are drawn light
-  // or dark -- and note the value is the opposite of the scheme's name, because
-  // it describes the BUTTONS, not the background they sit on.
+  // or dark. SDK 55 replaced setButtonStyleAsync (which named the BUTTONS, so
+  // took the opposite of the scheme) with setStyle, which names the BAR: a
+  // 'dark' bar gets light icons, so the scheme passes straight through. It only
+  // shows on three-button navigation; the gesture pill picks its own contrast.
   /**
    * A preference changed on another device.
    *
@@ -345,7 +348,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;
-    void NavigationBar.setButtonStyleAsync(scheme === 'dark' ? 'light' : 'dark');
+    NavigationBar.setStyle(scheme);
   }, [scheme]);
 
   const setPreference = useCallback(async (next: ThemePreference) => {
