@@ -21,6 +21,16 @@
         "8102"
       ],
       "port": 8102
+    },
+    {
+      "name": "start-clear",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "expo",
+        "start",
+        "--clear"
+      ],
+      "port": 8081
     }
   ]
 }
