@@ -475,3 +475,18 @@ Listed so these don't evaporate:
   - No free text colour. Text can only be coloured as part of a highlight.
   - One palette of five hues has to read on both themes.
 
+### 2026-12-02 — Nested lists: build them ourselves now, from the upstream PRs
+
+- **Spike findings (Stage 20):**
+  - **Upstream status.** The editor's team has iOS PR #814 (open, +1,604/−283 across 29 files) and Android PR #836 (a draft, "not officially finished", +659/−170 across 23 files). Neither has moved since October, and there's no web version.
+  - **Doesn't apply to 1.3.0.** `git apply --check` fails on 7 iOS files and 6 Android files.
+  - **Web blocks it too.** The web list item is `content: 'paragraph'`, so nesting isn't allowed there either.
+  - **Option 3 (margins) is not possible without a patch.** No parser keeps `margin-left`, `padding-left` or `text-indent`.
+  - **Stored form in both PRs:** standard nesting, `<li>a<ul><li>b</li></ul></li>`.
+- **Decision (Adam):** build it ourselves now, rather than wait for upstream.
+- **Consequence accepted:**
+  - Days of work.
+  - About 2,500 lines of library changes carried through every editor update until upstream lands, on code its authors call not yet stable.
+  - When upstream ships nesting, the carried change is dropped in favour of theirs, and stored notes must already match their HTML. That's why the PRs' format is the target.
+- **Dashed lists (Adam):** deferred until nesting is in, then built on top of the new list code, so there's one rewrite rather than two conflicting ones. Until then `- ` and `* ` both make dot lists, and Dashed List stays dimmed.
+
