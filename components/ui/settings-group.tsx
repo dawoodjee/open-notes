@@ -1,6 +1,6 @@
 import React from 'react';
 import { Pressable, Text as RNText, View } from 'react-native';
-import { ChevronRight } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
 
 /**
@@ -226,7 +226,11 @@ export function SettingsSubHeader({ title, onBack }: { title: string; onBack: ()
   return (
     <View className="flex-row items-center px-5 py-4 border-b border-border bg-background">
       <Pressable onPress={onBack} className="p-1 -ml-1 mr-2 active:opacity-60">
-        <Icon as={ChevronRight} className="text-foreground w-5 h-5 rotate-180" />
+        {/* A left chevron, not a right one with rotate-180: since SDK 55 a
+            transform class on an SVG reaches react-native-svg with a null in
+            it, and transformToMatrix throws ("Cannot convert null value to
+            object"), taking down every Settings sub-view on Android. */}
+        <Icon as={ChevronLeft} className="text-foreground w-5 h-5" />
       </Pressable>
       <RNText className="text-base font-semibold text-foreground">{title}</RNText>
     </View>
