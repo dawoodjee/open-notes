@@ -249,3 +249,14 @@ Listed so these don't evaporate:
 - **Consequence accepted:** Android does not look like Apple Notes
   typographically. A font selector, bundling only open-licence fonts, is a later
   item.
+
+### 2026-12-02 — iOS minimum raised to 16.0 (decided without Adam; reversible)
+
+- **Decision:** the app's minimum iOS version goes from 15.1 (SDK 55's default) to 16.0. It is set by `plugins/withIosDeploymentTarget.js` in three places: Podfile properties, the app target, and every pod.
+- **Why:**
+  - expo-router 55.0.18, the newest SDK 55 release, sets `UIAction.subtitle` with no availability check (`ios/LinkPreview/LinkPreviewNativeActionView.swift:141`). Xcode 27.2's SDK marks that API iOS 16+, so building for 15.1 fails with "error: 'subtitle' is only available in iOS 16.0 or newer".
+  - Xcode 27.2 also refuses any target below 15.0, and some pod resource bundles still declare 9.0, 12.4 and 13.4. The same plugin raises those.
+- **Alternatives rejected:**
+  - patching expo-router's Swift, which needs a new patch dependency and has to be re-done on every update;
+  - compiling only that pod for 16, which produces a binary that can crash on iOS 15.
+- **Consequence:** iOS 15 devices (iPhone 6s/7 era) can't install the app. Nothing runs there today: the app isn't on the App Store, and SDK 56 raises the floor to 16.4 anyway. To undo, set `MINIMUM` back to `'15.1'` once expo-router guards the call.
