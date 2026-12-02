@@ -1,0 +1,16 @@
+{"id":"fx-01-title-body","rendered":"<html><h1>Groceries</h1><p>Things for the weekend</p></html>"}
+{"id":"fx-02-headings","rendered":"<html><h1>Title</h1><h2>Heading</h2><h3>Subheading</h3><p>Body</p></html>"}
+{"id":"fx-03-marks","rendered":"<html><p><b>bold</b> <i>italic</i> <u>under</u> <s>strike</s> <b><i>both</i></b></p></html>"}
+{"id":"fx-04-bullets","rendered":"<html><ul><li>Milk</li><li>Eggs</li><li>Bread</li></ul></html>"}
+{"id":"fx-05-numbered","rendered":"<html><ol><li>One</li><li>Two</li></ol></html>"}
+{"id":"fx-06-checklist","rendered":"<html><ul data-type=\"checkbox\"><li checked>Done</li><li>Not done</li></ul></html>"}
+{"id":"fx-07-quote","rendered":"<html><blockquote><p>Quoted line</p></blockquote></html>"}
+{"id":"fx-08-codeblock","rendered":"<html><codeblock><p>const a = 1;</p><p>const b = 2;</p></codeblock></html>"}
+{"id":"fx-09-inline-code-link","rendered":"<html><p>Run <code>npm test</code> then see <a href=\"https://example.com\">docs</a></p></html>"}
+{"id":"fx-10-entities","rendered":"<html><p>Fish &amp; chips &lt;3 \"quoted\" it's 5 &gt; 4</p></html>"}
+{"id":"fx-11-empty-paragraphs","rendered":"<html><h1>Gaps</h1><br><p>after a blank line</p><br><br><br><p>end</p></html>"}
+{"id":"fx-12-spaces-unicode","rendered":"<html><p>two spaces, nbsp&nbsp;here, emoji 🍳, accents café</p></html>"}
+{"id":"fx-13-empty-note","rendered":"<html><h1></h1></html>"}
+{"id":"fx-14-plain-legacy","rendered":"<html><p>Plain text from before the editor second line</p></html>"}
+{"id":"fx-15-tentap-legacy","rendered":"<html><h1>Old note</h1><p>From TenTap</p><ul><li>item</li><li></li></ul></html>"}
+{"id":"04abe28c-bb3e-4a6f-bc92-616cc4e55b3d","rendered":"<html><h1>Phone note!?</h1><ul data-type=\"checkbox\"><li>Written on a phone, with its line breaks.</li></ul><ul><li>one PASTED</li><li>three</li></ul></html>"}
