@@ -3,7 +3,7 @@
 **Governs:** iteration 3 only. Iteration 2 is closed; its plan and Decisions Log
 (`iteration-2-build-plan.md`) are history but still explain the code they built.
 
-**Status (2026-12-02):** Stage 17 (SDK 55 + editor 1.3) built and checkpoint run on iOS, Android and web — awaiting Adam's review on `stage-17-sdk-55`. Stage 18 next.
+**Status (2026-12-02):** Stage 17 merged. **Stage 18 (Apple Notes editing) built** on `stage-18-apple-notes-editing`, awaiting Adam's review. Stage 19 (colour) next.
 
 **The goal, in Adam's words:** "we want to copy the apple notes editing
 experience." Concretely: the first line is automatically a Title, Enter on an
@@ -298,6 +298,19 @@ Listed so these don't evaporate:
   `notes-casa-subdomains` stays unmerged until the site is live.
 
 ---
+
+### Stage 18 checkpoint (2026-12-02)
+
+- **Static checks:** `npx tsc --noEmit` clean; `npm test` 352/352 (the new `tests/editingRules.test.ts` adds 6); `npx expo lint` 0 errors.
+- **Verified on devices:**
+  - First line is a Title in a new note: Android, iOS and web.
+  - Title again after clearing: Android.
+  - `* ` starts a bulleted list: Android and iOS.
+  - Enter on an empty item leaves the list: Android and iOS.
+  - Android Back steps out of Settings → Data, then closes Settings, and the app stays open.
+  - Escape closes Settings on web.
+- **Not verifiable by automation:** list shortcuts on **web**. The web editor runs them on ProseMirror's `handleTextInput`, which automated text insertion does not trigger; even `- `, which works for a person, didn't convert. Our list does reach the plugin (`getTextShortcuts`). This needs one real keystroke check by Adam.
+- **Apple Notes test folder** deleted after the spec was recorded; its 8 notes are in Notes' Recently Deleted.
 
 ## Decisions Log
 
