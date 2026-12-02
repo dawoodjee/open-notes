@@ -269,6 +269,19 @@ To capture:
   - that markup goes into the stored format;
   - what Markdown export does with colour: drop it, or keep inline HTML.
 
+  Both are decided; see the Decisions Log, 2026-12-02.
+
+### Phase 0: Apple's colour spec (macOS Notes, 2026-12-02)
+
+| Behaviour | Apple Notes |
+|---|---|
+| Controls | The Aa panel's top row: a highlighter, then a dot showing the current hue (`macos-aa-panel-on-body-line.jpg`). The dot is a **"Highlight color"** menu. Apple has **no separate text colour**. |
+| Hues | Five: Purple, Pink, Orange, Mint, Blue (`macos-highlight-colour-menu.jpg`). There is no "none"; you remove a highlight with the highlighter. |
+| What a highlight looks like | The text is drawn in the hue, with a translucent tint of the same hue behind it (`macos-highlight-pink-and-mint.jpg`). |
+| Picking a hue | Applies it to the selection straight away, and makes it the current hue. |
+| Highlighter on text already in the current hue | Removes the highlight. |
+| Highlighter on text in another hue | Switches it to the current hue. A second press then removes it. |
+
 ## Stage 20: Nested lists / indent (spike first)
 
 Measure three options and escalate with costs:
@@ -418,4 +431,15 @@ Listed so these don't evaporate:
   - Colours don't adapt to the theme, so each palette entry is a compromise between light and dark.
   - Exported Markdown loses all colour and highlight.
   - The palette's hex values become stored data: changing one later leaves old notes in the old shade.
+
+### 2026-12-02 — Colour copies Apple: one highlighter, five hues, no text colour
+
+- **Decision (Adam):** copy Apple exactly (spec: Stage 19 Phase 0).
+  - There is one highlighter plus a hue picker: Purple, Pink, Orange, Mint, Blue.
+  - The dimmed "Text colour" button becomes the hue dot.
+  - This replaces the approved plan's separate text-colour palette and its "none" swatch.
+- **Stored form:** a highlight is `<span style="color: <hue>; background-color: <translucent hue>;">`. That's the library's own markup, as already decided.
+- **Consequence accepted:**
+  - No free text colour. Text can only be coloured as part of a highlight.
+  - One palette of five hues has to read on both themes.
 
