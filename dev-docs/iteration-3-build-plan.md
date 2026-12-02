@@ -1,0 +1,206 @@
+# Iteration 3 build plan: an editor that feels like Apple Notes
+
+**Governs:** iteration 3 only. Iteration 2 is closed; its plan and Decisions Log
+(`iteration-2-build-plan.md`) are history but still explain the code they built.
+
+**Status (2026-12-02):** planned. Stage 17 started on branch `stage-17-sdk-55`.
+
+**The goal, in Adam's words:** "we want to copy the apple notes editing
+experience." Concretely: the first line is automatically a Title, Enter on an
+empty list item leaves the list, lists, checklists and the formatting bar behave
+like Apple Notes. Then highlight and colour, nesting, and undo.
+
+**Working practices:** unchanged. One branch per stage, Plan Mode before
+non-trivial work, verify rather than assert, escalate expensive or user-visible
+decisions and log them below.
+
+---
+
+## Where it starts (audit, 2026-12-02)
+
+- **Six controls are permanently dimmed** as "Not available in this editor yet":
+  - indent and outdent;
+  - highlight and text colour;
+  - table;
+  - dashed list.
+
+  `UNSUPPORTED` in `lib/notes/toolbarContext.ts` is the source of truth. Attach
+  on the desktop bar and Undo on the phone's nav bar are dimmed too.
+- **The editor library is behind, and blocked.** `react-native-enriched-html` is
+  on 1.1.1.
+  - 1.2.0 (2026-10-28) adds background and foreground colour on iOS, Android and
+    web (PR #817), plus about 30 iOS typing fixes.
+  - 1.3.0 (2026-12-01) exits a list on Enter in an empty item on all three
+    platforms (PR #859), plus parser and normaliser changes.
+  - Both declare `react-native >= 0.82.0`. We are on Expo SDK 54 (RN 0.81.5);
+    SDK 55 ships RN 0.83.
+- **The title is derived, not styled.** `parseNoteContent` in `types/note.ts`
+  takes the first visible line in any style. New notes are seeded `<h1></h1>`
+  by `lib/notes/htmlMigrate.ts`, but nothing keeps the first line a Title once
+  it is edited.
+- **Not in the library at all:**
+  - nested lists (upstream PR #814 is open and iOS-only);
+  - undo/redo on native. Web gets it from Tiptap; there is no public API on any
+    platform.
+- **No font is set anywhere.** Each platform uses its system font.
+
+---
+
+## Stage order & why
+
+| Stage | What | Branch |
+|---|---|---|
+| 17 | Expo SDK 55 + editor 1.3 | `stage-17-sdk-55` |
+| 18 | Apple Notes editing behaviours | `stage-18-apple-notes-editing` |
+| 19 | Highlight and text colour | `stage-19-colour` |
+| 20 | Nested lists / indent: spike, then build | `spike/nested-lists` |
+| 21 | Undo / redo: spike, then build | `spike/undo` |
+
+Stage 17 goes first because everything after it wants editor 1.3. Stage 18 goes
+before colour, because behaviour is what Adam feels on every keystroke and
+colour is an occasional act.
+
+---
+
+## Stage 17: Expo SDK 55 + editor 1.3
+
+**What an SDK upgrade is.** An Expo SDK is a matched set: one React Native
+version, plus the `expo-*` modules and popular native libraries known to work
+with it. `npx expo install expo@^55 --fix` moves the whole set at once. Then
+`npx expo prebuild --clean` regenerates `ios/` and `android/`. Libraries outside
+the set are where the risk is, and only a build on each platform tells.
+
+1. **Round-trip baseline, before anything changes.**
+   - Add `app/dev-roundtrip.tsx`: it loads every dev-stack note into a real
+     `EnrichedTextInput` and records what `getHTML()` returns for it.
+   - Run it on iOS, Android and web, and keep the output.
+   - The reason: native's edit gate treats every change as an edit
+     (`lib/notes/editGate.ts` is armed only on web). If 1.3 renders a stored
+     note differently, merely opening it on a phone would re-save and re-sync
+     it.
+2. **Upgrade to SDK 55.**
+   - Work through its breaking changes, then prebuild.
+   - Check each out-of-set library:
+     - `@swmansion/react-native-bottom-sheet`
+     - `@op-engineering/op-sqlite`
+     - `@powersync/*`
+     - the `nativewind` preview
+     - `react-native-pulsar`
+     - `react-native-otp-entry`
+     - the vendored `components/vendor/ReanimatedSwipeable`
+3. **Editor to 1.3.0.**
+   - Re-run the round trip and diff it against the baseline.
+   - If anything differs, arm the edit gate on native too before shipping.
+4. **Checkpoint.**
+   - tsc, tests and lint pass.
+   - iOS, Android and web boot.
+   - Sign-in, sync, unlock and export work.
+   - Android sheets are tappable.
+   - Swipes work under a real finger.
+   - The round-trip diff is empty or explained.
+
+## Stage 18: Apple Notes editing behaviours
+
+**Phase 0: the spec comes from Apple Notes itself.**
+- Drive macOS Notes through each behaviour, using throwaway notes in an
+  `open-notes reference` folder that is deleted afterwards.
+- Save screenshots to `dev-docs/design/iteration-3/apple-notes-editing/`.
+- Adam confirms the iOS keyboard bar on his phone.
+
+To capture:
+- **Title:**
+  - the first line is a Title;
+  - Enter after it starts Body;
+  - clearing the note restores Title;
+  - pasting into an empty note.
+- **Lists:**
+  - Enter on an empty item exits;
+  - Backspace at the start of an item drops the bullet first;
+  - `- `, `* ` and `1. ` start a list.
+- **Checklists:**
+  - tapping ticks an item;
+  - Enter on an empty item exits;
+  - what happens to ticked items (ask before copying anything that reorders
+    text).
+- **Formatting bar and `Aa` panel:** layout, order and what the caret's context
+  brings forward.
+
+**Build:**
+- A pure, tested rules module, `lib/notes/editingRules.ts`. From the editor's
+  state and the key pressed, it decides which toggles to run.
+- `RichEditor.tsx` executes those decisions through `RUN` / `runTool`. This is
+  the same pattern as `paragraphStyle.ts`.
+- Every change still flows through the echo ledger.
+
+## Stage 19: Highlight and text colour
+
+- Remove `highlight` and `textColor` from `UNSUPPORTED`, wire them into `RUN`,
+  and add a palette like Apple's.
+- **Escalation at the start (stored data shape):** show Adam the exact markup
+  1.3 emits on each platform. Then he decides two things:
+  - that markup goes into the stored format;
+  - what Markdown export does with colour: drop it, or keep inline HTML.
+
+## Stage 20: Nested lists / indent (spike first)
+
+Measure three options and escalate with costs:
+1. upstream PR #814;
+2. patching the library on all three platforms;
+3. paragraph-margin indent. This looks nested but is not a nested list in the
+   stored HTML or in the export.
+
+## Stage 21: Undo / redo (spike first)
+
+Measure two routes and escalate with a recommendation:
+1. the native text view's own undo: iOS `UITextView` has one, Android
+   `EditText` does not;
+2. a JS stack of (HTML, selection) snapshots, restored with `setValue` and
+   `setSelection`.
+
+---
+
+## Out of scope for iteration 3
+
+Listed so these don't evaporate:
+- tables and attachments;
+- a font selector in Settings (only open-licence fonts, never SF Pro);
+- the three "Coming soon" themes (Glass, Cosmic, Horizon);
+- Apple sign-in, which needs credentials;
+- notes.casa hosting, paused on the server question. Branch
+  `notes-casa-subdomains` stays unmerged until the site is live.
+
+---
+
+## Decisions Log
+
+### 2026-12-02 — Expo SDK 55 first, then editor 1.3
+
+- **Decision:** upgrade Expo SDK 54 → 55 (RN 0.81 → 0.83) as its own stage,
+  then move the editor from 1.1.1 to 1.3.0.
+- **Reasoning:** editor 1.2+ requires RN ≥ 0.82. SDK 55 is the smallest hop
+  that satisfies that. Going straight to SDK 58 (RN 0.88) means four SDKs of
+  breaking changes at once.
+- **Consequence accepted:** a stage that delivers no visible feature, plus a
+  full device pass on every platform. Later SDKs remain a separate, optional
+  step.
+
+### 2026-12-02 — Apple Notes is the reference for editing behaviour
+
+- **Decision:** where the editor's behaviour is in question, Apple Notes'
+  behaviour is the answer. It is captured from macOS Notes, and from Adam's
+  phone for the iOS keyboard bar, never from memory.
+- **Consequence accepted:** behaviours that reorder or restyle text (for
+  example ticked checklist items moving down) are still asked about before they
+  are copied.
+
+### 2026-12-02 — The editor keeps system fonts
+
+- **Decision:** no bundled font. iPhone, iPad and Mac show SF Pro, the same as
+  Apple Notes; Android shows Roboto; other browsers show the OS default.
+- **Reasoning:** Apple's SF Pro licence covers Apple platforms only, so it
+  cannot be bundled for Android or web. That would also redistribute it through
+  a public MIT repo. Inter, the closest open alternative, was offered and
+  declined for now.
+- **Consequence accepted:** Android does not look like Apple Notes
+  typographically. A font selector, bundling only open-licence fonts, is a later
+  item.
