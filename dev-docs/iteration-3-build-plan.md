@@ -260,3 +260,12 @@ Listed so these don't evaporate:
   - patching expo-router's Swift, which needs a new patch dependency and has to be re-done on every update;
   - compiling only that pod for 16, which produces a binary that can crash on iOS 15.
 - **Consequence:** iOS 15 devices (iPhone 6s/7 era) can't install the app. Nothing runs there today: the app isn't on the App Store, and SDK 56 raises the floor to 16.4 anyway. To undo, set `MINIMUM` back to `'15.1'` once expo-router guards the call.
+
+### 2026-12-02 — Editor 1.3.0 carried with a one-line patch (patch-package)
+
+- **Decision (Adam):** patch-package. The fix is `patches/react-native-enriched-html+1.3.0.patch`, and `"postinstall": "patch-package"` re-applies it on every install. Chosen over staying on editor 1.2.0 and over jumping to SDK 56.
+- **The bug:** 1.3.0 declares `react-native >= 0.82`, but its new scroll-event code (`EnrichedTextInputView.kt:381`) calls `UIManagerHelper.getEventDispatcher(reactContext)`, a one-argument overload React Native 0.83 doesn't have. The Kotlin compile fails: "No value passed for parameter 'uiManagerType'". The patch passes `UIManagerType.FABRIC`, which is valid on 0.83 and later. iOS and web are unaffected.
+- **Why not 1.2.0:** it lacks two 1.3 fixes this iteration depends on: Enter on an empty list item exiting the list (#859), and iOS no longer double-encoding `&quot;` and `&nbsp;` (#849).
+- **Consequence accepted:** a new dev dependency (patch-package), plus a patch to re-check on every editor update. patch-package fails loudly if the patched line has moved, so an update can't silently drop it. **Remove the patch** when the library fixes the call or the app reaches an RN that has the overload (likely SDK 56, RN 0.85).
+- **Upstream, not yet filed.** Adam to post if he wants it:
+  > **[Android] 1.3.0 fails to compile on React Native 0.83: `getEventDispatcher(reactContext)` needs `uiManagerType`.** `peerDependencies` says `react-native >= 0.82.0`, but `EnrichedTextInputView.onScrollChanged` (android/.../textinput/EnrichedTextInputView.kt:381, added with the scroll-position feature) calls the one-argument `UIManagerHelper.getEventDispatcher(context)`, which doesn't exist in RN 0.83 (Expo SDK 55). `getEventDispatcher(reactContext, UIManagerType.FABRIC)` compiles on 0.83 and later. Either use the two-argument form or raise the peer range.
