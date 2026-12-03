@@ -87,6 +87,23 @@ const FIXTURES: { id: string; body: string }[] = [
   { id: 'fx-13-empty-note', body: '<html>\n<h1></h1>\n</html>' },
   { id: 'fx-14-plain-legacy', body: 'Plain text from before the editor\nsecond line' },
   { id: 'fx-15-tentap-legacy', body: '<h1>Old note</h1><p>From TenTap</p><ul><li><p>item</p></li></ul>' },
+  // Nested lists (Stage 20). Each shape a real note reached on iOS.
+  {
+    id: 'fx-16-nested-then-paragraph',
+    body: '<html>\n<p>alpha</p>\n<ul>\n<li>xxx<ul>\n<li>hello</li>\n<li>Ru</li>\n</ul>\n</li>\n</ul>\n<p>after</p>\n</html>',
+  },
+  {
+    id: 'fx-17-nested-highlight',
+    body: '<html>\n<ul>\n<li>xxx<ul>\n<li><span style="color: #DD002A; background-color: #DD002A33;">hello</span></li>\n</ul>\n</li>\n</ul>\n</html>',
+  },
+  {
+    id: 'fx-18-nested-then-sibling',
+    body: '<html>\n<ul>\n<li>a<ul>\n<li>b<ul>\n<li>c</li>\n</ul>\n</li>\n</ul>\n</li>\n<li>d</li>\n</ul>\n</html>',
+  },
+  {
+    id: 'fx-19-nested-mixed',
+    body: '<html>\n<ol>\n<li>one<ul data-type="checkbox">\n<li checked>done</li>\n<li>todo</li>\n</ul>\n</li>\n<li>two</li>\n</ol>\n</html>',
+  },
 ];
 
 export default function DevRoundtrip() {

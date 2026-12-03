@@ -3,7 +3,7 @@
 **Governs:** iteration 3 only. Iteration 2 is closed; its plan and Decisions Log
 (`iteration-2-build-plan.md`) are history but still explain the code they built.
 
-**Status (2026-12-02):** Stages 17 and 18 merged. **Stage 19 (colour)** built on `stage-19-colour`, awaiting Adam's review.
+**Status (2026-12-02):** Stages 17 and 18 merged. Stage 19 merged. **Stage 20 (nested lists)** built on `stage-20-nested-lists`, awaiting Adam's review. Dashed lists next.
 
 **The goal, in Adam's words:** "we want to copy the apple notes editing
 experience." Concretely: the first line is automatically a Title, Enter on an
@@ -333,6 +333,74 @@ This patches the same native list code as nesting:
 It also has to settle the Settings → Bullets (Dash/Dot) control, which a per-list
 style makes redundant.
 
+### Stage 20 checkpoint (2026-12-02)
+
+**Built:**
+- `vendor/react-native-enriched-html/`: v1.3.0, merged three-way with PRs #814 and #836, plus our patches. See its `VENDORED.md`. That covers web nesting, the JS and C normalisers keeping lists inside their item, the Android RN 0.83 fix, regenerated codegen, and declaration files.
+- **App:**
+  - indent and outdent are live (`RUN`), and outdent is unavailable at depth 0;
+  - Markdown import keeps nesting;
+  - titles and previews split nested items (`types/note.ts`);
+  - Android synchronous events are off (see Decisions Log).
+
+**Fixed along the way:**
+- **Upstream's normaliser (on by default) flattened every nested list on load.** The PRs left it alone, so their nesting never survived reopening a note. Fixed in JS and C.
+- **Lazy `(.*?)` in the web output regex** could merge two list items into one. It's now tempered, so text can't cross `</p>`.
+- **Nested-item previews read "FruitApples".** Fixed, and tested.
+- **Gradle wrote 811 build files into the vendored package**, and they were committed. Amended out before any push; `vendor/.../.gitignore` now ignores them.
+
+**Run:**
+- **Library clone:** `yarn typecheck:lib` is clean. jest passes 484/484, including the 9 new tests in `nestedLists.test.tsx` (six nested shapes round-trip, indent/outdent, first-item and top-level limits). The C normaliser passes 211/211 checks, built with clang against a stand-in `gtest.h`, including `NestedListsStayInsideTheirItem`.
+- **App:** `npx tsc --noEmit` is clean. `npm test` passes 367/367: nested Markdown import/export round-trips and nested previews. `npx expo lint` reports 0 errors.
+- **Round trip** (`app/dev-roundtrip.tsx`, collector into `dev-docs/roundtrip/*-sdk55-vendored-nested.jsonl`):
+  - iOS: 23/23 byte-identical to `*-sdk55-enriched-1.3.0.jsonl`;
+  - Android: 23/23 byte-identical;
+  - web: 16/16 byte-identical.
+
+  The extra entries are notes created since the baseline. **Opening an existing note can't rewrite it.**
+- **Web:** the toolbar's Bulleted list, then Indent on "Apples" stored `<ul><li>Fruit<ul><li>Apples</li></ul></li></ul>`, and that survived save and reload (it's in the round-trip log).
+- **iOS Simulator:**
+  - Indent nested "hello" under "xxx", and Outdent became available (depth 1 reported).
+  - Return made a nested item. **Return on the empty nested item outdented it one level, as in Apple Notes.** Return again left the list.
+  - After `simctl terminate` and a relaunch, the structure was intact.
+- **Android `notes_b`:**
+  - The note nested on iOS synced and rendered nested.
+  - Outdent, then Indent, on "hello" both work, and the bar shows the list controls.
+
+**Not run:**
+- Tab and Shift-Tab on web. They're wired (`listTabShortcuts`), but automated typing doesn't trigger editor key handlers.
+- A nested checklist on a device. It's covered by web jest and the C tests only.
+- iPad hardware-keyboard Tab.
+- Watching Android for flicker by eye. The editor is `flex: 1` and doesn't resize as you type.
+
+
+### Stage 20, after review: "indent puts text on the wrong line, and drops letters" (2026-12-02)
+
+Adam reported this from iOS and web while typing. There were three causes, and only one was about nesting itself.
+
+- **Web: a nested list sat beside its item, not below it.** "Fruit · Apples" on one row made Indent look like it moved the wrong line. Each item is a flex row, and the nested list now wraps onto its own line (`EnrichedText.css`).
+- **Web: native HTML left a trailing space on the parent item.** Pretty-printed `<li>xxx\n<ul>` read as "xxx ", and would have been saved that way on the first web edit. Fixed in `trimNestedListWhitespace` (htmlNormalizer, used by the editor input and the read-only view), with jest tests. Both web fixes are patch `0004`.
+- **iOS and Android: two devices with the same note open corrupted it.** This is the real cause of the wrong lines and lost letters.
+  - The native edit gate was unarmed, so a phone saved every remote version its editor displayed as if it had been typed there.
+  - The upload merge (`mergeBody`) then replayed the other device's edits onto a server copy that already held them, producing spliced HTML (`</ul>\n<</literifgh</p>` was caught in the log).
+  - Each echo reloaded the other editor mid-typing: the caret jumped to the end, so the next Outdent hit the last line, and text was trimmed. Adam's stray `asas>` and `/li>` lines are leftovers of this.
+  - Fixed in `RichEditor` with `isRemoteRendition` (`lib/notes/editGate.ts`): change events within 600 ms of applying a remote version aren't saved. A key press or toolbar button ends the window early. See the Decisions Log.
+
+**Run:**
+- **Before the fix, logged on both sides:** an iOS keystroke led to "SAVE on android", then an iOS reload and "SAVE on ios", every time.
+- **After the fix, both apps relaunched clean with the note open on both:** a 7-step iOS burst (Return, type, Indent, Return, type, Outdent, type) gave 21 saves, all from iOS and none from Android. Android showed the same structure ("Oranges" nested, "Limetree" outdented). The only Android save was the existing save that happens when a phone opens a note.
+- **Round trip with the new nested fixtures `fx-16`–`fx-19`** (`dev-docs/roundtrip/*-sdk55-vendored-echo-fix.jsonl`):
+  - iOS and Android: all four byte-identical to their seed, and every note matches the checkpoint logs except the test note edited during this work;
+  - web: all four clean, with no stray space.
+- **Library clone:** jest 487/487, typecheck clean.
+- **App:** tsc clean, 371/371 tests (4 new `isRemoteRendition` tests), lint 0 errors.
+- **Web, real keystrokes:** Tab and Shift-Tab nest and un-nest. That closes the "not run" item above.
+
+**Left as is:**
+- The note "iOS rule check" (dev stack) still holds damage from before the fix: `asas>`, `/li>`, "xx", and lost nesting.
+- `mergeBody` still splices HTML as text when two devices *genuinely* edit at once. That's a known MVP limit, now much rarer because devices no longer echo. It's not scheduled.
+- An item whose text is only a space, followed by a nested list, is flattened on web load. This is pre-existing and rare.
+
 ## Stage 21: Undo / redo (spike first)
 
 Measure two routes and escalate with a recommendation:
@@ -475,3 +543,32 @@ Listed so these don't evaporate:
   - No free text colour. Text can only be coloured as part of a highlight.
   - One palette of five hues has to read on both themes.
 
+### 2026-12-02 — Nested lists: build them ourselves now, from the upstream PRs
+
+- **Spike findings (Stage 20):**
+  - **Upstream status.** The editor's team has iOS PR #814 (open, +1,604/−283 across 29 files) and Android PR #836 (a draft, "not officially finished", +659/−170 across 23 files). Neither has moved since October, and there's no web version.
+  - **Doesn't apply to 1.3.0.** `git apply --check` fails on 7 iOS files and 6 Android files.
+  - **Web blocks it too.** The web list item is `content: 'paragraph'`, so nesting isn't allowed there either.
+  - **Option 3 (margins) is not possible without a patch.** No parser keeps `margin-left`, `padding-left` or `text-indent`.
+  - **Stored form in both PRs:** standard nesting, `<li>a<ul><li>b</li></ul></li>`.
+- **Decision (Adam):** build it ourselves now, rather than wait for upstream.
+- **Consequence accepted:**
+  - Days of work.
+  - About 2,500 lines of library changes carried through every editor update until upstream lands, on code its authors call not yet stable.
+  - When upstream ships nesting, the carried change is dropped in favour of theirs, and stored notes must already match their HTML. That's why the PRs' format is the target.
+- **Dashed lists (Adam):** deferred until nesting is in, then built on top of the new list code, so there's one rewrite rather than two conflicting ones. Until then `- ` and `* ` both make dot lists, and Dashed List stays dimmed.
+
+### 2026-12-02 — Android synchronous editor events turned off (decided without Adam; reversible)
+
+- **Found:** on Android, a list item's formatting bar showed plain-text controls, with no indent or outdent.
+  - Logs on both sides showed the library dispatching "list inactive" then "list active" 21 ms apart, and JS keeping the first. With `androidExperimentalSynchronousEvents`, state events overtake each other.
+  - Upstream has an open PR for exactly this: #869, Android events batching & reordering overhaul.
+- **Decision (mine):** `androidExperimentalSynchronousEvents={false}`. It had been on since Stage 11.5 with no recorded reason. The library offers it only against flicker when the input *resizes*, and this editor is `flex: 1`.
+- **Consequence:** if any Android input flicker appears, this is the first suspect. To undo, set the prop back. That brings back the wrong formatting bar until #869 lands.
+
+### 2026-12-02 — Phones no longer save a remote version they are only displaying (decided without Adam; reversible)
+
+- **Found:** with one note open on two devices, each saved the other's edits back as its own. The upload merge then spliced them into broken HTML, which reloaded the typing device's editor mid-sentence. Details are in the Stage 20 section, "after review".
+- **Decision (mine):** a 600 ms "rendition window" after `applyRemote`, in which change events aren't saved (`isRemoteRendition`). A key press or toolbar button ends it at once.
+  - I didn't use `onKeyPress` as a full native gate, because dictation, autocorrect and paste may not fire it, and a missing event would silently drop an edit.
+- **Consequence:** an edit made with no key press inside those 600 ms isn't saved on its own; the next keystroke saves the whole document. It's narrow, because a remote apply only happens after 1.5 s without typing. To undo, set `RENDITION_WINDOW_MS` to 0.

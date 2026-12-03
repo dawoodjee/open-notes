@@ -1,0 +1,142 @@
+From 4c80b5591b618b51eeb03f2ecb8ddd1c1bf86c59 Mon Sep 17 00:00:00 2001
+From: stage20 <s@x>
+Date: Wed, 2 Dec 2026 22:32:52 +0200
+Subject: [PATCH] web: nested lists read cleanly from native HTML
+
+- A nested list wraps onto its own line below its item's text (CSS).
+- Pretty-printed native HTML no longer leaves a trailing space on the
+  parent item's text (trimNestedListWhitespace).
+---
+ src/web/EnrichedText.css                      | 10 +++++++
+ src/web/__tests__/nestedLists.test.tsx        | 28 +++++++++++++++++++
+ src/web/normalization/htmlNormalizer.ts       | 15 ++++++++++
+ src/web/normalization/prepareHtmlForWeb.ts    |  4 ++-
+ src/web/normalization/tiptapHtmlNormalizer.ts |  3 +-
+ 5 files changed, 58 insertions(+), 2 deletions(-)
+
+diff --git a/src/web/EnrichedText.css b/src/web/EnrichedText.css
+index b0acfb1b..95a3f16a 100644
+--- a/src/web/EnrichedText.css
++++ b/src/web/EnrichedText.css
+@@ -158,6 +158,16 @@
+ .et-view li {
+   margin: 0;
+   min-height: 1.2em;
++  /* Items are flex rows (marker + text); a nested list wraps onto its own
++     line below the text instead of sitting beside it. */
++  flex-wrap: wrap;
++}
++
++.eti-editor li > ul,
++.eti-editor li > ol,
++.et-view li > ul,
++.et-view li > ol {
++  flex-basis: 100%;
+ }
+ 
+ @supports (min-height: 1lh) {
+diff --git a/src/web/__tests__/nestedLists.test.tsx b/src/web/__tests__/nestedLists.test.tsx
+index 75c41c79..196e05c5 100644
+--- a/src/web/__tests__/nestedLists.test.tsx
++++ b/src/web/__tests__/nestedLists.test.tsx
+@@ -113,6 +113,34 @@ describe('EnrichedTextInput nested lists', () => {
+     expect(await input.getHTML()).toBe(html);
+   });
+ 
++  test.each([
++    [
++      'bullets',
++      '<html>\n<ul>\n<li>xxx<ul>\n<li>hello</li>\n</ul>\n</li>\n</ul>\n<p>after</p>\n</html>',
++      '<html><ul><li>xxx<ul><li>hello</li></ul></li></ul><p>after</p></html>',
++    ],
++    [
++      'checklist under numbered',
++      '<html>\n<ol>\n<li>one<ul data-type="checkbox">\n<li checked>done</li>\n</ul>\n</li>\n<li>two</li>\n</ol>\n</html>',
++      '<html><ol><li>one<ul data-type="checkbox"><li checked>done</li></ul></li><li>two</li></ol></html>',
++    ],
++  ])(
++    'pretty-printed native HTML (%s): no stray space after the parent text',
++    async (_name, html, expected) => {
++      // Native writes a line break after a nested list inside its item. The
++      // schema allows nothing there, so it used to land in the parent
++      // paragraph as a trailing space: "xxx" -> "xxx ".
++      const input = await mount(html);
++      expect(await input.getHTML()).toBe(expected);
++    }
++  );
++
++  test('a typed trailing space before a nested list is content, and kept', async () => {
++    const html = '<html><ul><li>a <ul><li>b</li></ul></li></ul></html>';
++    const input = await mount(html);
++    expect(await input.getHTML()).toBe(html);
++  });
++
+   test('flat lists are untouched: same output as before nesting existed', async () => {
+     const html =
+       '<html><ul><li>a</li><li>b</li></ul><ol><li>c</li></ol><ul data-type="checkbox"><li checked>d</li><li>e</li></ul></html>';
+diff --git a/src/web/normalization/htmlNormalizer.ts b/src/web/normalization/htmlNormalizer.ts
+index b787868d..0ec27d18 100644
+--- a/src/web/normalization/htmlNormalizer.ts
++++ b/src/web/normalization/htmlNormalizer.ts
+@@ -922,3 +922,18 @@ export function normalizeHtml(html: string): string {
+   walkChildren(body, out, null);
+   return out.buf;
+ }
++
++/*
++ * Native HTML is pretty-printed, so a nested list arrives with line breaks
++ * around it inside its item: `<li>a\n<ul>...</ul>\n</li>` (the normaliser
++ * itself also moves the break onto the item's text). The web item schema is
++ * `paragraph (list)?`, so ProseMirror keeps that break as a space in the
++ * paragraph and "a" silently becomes "a " the first time the note is edited
++ * on web. Whitespace holding a line break next to a list tag is formatting,
++ * never content: drop it. A typed space has no line break and is kept.
++ */
++export function trimNestedListWhitespace(html: string): string {
++  return html
++    .replace(/[ \t]*\n\s*(?=<(?:ul|ol)[\s>])/gi, '')
++    .replace(/(<\/(?:ul|ol)>)[ \t]*\n\s*(?=<\/li>)/gi, '$1');
++}
+diff --git a/src/web/normalization/prepareHtmlForWeb.ts b/src/web/normalization/prepareHtmlForWeb.ts
+index 29ad25f3..25f071bd 100644
+--- a/src/web/normalization/prepareHtmlForWeb.ts
++++ b/src/web/normalization/prepareHtmlForWeb.ts
+@@ -1,4 +1,4 @@
+-import { normalizeHtml } from './htmlNormalizer';
++import { normalizeHtml, trimNestedListWhitespace } from './htmlNormalizer';
+ import { withBaseFontFamilyFallback } from '../styleConversion/enrichedStyleToCSSVariables';
+ 
+ export function prepareHtmlForWeb(
+@@ -9,6 +9,8 @@ export function prepareHtmlForWeb(
+     html = normalizeHtml(html);
+   }
+ 
++  html = trimNestedListWhitespace(html);
++
+   const parser = new DOMParser();
+   const doc = parser.parseFromString(html, 'text/html');
+ 
+diff --git a/src/web/normalization/tiptapHtmlNormalizer.ts b/src/web/normalization/tiptapHtmlNormalizer.ts
+index 0244d87d..9d9edd48 100644
+--- a/src/web/normalization/tiptapHtmlNormalizer.ts
++++ b/src/web/normalization/tiptapHtmlNormalizer.ts
+@@ -5,7 +5,7 @@ import {
+   checkboxHtmlFromTiptap,
+ } from './checkboxHtmlNormalizer';
+ import { normalizeColorToHex } from './colorNormalizer';
+-import { normalizeHtml } from './htmlNormalizer';
++import { normalizeHtml, trimNestedListWhitespace } from './htmlNormalizer';
+ 
+ export function prepareHtmlForTiptap(
+   html: string,
+@@ -16,6 +16,7 @@ export function prepareHtmlForTiptap(
+   if (useHtmlNormalizer) {
+     html = normalizeHtml(html);
+   }
++  html = trimNestedListWhitespace(html);
+   html = checkboxHtmlForTiptap(html);
+   html = html.replace(/<br\s*\/?>/gi, '<p></p>');
+   return html;
+-- 
+2.54.0 (Apple Git-157)
+

@@ -38,12 +38,27 @@ describe('markdownToHtml — into the editor\'s own dialect', () => {
   });
 });
 
-describe('markdownToHtml — degrades rather than drops, and says so', () => {
-  it('nested lists flatten into the parent', () => {
-    const r = markdownToHtml('- a\n  - b');
-    expect(flat(r.html)).toBe('<html><ul><li>a</li><li>b</li></ul></html>');
-    expect(r.degraded).toEqual(['nested list']);
+describe('markdownToHtml — nested lists (Stage 20)', () => {
+  it('keep their nesting, in the form native stores', () => {
+    const r = markdownToHtml('- a\n  - b\n    - c\n- d');
+    expect(flat(r.html)).toBe('<html><ul><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li><li>d</li></ul></html>');
+    expect(r.degraded).toEqual([]);
   });
+
+  it('mix kinds per level: numbered under a bullet, a checklist under a numbered item', () => {
+    const r = markdownToHtml('- a\n  1. b\n     - [x] c');
+    expect(flat(r.html)).toBe(
+      '<html><ul><li>a<ol><li>b<ul data-type="checkbox"><li checked>c</li></ul></li></ol></li></ul></html>'
+    );
+  });
+
+  it('round-trip with the exporter', () => {
+    const md = '- a\n  - b\n- c\n';
+    expect(htmlToMarkdown(markdownToHtml(md).html).markdown).toBe(md);
+  });
+});
+
+describe('markdownToHtml — degrades rather than drops, and says so', () => {
 
   it('tables become a paragraph per row', () => {
     const r = markdownToHtml('| a | b |\n|---|---|\n| 1 | 2 |');

@@ -1,0 +1,246 @@
+Conflict resolutions of the nested-lists merge onto v1.3.0 (git show --remerge-diff)
+
+
+diff --git a/android/src/main/java/com/swmansion/enriched/common/parser/EnrichedParser.java b/android/src/main/java/com/swmansion/enriched/common/parser/EnrichedParser.java
+remerge CONFLICT (content): Merge conflict in android/src/main/java/com/swmansion/enriched/common/parser/EnrichedParser.java
+index cdac11e8..3292c034 100644
+--- a/android/src/main/java/com/swmansion/enriched/common/parser/EnrichedParser.java
++++ b/android/src/main/java/com/swmansion/enriched/common/parser/EnrichedParser.java
+@@ -525,16 +525,9 @@ class HtmlToSpannedConverter<T> implements ContentHandler {
+   private final XMLReader mReader;
+   private final SpannableStringBuilder mSpannableStringBuilder;
+   private final Pattern mLinkRegex;
+-<<<<<<< a2e492b6 (chore: Release 1.3.0 (#892))
+-  private int currentOrderedListItemIndex = 0;
+-  private boolean isInOrderedList = false;
+-  private boolean isInCheckboxList = false;
+-  private boolean isEmptyTag = false;
+-  private String currentListAlignmentCssValue = null;
+-=======
+   private final List<OpenList> mOpenLists = new ArrayList<>();
+-  private static Boolean isEmptyTag = false;
+->>>>>>> e72d6de8 (feat(android): proper ancestor indent calculation)
++  // Per instance, as in 1.3.0 -- the PR's base had it static, shared by every parser.
++  private boolean isEmptyTag = false;
+ 
+   private static final Pattern CSS_ALIGNMENT_PATTERN =
+       Pattern.compile("text-align\\s*:\\s*(left|center|right)", Pattern.CASE_INSENSITIVE);
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt b/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt
+remerge CONFLICT (content): Merge conflict in android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt
+index 7b86b559..40e8b71d 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt
+@@ -299,10 +299,11 @@ class ListStyles(
+       return
+     }
+ 
+-<<<<<<< a2e492b6 (chore: Release 1.3.0 (#892))
+-    if (!isBackspace && isNewLine && isPreviousParagraphList(s, start, config.clazz)) {
++    val previousParagraphSpan = getPreviousParagraphSpan(s, start, config.clazz)
++    if (!isBackspace && isNewLine && previousParagraphSpan != null) {
+       // Enter in an empty list item ends the list instead of adding another empty item.
+       // Populated items also start with a ZWS, so the new paragraph has to be empty too.
++      // (1.3.0, #859 -- kept through the nested-lists merge.)
+       val isPureInsertion = s.length == previousTextLength + 1
+       val (previousStart, previousEnd) = s.getParagraphBounds(start - 1)
+       if (isPureInsertion && start == end && s.substring(previousStart, previousEnd) == EnrichedConstants.ZWS_STRING) {
+@@ -312,10 +313,6 @@ class ListStyles(
+         return
+       }
+ 
+-=======
+-    val previousParagraphSpan = getPreviousParagraphSpan(s, start, config.clazz)
+-    if (!isBackspace && isNewLine && previousParagraphSpan != null) {
+->>>>>>> e72d6de8 (feat(android): proper ancestor indent calculation)
+       // Check if the span from the previous line "leaked" into this one
+       if (spans.isNotEmpty()) {
+         val existingSpan = spans[0]
+@@ -370,19 +367,13 @@ class ListStyles(
+     endCursorPosition: Int,
+     previousTextLength: Int,
+   ) {
+-<<<<<<< a2e492b6 (chore: Release 1.3.0 (#892))
+-    handleAfterTextChanged(s, EnrichedSpans.ORDERED_LIST, startCursorPosition, endCursorPosition, previousTextLength)
+-    handleAfterTextChanged(s, EnrichedSpans.UNORDERED_LIST, startCursorPosition, endCursorPosition, previousTextLength)
+-    handleAfterTextChanged(s, EnrichedSpans.CHECKBOX_LIST, startCursorPosition, endCursorPosition, previousTextLength)
+-=======
+     view.runAsATransaction {
+-      handleAfterTextChanged(s, EnrichedSpans.ORDERED_LIST, endCursorPosition, previousTextLength)
+-      handleAfterTextChanged(s, EnrichedSpans.UNORDERED_LIST, endCursorPosition, previousTextLength)
+-      handleAfterTextChanged(s, EnrichedSpans.CHECKBOX_LIST, endCursorPosition, previousTextLength)
++      handleAfterTextChanged(s, EnrichedSpans.ORDERED_LIST, startCursorPosition, endCursorPosition, previousTextLength)
++      handleAfterTextChanged(s, EnrichedSpans.UNORDERED_LIST, startCursorPosition, endCursorPosition, previousTextLength)
++      handleAfterTextChanged(s, EnrichedSpans.CHECKBOX_LIST, startCursorPosition, endCursorPosition, previousTextLength)
+     }
+ 
+     validateListIntegrity(s, startCursorPosition, endCursorPosition)
+->>>>>>> e72d6de8 (feat(android): proper ancestor indent calculation)
+   }
+ 
+   fun getStyleRange(): Pair<Int, Int> = view.selection?.getParagraphSelection() ?: Pair(0, 0)
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/watchers/EnrichedTextWatcher.kt b/android/src/main/java/com/swmansion/enriched/textinput/watchers/EnrichedTextWatcher.kt
+remerge CONFLICT (content): Merge conflict in android/src/main/java/com/swmansion/enriched/textinput/watchers/EnrichedTextWatcher.kt
+index 8063e976..2d592624 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/watchers/EnrichedTextWatcher.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/watchers/EnrichedTextWatcher.kt
+@@ -75,12 +75,8 @@ class EnrichedTextWatcher(
+ 
+   private fun applyStyles(s: Editable) {
+     view.inlineStyles?.afterTextChanged(s, startCursorPosition, endCursorPosition)
+-<<<<<<< a2e492b6 (chore: Release 1.3.0 (#892))
+     view.customStyles?.afterTextChanged(s, startCursorPosition, endCursorPosition)
+     view.paragraphStyles?.afterTextChanged(s, startCursorPosition, endCursorPosition, previousTextLength)
+-=======
+-    view.paragraphStyles?.afterTextChanged(s, endCursorPosition, previousTextLength)
+->>>>>>> e72d6de8 (feat(android): proper ancestor indent calculation)
+     view.listStyles?.afterTextChanged(s, startCursorPosition, endCursorPosition, previousTextLength)
+     view.alignmentStyles?.afterTextChanged(s, endCursorPosition, deletedText, anchorAlignmentToRestore)
+     view.shortcutsHandler?.afterTextChanged(s, endCursorPosition, previousTextLength)
+diff --git a/ios/EnrichedTextInputView.mm b/ios/EnrichedTextInputView.mm
+remerge CONFLICT (content): Merge conflict in ios/EnrichedTextInputView.mm
+index 6265798f..d1c5b5c7 100644
+--- a/ios/EnrichedTextInputView.mm
++++ b/ios/EnrichedTextInputView.mm
+@@ -75,11 +75,8 @@ @implementation EnrichedTextInputView {
+   NSDictionary<NSAttributedStringKey, id> *_capturedAttributesBeforeChange;
+   NSRange _capturedReplacementRange;
+   NSString *_recentlyEmittedAlignment;
+-<<<<<<< a2e492b6 (chore: Release 1.3.0 (#892))
+   CustomStyleData *_recentlyEmittedCustomStyle;
+-=======
+   NSMutableDictionary<NSNumber *, NSNumber *> *_recentlyEmittedListDepths;
+->>>>>>> e72d6de8 (feat(android): proper ancestor indent calculation)
+ }
+ 
+ @synthesize blockEmitting = blockEmitting;
+@@ -1213,11 +1210,8 @@ - (void)tryUpdatingActiveStyles {
+       _activeStyles = newActiveStyles;
+       _blockedStyles = newBlockedStyles;
+       _recentlyEmittedAlignment = currentAlignment;
+-<<<<<<< a2e492b6 (chore: Release 1.3.0 (#892))
+       _recentlyEmittedCustomStyle = currentCustomStyle;
+-=======
+       _recentlyEmittedListDepths = newListDepths;
+->>>>>>> e72d6de8 (feat(android): proper ancestor indent calculation)
+ 
+       emitter->onChangeState(
+           {.bold = GET_STYLE_STATE([BoldStyle getType]),
+@@ -1238,8 +1232,7 @@ - (void)tryUpdatingActiveStyles {
+            .blockQuote = GET_STYLE_STATE([BlockQuoteStyle getType]),
+            .codeBlock = GET_STYLE_STATE([CodeBlockStyle getType]),
+            .image = GET_STYLE_STATE([ImageStyle getType]),
+-<<<<<<< a2e492b6 (chore: Release 1.3.0 (#892))
+-           .checkboxList = GET_STYLE_STATE([CheckboxListStyle getType]),
++           .checkboxList = GET_LIST_STYLE_STATE([CheckboxListStyle getType]),
+            .alignment = [currentAlignment UTF8String],
+            .customStyle = {
+                .foregroundColor =
+@@ -1253,10 +1246,6 @@ - (void)tryUpdatingActiveStyles {
+                                : 0.0,
+                .fontFamily =
+                    [currentCustomStyle.fontFamily UTF8String] ?: ""}});
+-=======
+-           .checkboxList = GET_LIST_STYLE_STATE([CheckboxListStyle getType]),
+-           .alignment = [currentAlignment UTF8String]});
+->>>>>>> e72d6de8 (feat(android): proper ancestor indent calculation)
+     }
+   }
+ 
+@@ -2159,8 +2148,7 @@ - (void)emitOnContextMenuItemPressEvent:(NSString *)itemText {
+              .link = GET_STYLE_STATE([LinkStyle getType]),
+              .image = GET_STYLE_STATE([ImageStyle getType]),
+              .mention = GET_STYLE_STATE([MentionStyle getType]),
+-<<<<<<< a2e492b6 (chore: Release 1.3.0 (#892))
+-             .checkboxList = GET_STYLE_STATE([CheckboxListStyle getType]),
++             .checkboxList = GET_LIST_STYLE_STATE([CheckboxListStyle getType]),
+              .alignment = [currentAlignment UTF8String],
+              .customStyle = {
+                  .foregroundColor =
+@@ -2176,10 +2164,6 @@ - (void)emitOnContextMenuItemPressEvent:(NSString *)itemText {
+                                  : 0.0,
+                  .fontFamily =
+                      [contextCustomStyleData.fontFamily UTF8String] ?: ""}}});
+-=======
+-             .checkboxList = GET_LIST_STYLE_STATE([CheckboxListStyle getType]),
+-             .alignment = [currentAlignment UTF8String]}});
+->>>>>>> e72d6de8 (feat(android): proper ancestor indent calculation)
+   }
+ }
+ 
+diff --git a/ios/htmlParser/HtmlParser.mm b/ios/htmlParser/HtmlParser.mm
+remerge CONFLICT (content): Merge conflict in ios/htmlParser/HtmlParser.mm
+index 30074d05..83bbfca5 100644
+--- a/ios/htmlParser/HtmlParser.mm
++++ b/ios/htmlParser/HtmlParser.mm
+@@ -297,14 +297,9 @@ + (NSString *)liftNestedListsOutOfListItems:(NSString *)html {
+ 
+ + (NSString *_Nullable)initiallyProcessHtml:(NSString *_Nonnull)html
+                           useHtmlNormalizer:(BOOL)useHtmlNormalizer {
+-<<<<<<< a2e492b6 (chore: Release 1.3.0 (#892))
+-  NSString *htmlWithoutSpaces = [self stripExtraWhiteSpacesAndNewlines:html
+-                                                           stripLayout:YES];
+-=======
+   NSString *htmlWithoutSpaces = [self
+-      stripExtraWhiteSpacesAndNewlines:[self
+-                                           liftNestedListsOutOfListItems:html]];
+->>>>>>> e72d6de8 (feat(android): proper ancestor indent calculation)
++      stripExtraWhiteSpacesAndNewlines:[self liftNestedListsOutOfListItems:html]
++                           stripLayout:YES];
+   NSString *fixedHtml = nullptr;
+ 
+   // 13 is the length of "<html></html>". The length guard only applies to the
+diff --git a/ios/inputHtmlParser/InputHtmlParser.mm b/ios/inputHtmlParser/InputHtmlParser.mm
+remerge CONFLICT (content): Merge conflict in ios/inputHtmlParser/InputHtmlParser.mm
+index a9539a3a..f674d728 100644
+--- a/ios/inputHtmlParser/InputHtmlParser.mm
++++ b/ios/inputHtmlParser/InputHtmlParser.mm
+@@ -200,14 +200,12 @@ - (void)applyProcessedStyles:(NSArray *)processedStyles
+             }
+           }
+         }
+-<<<<<<< a2e492b6 (chore: Release 1.3.0 (#892))
+       } else if ([styleType isEqualToNumber:@([CustomStyle getType])]) {
+         CustomStyle *customStyle = (CustomStyle *)baseStyle;
+         [customStyle setCustomStyleData:stylePair.styleValue
+                                   range:styleRange
+                              withTyping:shouldAddTypingAttr
+                          withDirtyRange:YES];
+-=======
+       } else if ([baseStyle isList]) {
+         if (listChainSnapshot != nil) {
+           [TextListsUtils
+@@ -220,7 +218,6 @@ - (void)applyProcessedStyles:(NSArray *)processedStyles
+                             withNesting:YES
+                              withTyping:NO
+                          withDirtyRange:NO];
+->>>>>>> e72d6de8 (feat(android): proper ancestor indent calculation)
+       } else {
+         [baseStyle add:styleRange
+                 withTyping:shouldAddTypingAttr
+diff --git a/ios/textHtmlParser/TextHtmlParser.mm b/ios/textHtmlParser/TextHtmlParser.mm
+remerge CONFLICT (content): Merge conflict in ios/textHtmlParser/TextHtmlParser.mm
+index bef78b8f..8ff6fd05 100644
+--- a/ios/textHtmlParser/TextHtmlParser.mm
++++ b/ios/textHtmlParser/TextHtmlParser.mm
+@@ -141,21 +141,18 @@ - (void)applyProcessedStyles:(NSArray *_Nonnull)processedStyles {
+           }
+         }
+       }
+-<<<<<<< a2e492b6 (chore: Release 1.3.0 (#892))
+     } else if ([styleType isEqualToNumber:@([CustomStyle getType])]) {
+       CustomStyle *customStyle = (CustomStyle *)style;
+       [customStyle setCustomStyleData:stylePair.styleValue
+                                 range:styleRange
+                            withTyping:NO
+                        withDirtyRange:NO];
+-=======
+     } else if ([style isList]) {
+       [(ListStyleBase *)style add:styleRange
+                         withValue:[style getValue]
+                       withNesting:YES
+                        withTyping:NO
+                    withDirtyRange:NO];
+->>>>>>> e72d6de8 (feat(android): proper ancestor indent calculation)
+     } else {
+       [style add:styleRange withTyping:NO withDirtyRange:NO];
+     }

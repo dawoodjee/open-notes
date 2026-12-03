@@ -1,0 +1,26 @@
+From bdacc6f2a8e21eda54ca59001055702a7df61c31 Mon Sep 17 00:00:00 2001
+From: stage20 <s@x>
+Date: Wed, 2 Dec 2026 20:14:33 +0200
+Subject: [PATCH 1/3] fix(android): getEventDispatcher needs uiManagerType on
+ RN 0.83 (carried from the app's patch)
+
+---
+ .../com/swmansion/enriched/textinput/EnrichedTextInputView.kt   | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+index 618e1519..6a4676d5 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+@@ -378,7 +378,7 @@ class EnrichedTextInputView :
+ 
+     val reactContext = context as? ReactContext ?: return
+     val surfaceId = UIManagerHelper.getSurfaceId(reactContext)
+-    val dispatcher = UIManagerHelper.getEventDispatcher(reactContext)
++    val dispatcher = UIManagerHelper.getEventDispatcher(reactContext, com.facebook.react.uimanager.common.UIManagerType.FABRIC)
+ 
+     val dipHorizontal = PixelUtil.toDIPFromPixel(horiz.toFloat())
+     val dipVertical = PixelUtil.toDIPFromPixel(vert.toFloat())
+-- 
+2.54.0 (Apple Git-157)
+

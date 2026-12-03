@@ -1,0 +1,5 @@
+# Build output a native build writes inside the vendored package
+android/build/
+android/.cxx/
+android/.gradle/
+ios/build/
