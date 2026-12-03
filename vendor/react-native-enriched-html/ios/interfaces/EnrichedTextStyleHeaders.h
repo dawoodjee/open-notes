@@ -46,6 +46,9 @@
 @interface EnrichedTextUnorderedListStyle : UnorderedListStyle
 @end
 
+@interface EnrichedTextDashedListStyle : DashedListStyle
+@end
+
 @interface EnrichedTextOrderedListStyle : OrderedListStyle
 @end
 

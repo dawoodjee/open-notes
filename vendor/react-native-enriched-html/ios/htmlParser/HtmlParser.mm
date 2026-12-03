@@ -200,6 +200,11 @@
   }
 }
 
++ (BOOL)isUlDashedList:(NSString *)params {
+  return ([params containsString:@"data-type=\"dash\""] ||
+          [params containsString:@"data-type='dash'"]);
+}
+
 + (BOOL)isUlCheckboxList:(NSString *)params {
   return ([params containsString:@"data-type=\"checkbox\""] ||
           [params containsString:@"data-type='checkbox'"]);
@@ -388,6 +393,9 @@
                                                      withString:@""];
     fixedHtml = [fixedHtml
         stringByReplacingOccurrencesOfString:@"<ul data-type=\"checkbox\"></ul>"
+                                  withString:@""];
+    fixedHtml = [fixedHtml
+        stringByReplacingOccurrencesOfString:@"<ul data-type=\"dash\"></ul>"
                                   withString:@""];
     fixedHtml = [fixedHtml stringByReplacingOccurrencesOfString:@"<ol></ol>"
                                                      withString:@""];
@@ -941,6 +949,8 @@
         stylePair.styleValue =
             [self prepareCheckboxListStyleValue:tagRangeValue
                                  checkboxStates:checkboxStates];
+      } else if ([self isUlDashedList:params]) {
+        [styleArr addObject:@([DashedListStyle getType])];
       } else {
         [styleArr addObject:@([UnorderedListStyle getType])];
       }
@@ -973,12 +983,14 @@
   NSMutableArray *listStyles = [[NSMutableArray alloc] init];
 
   NSNumber *ulType = @([UnorderedListStyle getType]);
+  NSNumber *dlType = @([DashedListStyle getType]);
   NSNumber *olType = @([OrderedListStyle getType]);
   NSNumber *cbType = @([CheckboxListStyle getType]);
 
   for (NSArray *styleArr in processedStyles) {
     NSNumber *type = styleArr.firstObject;
-    if ([type isEqualToNumber:ulType] || [type isEqualToNumber:olType] ||
+    if ([type isEqualToNumber:ulType] || [type isEqualToNumber:dlType] ||
+        [type isEqualToNumber:olType] ||
         [type isEqualToNumber:cbType]) {
       [listStyles addObject:styleArr];
     } else {
@@ -1173,6 +1185,8 @@
         if ([previousActiveStyles
                 containsObject:@([UnorderedListStyle getType])] ||
             [previousActiveStyles
+                containsObject:@([DashedListStyle getType])] ||
+            [previousActiveStyles
                 containsObject:@([OrderedListStyle getType])] ||
             [previousActiveStyles containsObject:@([H1Style getType])] ||
             [previousActiveStyles containsObject:@([H2Style getType])] ||
@@ -1242,6 +1256,8 @@
         // don't add the <p> tag if some paragraph styles are present
         if ([currentActiveStyles
                 containsObject:@([UnorderedListStyle getType])] ||
+            [currentActiveStyles
+                containsObject:@([DashedListStyle getType])] ||
             [currentActiveStyles
                 containsObject:@([OrderedListStyle getType])] ||
             [currentActiveStyles containsObject:@([H1Style getType])] ||
@@ -1605,6 +1621,7 @@
   } else if ([style isEqualToNumber:@([H6Style getType])]) {
     return [NSString stringWithFormat:@"h6%@", cssStyleString];
   } else if ([style isEqualToNumber:@([UnorderedListStyle getType])] ||
+             [style isEqualToNumber:@([DashedListStyle getType])] ||
              [style isEqualToNumber:@([OrderedListStyle getType])]) {
     return @"li";
   } else if ([style isEqualToNumber:@([CheckboxListStyle getType])]) {
@@ -1883,6 +1900,8 @@
     NSString *format = entry.markerFormat;
     if ([format isEqualToString:@"EnrichedUnorderedList"]) {
       [result addObject:@([UnorderedListStyle getType])];
+    } else if ([format isEqualToString:@"EnrichedDashedList"]) {
+      [result addObject:@([DashedListStyle getType])];
     } else if ([format isEqualToString:@"EnrichedOrderedList"]) {
       [result addObject:@([OrderedListStyle getType])];
     } else if ([format hasPrefix:@"EnrichedCheckbox"]) {
@@ -1895,6 +1914,7 @@
 
 + (BOOL)isListStyleType:(NSNumber *)type {
   return [type isEqualToNumber:@([UnorderedListStyle getType])] ||
+         [type isEqualToNumber:@([DashedListStyle getType])] ||
          [type isEqualToNumber:@([OrderedListStyle getType])] ||
          [type isEqualToNumber:@([CheckboxListStyle getType])];
 }
@@ -1925,7 +1945,8 @@
     NSNumber *type = openListStack.lastObject;
     NSString *closeTag = @"";
 
-    if ([type isEqualToNumber:@([UnorderedListStyle getType])]) {
+    if ([type isEqualToNumber:@([UnorderedListStyle getType])] ||
+        [type isEqualToNumber:@([DashedListStyle getType])]) {
       closeTag = @"\n</ul>";
     } else if ([type isEqualToNumber:@([OrderedListStyle getType])]) {
       closeTag = @"\n</ol>";
@@ -1965,6 +1986,9 @@
           [NSString stringWithFormat:@"%@<ol%@>", newline, cssStyleString];
     } else if ([type isEqualToNumber:@([CheckboxListStyle getType])]) {
       openTag = [NSString stringWithFormat:@"%@<ul data-type=\"checkbox\"%@>",
+                                           newline, cssStyleString];
+    } else if ([type isEqualToNumber:@([DashedListStyle getType])]) {
+      openTag = [NSString stringWithFormat:@"%@<ul data-type=\"dash\"%@>",
                                            newline, cssStyleString];
     }
 

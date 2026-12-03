@@ -55,6 +55,7 @@ import { EnrichedLink, setLink, removeLink } from './formats/EnrichedLink';
 import { EnrichedMention } from './formats/EnrichedMention';
 import { EnrichedListItem } from './formats/EnrichedListItem';
 import { EnrichedUnorderedList } from './formats/EnrichedUnorderedList';
+import { EnrichedDashedList } from './formats/EnrichedDashedList';
 import { EnrichedOrderedList } from './formats/EnrichedOrderedList';
 import { EnrichedCheckboxItem } from './formats/EnrichedCheckboxItem';
 import { EnrichedCheckboxList } from './formats/EnrichedCheckboxList';
@@ -242,6 +243,7 @@ export const EnrichedTextInput = ({
       EnrichedListItem,
       EnrichedCheckboxItem,
       EnrichedUnorderedList,
+      EnrichedDashedList,
       EnrichedOrderedList,
       EnrichedCheckboxList,
       EnrichedTextAlign,
@@ -417,6 +419,8 @@ export const EnrichedTextInput = ({
       toggleOrderedList: () => runFocused(editor, (c) => c.toggleOrderedList()),
       toggleUnorderedList: () =>
         runFocused(editor, (c) => c.toggleUnorderedList()),
+      toggleDashedList: () =>
+        runFocused(editor, (c) => c.toggleDashedList()),
       toggleCheckboxList: (checked: boolean) =>
         runFocused(editor, (c) => c.toggleCheckboxList(checked)),
       indentList: () => runSafelyInEditor(editor, (e) => indentList(e)),

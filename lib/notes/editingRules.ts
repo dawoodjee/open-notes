@@ -46,16 +46,18 @@ export function needsTitle(html: string): boolean {
  * (Phase 0, 2026-12-02): `* ` is a bulleted list, `1. ` a numbered list, `- ` a
  * DASHED list.
  *
- * `- ` maps to the bulleted list here because the editor has no dashed list
- * yet (`dashedList` is in toolbarContext's UNSUPPORTED). That is the one known
- * difference from Apple: when a dashed style exists, change this line, and
- * notes made in the meantime stay bulleted.
+ * Dashed lists arrived after nesting (vendored editor, patch 0005). Notes
+ * whose `- ` lists were made before that stay bulleted -- they were stored as
+ * plain `<ul>`, and nothing rewrites them.
  *
  * Passing this list REPLACES the editor's defaults (`- ` and `1. ` only), which
  * is why both of those are repeated.
  */
-export const LIST_SHORTCUTS: { trigger: string; style: 'unordered_list' | 'ordered_list' }[] = [
-  { trigger: '- ', style: 'unordered_list' },
+export const LIST_SHORTCUTS: {
+  trigger: string;
+  style: 'unordered_list' | 'dashed_list' | 'ordered_list';
+}[] = [
+  { trigger: '- ', style: 'dashed_list' },
   { trigger: '* ', style: 'unordered_list' },
   { trigger: '1. ', style: 'ordered_list' },
 ];

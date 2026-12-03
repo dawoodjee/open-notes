@@ -23,6 +23,7 @@ import com.swmansion.enriched.text.spans.EnrichedTextMentionSpan
 import com.swmansion.enriched.text.spans.EnrichedTextOrderedListSpan
 import com.swmansion.enriched.text.spans.EnrichedTextStrikeThroughSpan
 import com.swmansion.enriched.text.spans.EnrichedTextUnderlineSpan
+import com.swmansion.enriched.text.spans.EnrichedTextDashedListSpan
 import com.swmansion.enriched.text.spans.EnrichedTextUnorderedListSpan
 
 class EnrichedTextSpanFactory(
@@ -82,6 +83,11 @@ class EnrichedTextSpanFactory(
     style: EnrichedTextStyle,
     ancestorListStyles: List<String>,
   ) = EnrichedTextUnorderedListSpan(style, ancestorListStyles)
+
+  override fun createDashedListSpan(
+    style: EnrichedTextStyle,
+    ancestorListStyles: List<String>,
+  ) = EnrichedTextDashedListSpan(style, ancestorListStyles)
 
   override fun createCheckboxListSpan(
     isChecked: Boolean,

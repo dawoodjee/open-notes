@@ -17,6 +17,7 @@ fun resolveStyleName(name: String): String? =
     "unordered_list" -> EnrichedSpans.UNORDERED_LIST
     "ordered_list" -> EnrichedSpans.ORDERED_LIST
     "checkbox_list" -> EnrichedSpans.CHECKBOX_LIST
+    "dashed_list" -> EnrichedSpans.DASHED_LIST
     "bold" -> EnrichedSpans.BOLD
     "italic" -> EnrichedSpans.ITALIC
     "underline" -> EnrichedSpans.UNDERLINE

@@ -9,6 +9,7 @@ import com.swmansion.enriched.common.EnrichedSpanFlags
 import com.swmansion.enriched.common.spans.interfaces.EnrichedListSpan
 import com.swmansion.enriched.textinput.EnrichedTextInputView
 import com.swmansion.enriched.textinput.spans.EnrichedInputCheckboxListSpan
+import com.swmansion.enriched.textinput.spans.EnrichedInputDashedListSpan
 import com.swmansion.enriched.textinput.spans.EnrichedInputOrderedListSpan
 import com.swmansion.enriched.textinput.spans.EnrichedInputUnorderedListSpan
 import com.swmansion.enriched.textinput.spans.EnrichedSpans
@@ -84,6 +85,11 @@ class ListStyles(
     when (name) {
       EnrichedSpans.UNORDERED_LIST -> {
         val span = EnrichedInputUnorderedListSpan(view.htmlStyle, ancestorListStyles)
+        spannable.setSpan(span, safeStart, safeEnd, EnrichedSpanFlags.forSpan(span))
+      }
+
+      EnrichedSpans.DASHED_LIST -> {
+        val span = EnrichedInputDashedListSpan(view.htmlStyle, ancestorListStyles)
         spannable.setSpan(span, safeStart, safeEnd, EnrichedSpanFlags.forSpan(span))
       }
 
@@ -370,6 +376,7 @@ class ListStyles(
     view.runAsATransaction {
       handleAfterTextChanged(s, EnrichedSpans.ORDERED_LIST, startCursorPosition, endCursorPosition, previousTextLength)
       handleAfterTextChanged(s, EnrichedSpans.UNORDERED_LIST, startCursorPosition, endCursorPosition, previousTextLength)
+      handleAfterTextChanged(s, EnrichedSpans.DASHED_LIST, startCursorPosition, endCursorPosition, previousTextLength)
       handleAfterTextChanged(s, EnrichedSpans.CHECKBOX_LIST, startCursorPosition, endCursorPosition, previousTextLength)
     }
 

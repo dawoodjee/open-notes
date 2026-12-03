@@ -9,6 +9,7 @@ import com.swmansion.enriched.textinput.EnrichedTextInputView
 import com.swmansion.enriched.textinput.spans.EnrichedInputAlignmentSpan
 import com.swmansion.enriched.textinput.spans.EnrichedInputCheckboxListSpan
 import com.swmansion.enriched.textinput.spans.EnrichedInputOrderedListSpan
+import com.swmansion.enriched.textinput.spans.EnrichedInputDashedListSpan
 import com.swmansion.enriched.textinput.spans.EnrichedInputUnorderedListSpan
 import com.swmansion.enriched.textinput.utils.getParagraphBounds
 import com.swmansion.enriched.textinput.utils.getSafeSpanBoundaries
@@ -50,6 +51,9 @@ class AlignmentStyles(
     }
     if (spannable.getSpans(start, end, EnrichedInputCheckboxListSpan::class.java).isNotEmpty()) {
       return EnrichedInputCheckboxListSpan::class.java
+    }
+    if (spannable.getSpans(start, end, EnrichedInputDashedListSpan::class.java).isNotEmpty()) {
+      return EnrichedInputDashedListSpan::class.java
     }
     return null
   }

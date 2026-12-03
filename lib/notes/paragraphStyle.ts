@@ -28,6 +28,7 @@ export const BLOCK_STYLES: readonly ToolKey[] = [
   'codeBlock',
   'blockquote',
   'bulletList',
+  'dashedList',
   'numberedList',
   'checklist',
 ] as const;

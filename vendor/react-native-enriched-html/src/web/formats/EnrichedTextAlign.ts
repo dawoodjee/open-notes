@@ -20,7 +20,7 @@ export const EnrichedTextAlign = TextAlign.extend({
         for (let depth = $from.depth; depth > 0; depth--) {
           const node = $from.node(depth);
           if (
-            ['orderedList', 'unorderedList', 'checkboxList'].includes(
+            ['orderedList', 'unorderedList', 'dashedList', 'checkboxList'].includes(
               node.type.name
             )
           ) {
@@ -81,6 +81,7 @@ export const EnrichedTextAlign = TextAlign.extend({
     'heading',
     'orderedList',
     'unorderedList',
+    'dashedList',
     'checkboxList',
   ],
   defaultAlignment: null,

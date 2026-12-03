@@ -262,6 +262,7 @@ export type TextShortcutStyle =
   | 'blockquote'
   | 'codeblock'
   | 'unordered_list'
+  | 'dashed_list'
   | 'ordered_list'
   | 'checkbox_list'
   | 'left'
@@ -366,6 +367,12 @@ export interface OnChangeStateEvent {
     depth: number;
   };
   unorderedList: {
+    isActive: boolean;
+    isConflicting: boolean;
+    isBlocking: boolean;
+    depth: number;
+  };
+  dashedList: {
     isActive: boolean;
     isConflicting: boolean;
     isBlocking: boolean;
@@ -535,6 +542,12 @@ export interface EnrichedTextInputInstance {
    * focused paragraph.
    */
   toggleUnorderedList: () => void;
+
+  /**
+   * Toggles a dashed list (a bulleted list drawn with dashes, stored as
+   * `<ul data-type="dash">`) on the current selection or the focused paragraph.
+   */
+  toggleDashedList: () => void;
 
   /**
    * Toggles a checkbox (task) list on the current selection or the focused

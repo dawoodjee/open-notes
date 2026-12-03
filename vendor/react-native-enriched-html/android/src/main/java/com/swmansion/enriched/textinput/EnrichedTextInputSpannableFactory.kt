@@ -24,6 +24,7 @@ import com.swmansion.enriched.textinput.spans.EnrichedInputMentionSpan
 import com.swmansion.enriched.textinput.spans.EnrichedInputOrderedListSpan
 import com.swmansion.enriched.textinput.spans.EnrichedInputStrikeThroughSpan
 import com.swmansion.enriched.textinput.spans.EnrichedInputUnderlineSpan
+import com.swmansion.enriched.textinput.spans.EnrichedInputDashedListSpan
 import com.swmansion.enriched.textinput.spans.EnrichedInputUnorderedListSpan
 import com.swmansion.enriched.textinput.styles.HtmlStyle
 
@@ -84,6 +85,11 @@ class EnrichedTextInputSpannableFactory(
     style: HtmlStyle,
     ancestorListStyles: List<String>,
   ) = EnrichedInputUnorderedListSpan(style, ancestorListStyles)
+
+  override fun createDashedListSpan(
+    style: HtmlStyle,
+    ancestorListStyles: List<String>,
+  ) = EnrichedInputDashedListSpan(style, ancestorListStyles)
 
   override fun createCheckboxListSpan(
     isChecked: Boolean,

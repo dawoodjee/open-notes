@@ -24,14 +24,18 @@
 export const LOCK_SETTINGS_KEY = 'lock.v1';
 export const APPEARANCE_KEY = 'appearance.v1';
 export const APP_THEME_KEY = 'theme.v1';
-export const BULLET_STYLE_KEY = 'bulletstyle.v1';
+/*
+ * `bulletstyle.v1` was the fourth, until dashed lists became a per-list kind
+ * in the editor. Removed rather than kept: existing rows on the server and in
+ * each device's mirror are simply never read again, which costs nothing, where
+ * deleting them would need a migration for no benefit.
+ */
 
 /** Every key this app syncs. Used to push local choices up at first sign-in. */
 export const ALL_SETTING_KEYS = [
   LOCK_SETTINGS_KEY,
   APPEARANCE_KEY,
   APP_THEME_KEY,
-  BULLET_STYLE_KEY,
 ];
 
 /**
@@ -48,5 +52,4 @@ export const ALL_SETTING_KEYS = [
 export const LEGACY_KEY: Record<string, string> = {
   [APPEARANCE_KEY]: 'notes.appearance.v1',
   [APP_THEME_KEY]: 'notes.theme.v1',
-  [BULLET_STYLE_KEY]: 'notes.bulletStyle.v1',
 };

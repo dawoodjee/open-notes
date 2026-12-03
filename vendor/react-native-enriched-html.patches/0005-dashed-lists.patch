@@ -1,0 +1,1802 @@
+From fe7f227b1428af6654f7e202dae38fc2c6599aa9 Mon Sep 17 00:00:00 2001
+From: stage20 <s@x>
+Date: Thu, 3 Dec 2026 09:08:23 +0200
+Subject: [PATCH] feat: dashed lists (<ul data-type="dash">) on iOS, Android,
+ web and the C normaliser
+
+---
+ .../enriched/common/ListIndentUtils.kt        |   2 +
+ .../common/parser/EnrichedParser.java         |  17 +-
+ .../common/parser/EnrichedSpanFactory.kt      |   6 +
+ .../common/spans/EnrichedDashedListSpan.kt    |  86 +++++++++
+ .../enriched/text/EnrichedTextSpanFactory.kt  |   6 +
+ .../text/spans/EnrichedTextDashedListSpan.kt  |  16 ++
+ .../EnrichedTextInputSpannableFactory.kt      |   6 +
+ .../textinput/EnrichedTextInputView.kt        |   3 +
+ .../textinput/EnrichedTextInputViewManager.kt |   4 +
+ .../spans/EnrichedInputDashedListSpan.kt      |  16 ++
+ .../enriched/textinput/spans/EnrichedSpans.kt |  31 ++--
+ .../textinput/styles/AlignmentStyles.kt       |   4 +
+ .../enriched/textinput/styles/ListStyles.kt   |   7 +
+ .../textinput/utils/EnrichedSpanState.kt      |  15 ++
+ .../enriched/textinput/utils/StyleUtils.kt    |   1 +
+ cpp/parser/GumboNormalizer.c                  |   6 +
+ cpp/tests/GumboParserTest.cpp                 |  12 ++
+ ios/EnrichedTextInputView.mm                  |   8 +
+ ios/extensions/LayoutManagerExtension.mm      |  41 +++++
+ ios/htmlParser/HtmlParser.mm                  |  28 ++-
+ ios/interfaces/EnrichedTextStyleHeaders.h     |   3 +
+ ios/interfaces/StyleHeaders.h                 |   4 +
+ ios/interfaces/StyleTypeEnum.h                |   2 +
+ ios/styles/AlignmentStyle.mm                  |   3 +-
+ ios/styles/DashedListStyle.mm                 |  17 ++
+ ios/styles/EnrichedTextStyles.mm              |   3 +
+ ios/styles/ListStyleBase.mm                   |   3 +-
+ ios/utils/ParagraphAttributesUtils.mm         |   2 +-
+ ios/utils/ShortcutsUtils.mm                   |   1 +
+ ios/utils/StyleUtils.mm                       |  45 +++--
+ src/native/EnrichedTextInput.tsx              |   3 +
+ src/spec/EnrichedTextInputNativeComponent.ts  |  14 ++
+ src/types.ts                                  |  13 ++
+ src/web/EnrichedText.css                      |  28 ++-
+ src/web/EnrichedTextInput.tsx                 |   4 +
+ src/web/__tests__/dashedLists.test.tsx        | 167 ++++++++++++++++++
+ src/web/formats/EnrichedCheckboxItem.ts       |   3 +-
+ src/web/formats/EnrichedDashedList.ts         |  69 ++++++++
+ src/web/formats/EnrichedListItem.ts           |   4 +-
+ src/web/formats/EnrichedTextAlign.ts          |   3 +-
+ src/web/formats/formatRules.ts                |   1 +
+ src/web/formats/listNesting.ts                |   1 +
+ src/web/normalization/htmlNormalizer.ts       |   6 +-
+ .../MergeAdjacentSameKindBlocksPlugin.ts      |   1 +
+ src/web/pmPlugins/TextShortcutsPlugin.ts      |   3 +
+ src/web/tiptapWatchers/useOnChangeState.ts    |   6 +-
+ 46 files changed, 686 insertions(+), 38 deletions(-)
+ create mode 100644 android/src/main/java/com/swmansion/enriched/common/spans/EnrichedDashedListSpan.kt
+ create mode 100644 android/src/main/java/com/swmansion/enriched/text/spans/EnrichedTextDashedListSpan.kt
+ create mode 100644 android/src/main/java/com/swmansion/enriched/textinput/spans/EnrichedInputDashedListSpan.kt
+ create mode 100644 ios/styles/DashedListStyle.mm
+ create mode 100644 src/web/__tests__/dashedLists.test.tsx
+ create mode 100644 src/web/formats/EnrichedDashedList.ts
+
+diff --git a/android/src/main/java/com/swmansion/enriched/common/ListIndentUtils.kt b/android/src/main/java/com/swmansion/enriched/common/ListIndentUtils.kt
+index 12a89f63..13719e48 100644
+--- a/android/src/main/java/com/swmansion/enriched/common/ListIndentUtils.kt
++++ b/android/src/main/java/com/swmansion/enriched/common/ListIndentUtils.kt
+@@ -1,6 +1,7 @@
+ package com.swmansion.enriched.common
+ 
+ import com.swmansion.enriched.common.spans.EnrichedCheckboxListSpan
++import com.swmansion.enriched.common.spans.EnrichedDashedListSpan
+ import com.swmansion.enriched.common.spans.EnrichedOrderedListSpan
+ import com.swmansion.enriched.common.spans.EnrichedUnorderedListSpan
+ import com.swmansion.enriched.textinput.spans.EnrichedSpans
+@@ -14,6 +15,7 @@ object ListIndentUtils {
+       EnrichedSpans.UNORDERED_LIST -> EnrichedUnorderedListSpan.levelIndent(enrichedStyle)
+       EnrichedSpans.ORDERED_LIST -> EnrichedOrderedListSpan.levelIndent(enrichedStyle)
+       EnrichedSpans.CHECKBOX_LIST -> EnrichedCheckboxListSpan.levelIndent(enrichedStyle)
++      EnrichedSpans.DASHED_LIST -> EnrichedDashedListSpan.levelIndent(enrichedStyle)
+       else -> 0
+     }
+ 
+diff --git a/android/src/main/java/com/swmansion/enriched/common/parser/EnrichedParser.java b/android/src/main/java/com/swmansion/enriched/common/parser/EnrichedParser.java
+index 3292c034..cfbd8c35 100644
+--- a/android/src/main/java/com/swmansion/enriched/common/parser/EnrichedParser.java
++++ b/android/src/main/java/com/swmansion/enriched/common/parser/EnrichedParser.java
+@@ -28,6 +28,7 @@ import com.swmansion.enriched.common.spans.EnrichedMentionSpan;
+ import com.swmansion.enriched.common.spans.EnrichedOrderedListSpan;
+ import com.swmansion.enriched.common.spans.EnrichedStrikeThroughSpan;
+ import com.swmansion.enriched.common.spans.EnrichedUnderlineSpan;
++import com.swmansion.enriched.common.spans.EnrichedDashedListSpan;
+ import com.swmansion.enriched.common.spans.EnrichedUnorderedListSpan;
+ import com.swmansion.enriched.common.spans.interfaces.EnrichedBlockSpan;
+ import com.swmansion.enriched.common.spans.interfaces.EnrichedInlineSpan;
+@@ -175,6 +176,8 @@ public class EnrichedParser {
+         return "ol";
+       } else if (span instanceof EnrichedCheckboxListSpan) {
+         return "ul data-type=\"checkbox\"";
++      } else if (span instanceof EnrichedDashedListSpan) {
++        return "ul data-type=\"dash\"";
+       } else if (span instanceof EnrichedH1Span) {
+         return "h1";
+       } else if (span instanceof EnrichedH2Span) {
+@@ -203,6 +206,8 @@ public class EnrichedParser {
+             listTag = "ol";
+           } else if (EnrichedSpans.CHECKBOX_LIST.equals(listStyle)) {
+             listTag = "ul data-type=\"checkbox\"";
++          } else if (EnrichedSpans.DASHED_LIST.equals(listStyle)) {
++            listTag = "ul data-type=\"dash\"";
+           } else {
+             listTag = "ul";
+           }
+@@ -287,7 +292,8 @@ public class EnrichedParser {
+         boolean isUlListItem = tag.equals("ul");
+         boolean isOlListItem = tag.equals("ol");
+         boolean isCheckboxListItem = tag.equals("ul data-type=\"checkbox\"");
+-        boolean isList = isUlListItem || isOlListItem || isCheckboxListItem;
++        boolean isDashedListItem = tag.equals("ul data-type=\"dash\"");
++        boolean isList = isUlListItem || isOlListItem || isCheckboxListItem || isDashedListItem;
+ 
+         List<String> ancestorTags =
+             isList ? getAncestorListTags(paragraphStyles) : Collections.emptyList();
+@@ -652,7 +658,9 @@ class HtmlToSpannedConverter<T> implements ContentHandler {
+     } else if (tag.equalsIgnoreCase("ul")) {
+       String dataType = attributes.getValue("", "data-type");
+       String style =
+-          "checkbox".equals(dataType) ? EnrichedSpans.CHECKBOX_LIST : EnrichedSpans.UNORDERED_LIST;
++          "checkbox".equals(dataType)
++              ? EnrichedSpans.CHECKBOX_LIST
++              : "dash".equals(dataType) ? EnrichedSpans.DASHED_LIST : EnrichedSpans.UNORDERED_LIST;
+       startList(mSpannableStringBuilder, style, attributes);
+     } else if (tag.equalsIgnoreCase("ol")) {
+       startList(mSpannableStringBuilder, EnrichedSpans.ORDERED_LIST, attributes);
+@@ -835,6 +843,8 @@ class HtmlToSpannedConverter<T> implements ContentHandler {
+     } else if (EnrichedSpans.CHECKBOX_LIST.equals(list.style)) {
+       String isChecked = attributes.getValue("", "checked");
+       start(text, new ListItem("checked", 0, "checked".equals(isChecked), ancestorStyles));
++    } else if (EnrichedSpans.DASHED_LIST.equals(list.style)) {
++      start(text, new ListItem("dashed", 0, false, ancestorStyles));
+     } else {
+       start(text, new ListItem("unordered", 0, false, ancestorStyles));
+     }
+@@ -859,6 +869,9 @@ class HtmlToSpannedConverter<T> implements ContentHandler {
+       } else if (l.mType.equals("checked")) {
+         setParagraphSpanFromMark(
+             text, l, spanFactory.createCheckboxListSpan(l.mChecked, style, l.mAncestorStyles));
++      } else if (l.mType.equals("dashed")) {
++        setParagraphSpanFromMark(
++            text, l, spanFactory.createDashedListSpan(style, l.mAncestorStyles));
+       } else {
+         setParagraphSpanFromMark(
+             text, l, spanFactory.createUnorderedListSpan(style, l.mAncestorStyles));
+diff --git a/android/src/main/java/com/swmansion/enriched/common/parser/EnrichedSpanFactory.kt b/android/src/main/java/com/swmansion/enriched/common/parser/EnrichedSpanFactory.kt
+index 1d77c1d6..689949c4 100644
+--- a/android/src/main/java/com/swmansion/enriched/common/parser/EnrichedSpanFactory.kt
++++ b/android/src/main/java/com/swmansion/enriched/common/parser/EnrichedSpanFactory.kt
+@@ -20,6 +20,7 @@ import com.swmansion.enriched.common.spans.EnrichedMentionSpan
+ import com.swmansion.enriched.common.spans.EnrichedOrderedListSpan
+ import com.swmansion.enriched.common.spans.EnrichedStrikeThroughSpan
+ import com.swmansion.enriched.common.spans.EnrichedUnderlineSpan
++import com.swmansion.enriched.common.spans.EnrichedDashedListSpan
+ import com.swmansion.enriched.common.spans.EnrichedUnorderedListSpan
+ 
+ interface EnrichedSpanFactory<T> {
+@@ -77,6 +78,11 @@ interface EnrichedSpanFactory<T> {
+     ancestorListStyles: List<String> = emptyList(),
+   ): EnrichedUnorderedListSpan
+ 
++  fun createDashedListSpan(
++    style: T,
++    ancestorListStyles: List<String> = emptyList(),
++  ): EnrichedDashedListSpan
++
+   fun createCheckboxListSpan(
+     isChecked: Boolean,
+     style: T,
+diff --git a/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedDashedListSpan.kt b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedDashedListSpan.kt
+new file mode 100644
+index 00000000..acf3be52
+--- /dev/null
++++ b/android/src/main/java/com/swmansion/enriched/common/spans/EnrichedDashedListSpan.kt
+@@ -0,0 +1,86 @@
++package com.swmansion.enriched.common.spans
++
++import android.graphics.Canvas
++import android.graphics.Paint
++import android.graphics.RectF
++import android.text.Layout
++import android.text.Spanned
++import android.text.TextPaint
++import android.text.style.LeadingMarginSpan
++import android.text.style.MetricAffectingSpan
++import com.swmansion.enriched.common.EnrichedStyle
++import com.swmansion.enriched.common.ListIndentUtils
++import com.swmansion.enriched.common.spans.interfaces.EnrichedListSpan
++import com.swmansion.enriched.textinput.spans.EnrichedSpans
++
++// Vendored: Apple Notes' "Dashed List", stored as <ul data-type="dash">.
++//
++// Deliberately NOT a subclass of EnrichedUnorderedListSpan, though it mirrors
++// it line for line: the editor finds list items with getSpans(clazz), which
++// returns subclasses too, so a subclass would also count as a bulleted item
++// everywhere the code asks for one. Same indent and colour as the bullet; the
++// marker is a bar 1.5x the bullet's width, ending where the bullet ends.
++open class EnrichedDashedListSpan(
++  private val enrichedStyle: EnrichedStyle,
++  override var ancestorListStyles: List<String> = emptyList(),
++) : MetricAffectingSpan(),
++  LeadingMarginSpan,
++  EnrichedListSpan {
++  override val listStyle: String = EnrichedSpans.DASHED_LIST
++
++  override fun updateMeasureState(p0: TextPaint) {
++    // Do nothing, but inform layout that this span affects text metrics
++  }
++
++  override fun updateDrawState(p0: TextPaint?) {
++    // Do nothing, but inform layout that this span affects text metrics
++  }
++
++  private fun ancestorsIndent(): Int = ListIndentUtils.ancestorsIndent(ancestorListStyles, enrichedStyle)
++
++  override fun getLeadingMargin(p0: Boolean): Int = ancestorsIndent() + levelIndent(enrichedStyle)
++
++  override fun drawLeadingMargin(
++    canvas: Canvas,
++    paint: Paint,
++    x: Int,
++    dir: Int,
++    top: Int,
++    baseline: Int,
++    bottom: Int,
++    text: CharSequence,
++    start: Int,
++    end: Int,
++    first: Boolean,
++    layout: Layout?,
++  ) {
++    val spannedText = text as Spanned
++
++    if (spannedText.getSpanStart(this) == start) {
++      val style = paint.style
++      val oldColor = paint.color
++      paint.color = enrichedStyle.ulBulletColor
++      paint.style = Paint.Style.FILL
++
++      val bulletSize = enrichedStyle.ulBulletSize.toFloat()
++      val width = bulletSize * 1.5f
++      // bulletSize is already in pixels; never thinner than 2px.
++      val height = maxOf(bulletSize * 0.2f, 2f)
++      val fm = paint.fontMetricsInt
++      val yCenter = baseline + (fm.ascent + fm.descent) / 2f
++      // The bullet's right edge, measured the way EnrichedUnorderedListSpan
++      // places its circle.
++      val right = x + dir * bulletSize + enrichedStyle.ulMarginLeft + ancestorsIndent()
++      val rect = RectF(right - width, yCenter - height / 2f, right, yCenter + height / 2f)
++
++      canvas.drawRoundRect(rect, height / 2f, height / 2f, paint)
++
++      paint.color = oldColor
++      paint.style = style
++    }
++  }
++
++  companion object {
++    fun levelIndent(enrichedStyle: EnrichedStyle): Int = EnrichedUnorderedListSpan.levelIndent(enrichedStyle)
++  }
++}
+diff --git a/android/src/main/java/com/swmansion/enriched/text/EnrichedTextSpanFactory.kt b/android/src/main/java/com/swmansion/enriched/text/EnrichedTextSpanFactory.kt
+index 081faf7e..5646ba03 100644
+--- a/android/src/main/java/com/swmansion/enriched/text/EnrichedTextSpanFactory.kt
++++ b/android/src/main/java/com/swmansion/enriched/text/EnrichedTextSpanFactory.kt
+@@ -23,6 +23,7 @@ import com.swmansion.enriched.text.spans.EnrichedTextMentionSpan
+ import com.swmansion.enriched.text.spans.EnrichedTextOrderedListSpan
+ import com.swmansion.enriched.text.spans.EnrichedTextStrikeThroughSpan
+ import com.swmansion.enriched.text.spans.EnrichedTextUnderlineSpan
++import com.swmansion.enriched.text.spans.EnrichedTextDashedListSpan
+ import com.swmansion.enriched.text.spans.EnrichedTextUnorderedListSpan
+ 
+ class EnrichedTextSpanFactory(
+@@ -83,6 +84,11 @@ class EnrichedTextSpanFactory(
+     ancestorListStyles: List<String>,
+   ) = EnrichedTextUnorderedListSpan(style, ancestorListStyles)
+ 
++  override fun createDashedListSpan(
++    style: EnrichedTextStyle,
++    ancestorListStyles: List<String>,
++  ) = EnrichedTextDashedListSpan(style, ancestorListStyles)
++
+   override fun createCheckboxListSpan(
+     isChecked: Boolean,
+     style: EnrichedTextStyle,
+diff --git a/android/src/main/java/com/swmansion/enriched/text/spans/EnrichedTextDashedListSpan.kt b/android/src/main/java/com/swmansion/enriched/text/spans/EnrichedTextDashedListSpan.kt
+new file mode 100644
+index 00000000..cf8612f8
+--- /dev/null
++++ b/android/src/main/java/com/swmansion/enriched/text/spans/EnrichedTextDashedListSpan.kt
+@@ -0,0 +1,16 @@
++package com.swmansion.enriched.text.spans
++
++import com.swmansion.enriched.common.EnrichedStyle
++import com.swmansion.enriched.common.spans.EnrichedDashedListSpan
++import com.swmansion.enriched.text.EnrichedTextStyle
++import com.swmansion.enriched.text.spans.interfaces.EnrichedTextSpan
++
++class EnrichedTextDashedListSpan(
++  enrichedStyle: EnrichedStyle,
++  ancestorListStyles: List<String> = emptyList(),
++) : EnrichedDashedListSpan(enrichedStyle, ancestorListStyles),
++  EnrichedTextSpan {
++  override val dependsOnHtmlStyle = true
++
++  override fun rebuildWithStyle(style: EnrichedTextStyle) = EnrichedTextDashedListSpan(style, ancestorListStyles)
++}
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputSpannableFactory.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputSpannableFactory.kt
+index 24083977..0a345f62 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputSpannableFactory.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputSpannableFactory.kt
+@@ -24,6 +24,7 @@ import com.swmansion.enriched.textinput.spans.EnrichedInputMentionSpan
+ import com.swmansion.enriched.textinput.spans.EnrichedInputOrderedListSpan
+ import com.swmansion.enriched.textinput.spans.EnrichedInputStrikeThroughSpan
+ import com.swmansion.enriched.textinput.spans.EnrichedInputUnderlineSpan
++import com.swmansion.enriched.textinput.spans.EnrichedInputDashedListSpan
+ import com.swmansion.enriched.textinput.spans.EnrichedInputUnorderedListSpan
+ import com.swmansion.enriched.textinput.styles.HtmlStyle
+ 
+@@ -85,6 +86,11 @@ class EnrichedTextInputSpannableFactory(
+     ancestorListStyles: List<String>,
+   ) = EnrichedInputUnorderedListSpan(style, ancestorListStyles)
+ 
++  override fun createDashedListSpan(
++    style: HtmlStyle,
++    ancestorListStyles: List<String>,
++  ) = EnrichedInputDashedListSpan(style, ancestorListStyles)
++
+   override fun createCheckboxListSpan(
+     isChecked: Boolean,
+     style: HtmlStyle,
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+index 6a4676d5..14f6ee61 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+@@ -933,6 +933,7 @@ class EnrichedTextInputView :
+       EnrichedSpans.ORDERED_LIST -> listStyles?.toggleStyle(EnrichedSpans.ORDERED_LIST, ancestorListStyles)
+       EnrichedSpans.UNORDERED_LIST -> listStyles?.toggleStyle(EnrichedSpans.UNORDERED_LIST, ancestorListStyles)
+       EnrichedSpans.CHECKBOX_LIST -> listStyles?.toggleStyle(EnrichedSpans.CHECKBOX_LIST, ancestorListStyles)
++      EnrichedSpans.DASHED_LIST -> listStyles?.toggleStyle(EnrichedSpans.DASHED_LIST, ancestorListStyles)
+       else -> Log.w(TAG, "Unknown style: $name")
+     }
+ 
+@@ -962,6 +963,7 @@ class EnrichedTextInputView :
+         EnrichedSpans.ORDERED_LIST -> listStyles?.removeStyle(EnrichedSpans.ORDERED_LIST, start, end)
+         EnrichedSpans.UNORDERED_LIST -> listStyles?.removeStyle(EnrichedSpans.UNORDERED_LIST, start, end)
+         EnrichedSpans.CHECKBOX_LIST -> listStyles?.removeStyle(EnrichedSpans.CHECKBOX_LIST, start, end)
++        EnrichedSpans.DASHED_LIST -> listStyles?.removeStyle(EnrichedSpans.DASHED_LIST, start, end)
+         EnrichedSpans.LINK -> parametrizedStyles?.removeStyle(EnrichedSpans.LINK, start, end)
+         EnrichedSpans.IMAGE -> parametrizedStyles?.removeStyle(EnrichedSpans.IMAGE, start, end)
+         EnrichedSpans.MENTION -> parametrizedStyles?.removeStyle(EnrichedSpans.MENTION, start, end)
+@@ -990,6 +992,7 @@ class EnrichedTextInputView :
+         EnrichedSpans.ORDERED_LIST -> listStyles?.getStyleRange()
+         EnrichedSpans.UNORDERED_LIST -> listStyles?.getStyleRange()
+         EnrichedSpans.CHECKBOX_LIST -> listStyles?.getStyleRange()
++        EnrichedSpans.DASHED_LIST -> listStyles?.getStyleRange()
+         EnrichedSpans.LINK -> parametrizedStyles?.getStyleRange()
+         EnrichedSpans.IMAGE -> parametrizedStyles?.getStyleRange()
+         EnrichedSpans.MENTION -> parametrizedStyles?.getStyleRange()
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
+index 14eefbf2..efe08830 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
+@@ -439,6 +439,10 @@ class EnrichedTextInputViewManager :
+     view?.verifyAndToggleStyle(EnrichedSpans.UNORDERED_LIST)
+   }
+ 
++  override fun toggleDashedList(view: EnrichedTextInputView?) {
++    view?.verifyAndToggleStyle(EnrichedSpans.DASHED_LIST)
++  }
++
+   override fun toggleCheckboxList(
+     view: EnrichedTextInputView?,
+     isChecked: Boolean,
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/spans/EnrichedInputDashedListSpan.kt b/android/src/main/java/com/swmansion/enriched/textinput/spans/EnrichedInputDashedListSpan.kt
+new file mode 100644
+index 00000000..d3ebed26
+--- /dev/null
++++ b/android/src/main/java/com/swmansion/enriched/textinput/spans/EnrichedInputDashedListSpan.kt
+@@ -0,0 +1,16 @@
++package com.swmansion.enriched.textinput.spans
++
++import com.swmansion.enriched.common.spans.EnrichedDashedListSpan
++import com.swmansion.enriched.textinput.spans.interfaces.EnrichedInputSpan
++import com.swmansion.enriched.textinput.styles.HtmlStyle
++
++class EnrichedInputDashedListSpan(
++  htmlStyle: HtmlStyle,
++  ancestorListStyles: List<String> = emptyList(),
++) : EnrichedDashedListSpan(htmlStyle, ancestorListStyles),
++  EnrichedInputSpan {
++  override val dependsOnHtmlStyle: Boolean = true
++
++  override fun rebuildWithStyle(htmlStyle: HtmlStyle): EnrichedInputDashedListSpan =
++    EnrichedInputDashedListSpan(htmlStyle, ancestorListStyles)
++}
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/spans/EnrichedSpans.kt b/android/src/main/java/com/swmansion/enriched/textinput/spans/EnrichedSpans.kt
+index d164b7db..c002eb33 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/spans/EnrichedSpans.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/spans/EnrichedSpans.kt
+@@ -45,6 +45,9 @@ object EnrichedSpans {
+   const val ORDERED_LIST = "ordered_list"
+   const val CHECKBOX_LIST = "checkbox_list"
+ 
++  // Vendored: Apple Notes' dashed list, <ul data-type="dash">.
++  const val DASHED_LIST = "dashed_list"
++
+   // parametrized styles
+   const val LINK = "link"
+   const val IMAGE = "image"
+@@ -79,6 +82,7 @@ object EnrichedSpans {
+       UNORDERED_LIST to BaseSpanConfig(EnrichedInputUnorderedListSpan::class.java),
+       ORDERED_LIST to BaseSpanConfig(EnrichedInputOrderedListSpan::class.java),
+       CHECKBOX_LIST to BaseSpanConfig(EnrichedInputCheckboxListSpan::class.java),
++      DASHED_LIST to BaseSpanConfig(EnrichedInputDashedListSpan::class.java),
+     )
+ 
+   val parametrizedStyles: Map<String, BaseSpanConfig> =
+@@ -137,44 +141,44 @@ object EnrichedSpans {
+       }
+ 
+       H1 -> {
+-        val conflictingStyles = mutableListOf(H2, H3, H4, H5, H6, ORDERED_LIST, UNORDERED_LIST, CHECKBOX_LIST, BLOCK_QUOTE, CODE_BLOCK)
++        val conflictingStyles = mutableListOf(H2, H3, H4, H5, H6, ORDERED_LIST, UNORDERED_LIST, CHECKBOX_LIST, DASHED_LIST, BLOCK_QUOTE, CODE_BLOCK)
+         if (htmlStyle.h1Bold) conflictingStyles.add(BOLD)
+         StylesMergingConfig(conflictingStyles = conflictingStyles.toTypedArray())
+       }
+ 
+       H2 -> {
+-        val conflictingStyles = mutableListOf(H1, H3, H4, H5, H6, ORDERED_LIST, UNORDERED_LIST, CHECKBOX_LIST, BLOCK_QUOTE, CODE_BLOCK)
++        val conflictingStyles = mutableListOf(H1, H3, H4, H5, H6, ORDERED_LIST, UNORDERED_LIST, CHECKBOX_LIST, DASHED_LIST, BLOCK_QUOTE, CODE_BLOCK)
+         if (htmlStyle.h2Bold) conflictingStyles.add(BOLD)
+         StylesMergingConfig(conflictingStyles = conflictingStyles.toTypedArray())
+       }
+ 
+       H3 -> {
+-        val conflictingStyles = mutableListOf(H1, H2, H4, H5, H6, ORDERED_LIST, UNORDERED_LIST, CHECKBOX_LIST, BLOCK_QUOTE, CODE_BLOCK)
++        val conflictingStyles = mutableListOf(H1, H2, H4, H5, H6, ORDERED_LIST, UNORDERED_LIST, CHECKBOX_LIST, DASHED_LIST, BLOCK_QUOTE, CODE_BLOCK)
+         if (htmlStyle.h3Bold) conflictingStyles.add(BOLD)
+         StylesMergingConfig(conflictingStyles = conflictingStyles.toTypedArray())
+       }
+ 
+       H4 -> {
+-        val conflictingStyles = mutableListOf(H1, H2, H3, H5, H6, ORDERED_LIST, UNORDERED_LIST, CHECKBOX_LIST, BLOCK_QUOTE, CODE_BLOCK)
++        val conflictingStyles = mutableListOf(H1, H2, H3, H5, H6, ORDERED_LIST, UNORDERED_LIST, CHECKBOX_LIST, DASHED_LIST, BLOCK_QUOTE, CODE_BLOCK)
+         if (htmlStyle.h4Bold) conflictingStyles.add(BOLD)
+         StylesMergingConfig(conflictingStyles = conflictingStyles.toTypedArray())
+       }
+ 
+       H5 -> {
+-        val conflictingStyles = mutableListOf(H1, H2, H3, H4, H6, ORDERED_LIST, UNORDERED_LIST, CHECKBOX_LIST, BLOCK_QUOTE, CODE_BLOCK)
++        val conflictingStyles = mutableListOf(H1, H2, H3, H4, H6, ORDERED_LIST, UNORDERED_LIST, CHECKBOX_LIST, DASHED_LIST, BLOCK_QUOTE, CODE_BLOCK)
+         if (htmlStyle.h5Bold) conflictingStyles.add(BOLD)
+         StylesMergingConfig(conflictingStyles = conflictingStyles.toTypedArray())
+       }
+ 
+       H6 -> {
+-        val conflictingStyles = mutableListOf(H1, H2, H3, H4, H5, ORDERED_LIST, UNORDERED_LIST, CHECKBOX_LIST, BLOCK_QUOTE, CODE_BLOCK)
++        val conflictingStyles = mutableListOf(H1, H2, H3, H4, H5, ORDERED_LIST, UNORDERED_LIST, CHECKBOX_LIST, DASHED_LIST, BLOCK_QUOTE, CODE_BLOCK)
+         if (htmlStyle.h6Bold) conflictingStyles.add(BOLD)
+         StylesMergingConfig(conflictingStyles = conflictingStyles.toTypedArray())
+       }
+ 
+       BLOCK_QUOTE -> {
+         StylesMergingConfig(
+-          conflictingStyles = arrayOf(H1, H2, H3, H4, H5, H6, CODE_BLOCK, ORDERED_LIST, UNORDERED_LIST, CHECKBOX_LIST),
++          conflictingStyles = arrayOf(H1, H2, H3, H4, H5, H6, CODE_BLOCK, ORDERED_LIST, UNORDERED_LIST, CHECKBOX_LIST, DASHED_LIST),
+         )
+       }
+ 
+@@ -195,6 +199,7 @@ object EnrichedSpans {
+               UNORDERED_LIST,
+               ORDERED_LIST,
+               CHECKBOX_LIST,
++              DASHED_LIST,
+               BLOCK_QUOTE,
+               INLINE_CODE,
+               LINK,
+@@ -205,19 +210,25 @@ object EnrichedSpans {
+ 
+       UNORDERED_LIST -> {
+         StylesMergingConfig(
+-          conflictingStyles = arrayOf(H1, H2, H3, H4, H5, H6, ORDERED_LIST, CHECKBOX_LIST, CODE_BLOCK, BLOCK_QUOTE),
++          conflictingStyles = arrayOf(H1, H2, H3, H4, H5, H6, ORDERED_LIST, CHECKBOX_LIST, DASHED_LIST, CODE_BLOCK, BLOCK_QUOTE),
++        )
++      }
++
++      DASHED_LIST -> {
++        StylesMergingConfig(
++          conflictingStyles = arrayOf(H1, H2, H3, H4, H5, H6, UNORDERED_LIST, ORDERED_LIST, CHECKBOX_LIST, CODE_BLOCK, BLOCK_QUOTE),
+         )
+       }
+ 
+       ORDERED_LIST -> {
+         StylesMergingConfig(
+-          conflictingStyles = arrayOf(H1, H2, H3, H4, H5, H6, UNORDERED_LIST, CHECKBOX_LIST, CODE_BLOCK, BLOCK_QUOTE),
++          conflictingStyles = arrayOf(H1, H2, H3, H4, H5, H6, UNORDERED_LIST, CHECKBOX_LIST, DASHED_LIST, CODE_BLOCK, BLOCK_QUOTE),
+         )
+       }
+ 
+       CHECKBOX_LIST -> {
+         StylesMergingConfig(
+-          conflictingStyles = arrayOf(H1, H2, H3, H4, H5, H6, UNORDERED_LIST, ORDERED_LIST, CODE_BLOCK, BLOCK_QUOTE),
++          conflictingStyles = arrayOf(H1, H2, H3, H4, H5, H6, UNORDERED_LIST, ORDERED_LIST, DASHED_LIST, CODE_BLOCK, BLOCK_QUOTE),
+         )
+       }
+ 
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/styles/AlignmentStyles.kt b/android/src/main/java/com/swmansion/enriched/textinput/styles/AlignmentStyles.kt
+index e7353f67..469b3c8a 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/styles/AlignmentStyles.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/styles/AlignmentStyles.kt
+@@ -9,6 +9,7 @@ import com.swmansion.enriched.textinput.EnrichedTextInputView
+ import com.swmansion.enriched.textinput.spans.EnrichedInputAlignmentSpan
+ import com.swmansion.enriched.textinput.spans.EnrichedInputCheckboxListSpan
+ import com.swmansion.enriched.textinput.spans.EnrichedInputOrderedListSpan
++import com.swmansion.enriched.textinput.spans.EnrichedInputDashedListSpan
+ import com.swmansion.enriched.textinput.spans.EnrichedInputUnorderedListSpan
+ import com.swmansion.enriched.textinput.utils.getParagraphBounds
+ import com.swmansion.enriched.textinput.utils.getSafeSpanBoundaries
+@@ -51,6 +52,9 @@ class AlignmentStyles(
+     if (spannable.getSpans(start, end, EnrichedInputCheckboxListSpan::class.java).isNotEmpty()) {
+       return EnrichedInputCheckboxListSpan::class.java
+     }
++    if (spannable.getSpans(start, end, EnrichedInputDashedListSpan::class.java).isNotEmpty()) {
++      return EnrichedInputDashedListSpan::class.java
++    }
+     return null
+   }
+ 
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt b/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt
+index 40e8b71d..7a3070ce 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt
+@@ -9,6 +9,7 @@ import com.swmansion.enriched.common.EnrichedSpanFlags
+ import com.swmansion.enriched.common.spans.interfaces.EnrichedListSpan
+ import com.swmansion.enriched.textinput.EnrichedTextInputView
+ import com.swmansion.enriched.textinput.spans.EnrichedInputCheckboxListSpan
++import com.swmansion.enriched.textinput.spans.EnrichedInputDashedListSpan
+ import com.swmansion.enriched.textinput.spans.EnrichedInputOrderedListSpan
+ import com.swmansion.enriched.textinput.spans.EnrichedInputUnorderedListSpan
+ import com.swmansion.enriched.textinput.spans.EnrichedSpans
+@@ -87,6 +88,11 @@ class ListStyles(
+         spannable.setSpan(span, safeStart, safeEnd, EnrichedSpanFlags.forSpan(span))
+       }
+ 
++      EnrichedSpans.DASHED_LIST -> {
++        val span = EnrichedInputDashedListSpan(view.htmlStyle, ancestorListStyles)
++        spannable.setSpan(span, safeStart, safeEnd, EnrichedSpanFlags.forSpan(span))
++      }
++
+       EnrichedSpans.ORDERED_LIST -> {
+         val index = getOrderedListIndex(spannable, safeStart, ancestorListStyles.size)
+         val span = EnrichedInputOrderedListSpan(index, view.htmlStyle, ancestorListStyles)
+@@ -370,6 +376,7 @@ class ListStyles(
+     view.runAsATransaction {
+       handleAfterTextChanged(s, EnrichedSpans.ORDERED_LIST, startCursorPosition, endCursorPosition, previousTextLength)
+       handleAfterTextChanged(s, EnrichedSpans.UNORDERED_LIST, startCursorPosition, endCursorPosition, previousTextLength)
++      handleAfterTextChanged(s, EnrichedSpans.DASHED_LIST, startCursorPosition, endCursorPosition, previousTextLength)
+       handleAfterTextChanged(s, EnrichedSpans.CHECKBOX_LIST, startCursorPosition, endCursorPosition, previousTextLength)
+     }
+ 
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/utils/EnrichedSpanState.kt b/android/src/main/java/com/swmansion/enriched/textinput/utils/EnrichedSpanState.kt
+index ee5aaa3e..585b930c 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/utils/EnrichedSpanState.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/utils/EnrichedSpanState.kt
+@@ -48,12 +48,16 @@ class EnrichedSpanState(
+     private set
+   var checkboxListStart: Int? = null
+     private set
++  var dashedListStart: Int? = null
++    private set
+   var orderedListDepth: Int = 0
+     private set
+   var unorderedListDepth: Int = 0
+     private set
+   var checkboxListDepth: Int = 0
+     private set
++  var dashedListDepth: Int = 0
++    private set
+   var linkStart: Int? = null
+     private set
+   var imageStart: Int? = null
+@@ -145,6 +149,11 @@ class EnrichedSpanState(
+     emitStateChangeEvent()
+   }
+ 
++  fun setDashedListStart(start: Int?) {
++    this.dashedListStart = start
++    emitStateChangeEvent()
++  }
++
+   fun setDepth(
+     name: String,
+     depth: Int,
+@@ -153,6 +162,7 @@ class EnrichedSpanState(
+       EnrichedSpans.ORDERED_LIST -> orderedListDepth = depth
+       EnrichedSpans.UNORDERED_LIST -> unorderedListDepth = depth
+       EnrichedSpans.CHECKBOX_LIST -> checkboxListDepth = depth
++      EnrichedSpans.DASHED_LIST -> dashedListDepth = depth
+     }
+   }
+ 
+@@ -205,6 +215,7 @@ class EnrichedSpanState(
+         EnrichedSpans.ORDERED_LIST -> orderedListStart
+         EnrichedSpans.UNORDERED_LIST -> unorderedListStart
+         EnrichedSpans.CHECKBOX_LIST -> checkboxListStart
++        EnrichedSpans.DASHED_LIST -> dashedListStart
+         EnrichedSpans.LINK -> linkStart
+         EnrichedSpans.IMAGE -> imageStart
+         EnrichedSpans.MENTION -> mentionStart
+@@ -235,6 +246,7 @@ class EnrichedSpanState(
+       EnrichedSpans.ORDERED_LIST -> setOrderedListStart(start)
+       EnrichedSpans.UNORDERED_LIST -> setUnorderedListStart(start)
+       EnrichedSpans.CHECKBOX_LIST -> setCheckboxListStart(start)
++      EnrichedSpans.DASHED_LIST -> setDashedListStart(start)
+       EnrichedSpans.LINK -> setLinkStart(start)
+       EnrichedSpans.IMAGE -> setImageStart(start)
+       EnrichedSpans.MENTION -> setMentionStart(start)
+@@ -260,6 +272,7 @@ class EnrichedSpanState(
+         if (orderedListStart != null) EnrichedSpans.ORDERED_LIST else null,
+         if (unorderedListStart != null) EnrichedSpans.UNORDERED_LIST else null,
+         if (checkboxListStart != null) EnrichedSpans.CHECKBOX_LIST else null,
++        if (dashedListStart != null) EnrichedSpans.DASHED_LIST else null,
+         if (linkStart != null) EnrichedSpans.LINK else null,
+         if (imageStart != null) EnrichedSpans.IMAGE else null,
+         if (mentionStart != null) EnrichedSpans.MENTION else null,
+@@ -280,6 +293,7 @@ class EnrichedSpanState(
+     payload.putMap("blockQuote", getStyleState(activeStyles, EnrichedSpans.BLOCK_QUOTE))
+     payload.putMap("orderedList", getStyleState(activeStyles, EnrichedSpans.ORDERED_LIST))
+     payload.putMap("unorderedList", getStyleState(activeStyles, EnrichedSpans.UNORDERED_LIST))
++    payload.putMap("dashedList", getStyleState(activeStyles, EnrichedSpans.DASHED_LIST))
+     payload.putMap("link", getStyleState(activeStyles, EnrichedSpans.LINK))
+     payload.putMap("image", getStyleState(activeStyles, EnrichedSpans.IMAGE))
+     payload.putMap("mention", getStyleState(activeStyles, EnrichedSpans.MENTION))
+@@ -345,6 +359,7 @@ class EnrichedSpanState(
+       EnrichedSpans.ORDERED_LIST -> state.putInt("depth", orderedListDepth)
+       EnrichedSpans.UNORDERED_LIST -> state.putInt("depth", unorderedListDepth)
+       EnrichedSpans.CHECKBOX_LIST -> state.putInt("depth", checkboxListDepth)
++      EnrichedSpans.DASHED_LIST -> state.putInt("depth", dashedListDepth)
+     }
+ 
+     return state
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/utils/StyleUtils.kt b/android/src/main/java/com/swmansion/enriched/textinput/utils/StyleUtils.kt
+index 0de15040..cd102177 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/utils/StyleUtils.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/utils/StyleUtils.kt
+@@ -17,6 +17,7 @@ fun resolveStyleName(name: String): String? =
+     "unordered_list" -> EnrichedSpans.UNORDERED_LIST
+     "ordered_list" -> EnrichedSpans.ORDERED_LIST
+     "checkbox_list" -> EnrichedSpans.CHECKBOX_LIST
++    "dashed_list" -> EnrichedSpans.DASHED_LIST
+     "bold" -> EnrichedSpans.BOLD
+     "italic" -> EnrichedSpans.ITALIC
+     "underline" -> EnrichedSpans.UNDERLINE
+diff --git a/cpp/parser/GumboNormalizer.c b/cpp/parser/GumboNormalizer.c
+index 8b0ed139..c07a7852 100644
+--- a/cpp/parser/GumboNormalizer.c
++++ b/cpp/parser/GumboNormalizer.c
+@@ -608,6 +608,12 @@ static void emit_attributes(GumboElement *el, const char *tag_name,
+   } else if (strcmp(tag_name, "ul") == 0) {
+     if (is_checkbox_list(el)) {
+       buffer_append_str(out, " data-type=\"checkbox\"");
++    } else {
++      // Vendored: a dashed list (Apple Notes' "Dashed List") keeps its kind.
++      const char *dt = get_attr(el, "data-type");
++      if (dt && strcmp(dt, "dash") == 0) {
++        buffer_append_str(out, " data-type=\"dash\"");
++      }
+     }
+     emit_alignment(el, tag_name, out);
+   } else if (strcmp(tag_name, "li") == 0) {
+diff --git a/cpp/tests/GumboParserTest.cpp b/cpp/tests/GumboParserTest.cpp
+index 0e789267..962c1a91 100644
+--- a/cpp/tests/GumboParserTest.cpp
++++ b/cpp/tests/GumboParserTest.cpp
+@@ -877,3 +877,15 @@ TEST(GumboParserTest, NestedListsStayInsideTheirItem) {
+                 "<ul data-type=\"checkbox\"><li checked>a<ul data-type=\"checkbox\"><li>b</li></ul></li></ul>"),
+             "<ul data-type=\"checkbox\"><li checked>a<ul data-type=\"checkbox\"><li>b</li></ul></li></ul>");
+ }
++
++// Vendored: a dashed list keeps data-type="dash", nested or not; any other
++// data-type is still dropped.
++TEST(GumboParserTest, DashedListsKeepTheirKind) {
++  EXPECT_EQ(GumboParser::normalizeHtml("<ul data-type=\"dash\"><li>a</li></ul>"),
++            "<ul data-type=\"dash\"><li>a</li></ul>");
++  EXPECT_EQ(GumboParser::normalizeHtml(
++                "<ul><li>a<ul data-type=\"dash\"><li>b</li></ul></li></ul>"),
++            "<ul><li>a<ul data-type=\"dash\"><li>b</li></ul></li></ul>");
++  EXPECT_EQ(GumboParser::normalizeHtml("<ul data-type=\"other\"><li>a</li></ul>"),
++            "<ul><li>a</li></ul>");
++}
+diff --git a/ios/EnrichedTextInputView.mm b/ios/EnrichedTextInputView.mm
+index d1c5b5c7..e258f895 100644
+--- a/ios/EnrichedTextInputView.mm
++++ b/ios/EnrichedTextInputView.mm
+@@ -1228,6 +1228,7 @@ - (void)tryUpdatingActiveStyles {
+            .h5 = GET_STYLE_STATE([H5Style getType]),
+            .h6 = GET_STYLE_STATE([H6Style getType]),
+            .unorderedList = GET_LIST_STYLE_STATE([UnorderedListStyle getType]),
++           .dashedList = GET_LIST_STYLE_STATE([DashedListStyle getType]),
+            .orderedList = GET_LIST_STYLE_STATE([OrderedListStyle getType]),
+            .blockQuote = GET_STYLE_STATE([BlockQuoteStyle getType]),
+            .codeBlock = GET_STYLE_STATE([CodeBlockStyle getType]),
+@@ -1379,6 +1380,8 @@ - (void)handleCommand:(const NSString *)commandName args:(const NSArray *)args {
+     [self toggleRegularStyle:[H6Style getType]];
+   } else if ([commandName isEqualToString:@"toggleUnorderedList"]) {
+     [self toggleRegularStyle:[UnorderedListStyle getType]];
++  } else if ([commandName isEqualToString:@"toggleDashedList"]) {
++    [self toggleRegularStyle:[DashedListStyle getType]];
+   } else if ([commandName isEqualToString:@"toggleOrderedList"]) {
+     [self toggleRegularStyle:[OrderedListStyle getType]];
+   } else if ([commandName isEqualToString:@"toggleCheckboxList"]) {
+@@ -1714,10 +1717,14 @@ - (StyleBase *)activeListStyleForRange:(NSRange)range {
+   UnorderedListStyle *ulStyle = stylesDict[@([UnorderedListStyle getType])];
+   OrderedListStyle *olStyle = stylesDict[@([OrderedListStyle getType])];
+   CheckboxListStyle *cbStyle = stylesDict[@([CheckboxListStyle getType])];
++  DashedListStyle *dlStyle = stylesDict[@([DashedListStyle getType])];
+ 
+   if ([ulStyle detect:range]) {
+     return ulStyle;
+   }
++  if ([dlStyle detect:range]) {
++    return dlStyle;
++  }
+   if ([olStyle detect:range]) {
+     return olStyle;
+   }
+@@ -2145,6 +2152,7 @@ - (void)emitOnContextMenuItemPressEvent:(NSString *)itemText {
+              .orderedList = GET_LIST_STYLE_STATE([OrderedListStyle getType]),
+              .unorderedList =
+                  GET_LIST_STYLE_STATE([UnorderedListStyle getType]),
++             .dashedList = GET_LIST_STYLE_STATE([DashedListStyle getType]),
+              .link = GET_STYLE_STATE([LinkStyle getType]),
+              .image = GET_STYLE_STATE([ImageStyle getType]),
+              .mention = GET_STYLE_STATE([MentionStyle getType]),
+diff --git a/ios/extensions/LayoutManagerExtension.mm b/ios/extensions/LayoutManagerExtension.mm
+index db8dee3e..f6ade2f9 100644
+--- a/ios/extensions/LayoutManagerExtension.mm
++++ b/ios/extensions/LayoutManagerExtension.mm
+@@ -358,9 +358,14 @@ - (void)drawLists:(id<EnrichedViewHost>)host
+       host.stylesDict[@([UnorderedListStyle getType])];
+   OrderedListStyle *olStyle = host.stylesDict[@([OrderedListStyle getType])];
+   CheckboxListStyle *cbStyle = host.stylesDict[@([CheckboxListStyle getType])];
++  DashedListStyle *dlStyle = host.stylesDict[@([DashedListStyle getType])];
+ 
+   NSMutableArray *allLists = [[NSMutableArray alloc] init];
+ 
++  if (dlStyle != nullptr) {
++    [allLists addObjectsFromArray:[dlStyle all:visibleCharRange]];
++  }
++
+   if (ulStyle != nullptr) {
+     [allLists addObjectsFromArray:[ulStyle all:visibleCharRange]];
+   }
+@@ -435,6 +440,14 @@ - (void)drawLists:(id<EnrichedViewHost>)host
+                                                usedRect:textUsedRect
+                                                  indent:indent];
+ 
++                                     } else if ([markerFormat
++                                                    isEqualToString:
++                                                        @"EnrichedDashedList"]) {
++                                       [self drawDash:host
++                                               origin:origin
++                                             usedRect:textUsedRect
++                                               indent:indent];
++
+                                      } else if ([markerFormat
+                                                     hasPrefix:@"EnrichedChe"
+                                                               @"ckbox"]) {
+@@ -610,6 +623,34 @@ - (void)drawBullet:(id<EnrichedViewHost>)host
+   CGContextRestoreGState(context);
+ }
+ 
++// Vendored: the dashed list's marker. A bar 1.5x the bullet's width whose
++// right end sits where the bullet's does, so text lines up with a bulleted
++// list's; same colour, same vertical centre.
++- (void)drawDash:(id<EnrichedViewHost>)host
++          origin:(CGPoint)origin
++        usedRect:(CGRect)usedRect
++          indent:(CGFloat)indent {
++  CGFloat gapWidth = [host.config unorderedListGapWidth];
++  CGFloat bulletSize = [host.config unorderedListBulletSize];
++  CGFloat width = bulletSize * 1.5;
++  CGFloat height = MAX(1.5, bulletSize * 0.2);
++  CGFloat rightX = origin.x + indent - gapWidth;
++  CGFloat centerY = CGRectGetMidY(usedRect) + origin.y;
++
++  CGContextRef context = UIGraphicsGetCurrentContext();
++  CGContextSaveGState(context);
++  {
++    [[host.config unorderedListBulletColor] setFill];
++    UIBezierPath *bar = [UIBezierPath
++        bezierPathWithRoundedRect:CGRectMake(rightX - width,
++                                             centerY - height / 2, width,
++                                             height)
++                     cornerRadius:height / 2];
++    [bar fill];
++  }
++  CGContextRestoreGState(context);
++}
++
+ - (void)drawDecimal:(id<EnrichedViewHost>)host
+               marker:(NSString *)marker
+     markerAttributes:(NSDictionary *)markerAttributes
+diff --git a/ios/htmlParser/HtmlParser.mm b/ios/htmlParser/HtmlParser.mm
+index 83bbfca5..2471f404 100644
+--- a/ios/htmlParser/HtmlParser.mm
++++ b/ios/htmlParser/HtmlParser.mm
+@@ -200,6 +200,11 @@ + (void)finalizeTagEntry:(NSMutableString *)tagName
+   }
+ }
+ 
+++ (BOOL)isUlDashedList:(NSString *)params {
++  return ([params containsString:@"data-type=\"dash\""] ||
++          [params containsString:@"data-type='dash'"]);
++}
++
+ + (BOOL)isUlCheckboxList:(NSString *)params {
+   return ([params containsString:@"data-type=\"checkbox\""] ||
+           [params containsString:@"data-type='checkbox'"]);
+@@ -389,6 +394,9 @@ + (NSString *_Nullable)initiallyProcessHtml:(NSString *_Nonnull)html
+     fixedHtml = [fixedHtml
+         stringByReplacingOccurrencesOfString:@"<ul data-type=\"checkbox\"></ul>"
+                                   withString:@""];
++    fixedHtml = [fixedHtml
++        stringByReplacingOccurrencesOfString:@"<ul data-type=\"dash\"></ul>"
++                                  withString:@""];
+     fixedHtml = [fixedHtml stringByReplacingOccurrencesOfString:@"<ol></ol>"
+                                                      withString:@""];
+ 
+@@ -941,6 +949,8 @@ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
+         stylePair.styleValue =
+             [self prepareCheckboxListStyleValue:tagRangeValue
+                                  checkboxStates:checkboxStates];
++      } else if ([self isUlDashedList:params]) {
++        [styleArr addObject:@([DashedListStyle getType])];
+       } else {
+         [styleArr addObject:@([UnorderedListStyle getType])];
+       }
+@@ -973,12 +983,14 @@ + (NSArray *_Nonnull)getTextAndStylesFromHtml:(NSString *_Nonnull)fixedHtml
+   NSMutableArray *listStyles = [[NSMutableArray alloc] init];
+ 
+   NSNumber *ulType = @([UnorderedListStyle getType]);
++  NSNumber *dlType = @([DashedListStyle getType]);
+   NSNumber *olType = @([OrderedListStyle getType]);
+   NSNumber *cbType = @([CheckboxListStyle getType]);
+ 
+   for (NSArray *styleArr in processedStyles) {
+     NSNumber *type = styleArr.firstObject;
+-    if ([type isEqualToNumber:ulType] || [type isEqualToNumber:olType] ||
++    if ([type isEqualToNumber:ulType] || [type isEqualToNumber:dlType] ||
++        [type isEqualToNumber:olType] ||
+         [type isEqualToNumber:cbType]) {
+       [listStyles addObject:styleArr];
+     } else {
+@@ -1172,6 +1184,8 @@ + (NSString *)parseToHtmlFromRange:(NSRange)range
+         // append closing paragraph tag
+         if ([previousActiveStyles
+                 containsObject:@([UnorderedListStyle getType])] ||
++            [previousActiveStyles
++                containsObject:@([DashedListStyle getType])] ||
+             [previousActiveStyles
+                 containsObject:@([OrderedListStyle getType])] ||
+             [previousActiveStyles containsObject:@([H1Style getType])] ||
+@@ -1242,6 +1256,8 @@ + (NSString *)parseToHtmlFromRange:(NSRange)range
+         // don't add the <p> tag if some paragraph styles are present
+         if ([currentActiveStyles
+                 containsObject:@([UnorderedListStyle getType])] ||
++            [currentActiveStyles
++                containsObject:@([DashedListStyle getType])] ||
+             [currentActiveStyles
+                 containsObject:@([OrderedListStyle getType])] ||
+             [currentActiveStyles containsObject:@([H1Style getType])] ||
+@@ -1605,6 +1621,7 @@ + (NSString *)tagContentForStyle:(NSNumber *)style
+   } else if ([style isEqualToNumber:@([H6Style getType])]) {
+     return [NSString stringWithFormat:@"h6%@", cssStyleString];
+   } else if ([style isEqualToNumber:@([UnorderedListStyle getType])] ||
++             [style isEqualToNumber:@([DashedListStyle getType])] ||
+              [style isEqualToNumber:@([OrderedListStyle getType])]) {
+     return @"li";
+   } else if ([style isEqualToNumber:@([CheckboxListStyle getType])]) {
+@@ -1883,6 +1900,8 @@ + (void)checkForAlignments:(NSArray *)tagData
+     NSString *format = entry.markerFormat;
+     if ([format isEqualToString:@"EnrichedUnorderedList"]) {
+       [result addObject:@([UnorderedListStyle getType])];
++    } else if ([format isEqualToString:@"EnrichedDashedList"]) {
++      [result addObject:@([DashedListStyle getType])];
+     } else if ([format isEqualToString:@"EnrichedOrderedList"]) {
+       [result addObject:@([OrderedListStyle getType])];
+     } else if ([format hasPrefix:@"EnrichedCheckbox"]) {
+@@ -1895,6 +1914,7 @@ + (void)checkForAlignments:(NSArray *)tagData
+ 
+ + (BOOL)isListStyleType:(NSNumber *)type {
+   return [type isEqualToNumber:@([UnorderedListStyle getType])] ||
++         [type isEqualToNumber:@([DashedListStyle getType])] ||
+          [type isEqualToNumber:@([OrderedListStyle getType])] ||
+          [type isEqualToNumber:@([CheckboxListStyle getType])];
+ }
+@@ -1925,7 +1945,8 @@ + (void)syncListStackTo:(NSArray<NSNumber *> *)targetChain
+     NSNumber *type = openListStack.lastObject;
+     NSString *closeTag = @"";
+ 
+-    if ([type isEqualToNumber:@([UnorderedListStyle getType])]) {
++    if ([type isEqualToNumber:@([UnorderedListStyle getType])] ||
++        [type isEqualToNumber:@([DashedListStyle getType])]) {
+       closeTag = @"\n</ul>";
+     } else if ([type isEqualToNumber:@([OrderedListStyle getType])]) {
+       closeTag = @"\n</ol>";
+@@ -1966,6 +1987,9 @@ + (void)syncListStackTo:(NSArray<NSNumber *> *)targetChain
+     } else if ([type isEqualToNumber:@([CheckboxListStyle getType])]) {
+       openTag = [NSString stringWithFormat:@"%@<ul data-type=\"checkbox\"%@>",
+                                            newline, cssStyleString];
++    } else if ([type isEqualToNumber:@([DashedListStyle getType])]) {
++      openTag = [NSString stringWithFormat:@"%@<ul data-type=\"dash\"%@>",
++                                           newline, cssStyleString];
+     }
+ 
+     [result appendString:openTag];
+diff --git a/ios/interfaces/EnrichedTextStyleHeaders.h b/ios/interfaces/EnrichedTextStyleHeaders.h
+index 6d1a73af..446d72b0 100644
+--- a/ios/interfaces/EnrichedTextStyleHeaders.h
++++ b/ios/interfaces/EnrichedTextStyleHeaders.h
+@@ -46,6 +46,9 @@
+ @interface EnrichedTextUnorderedListStyle : UnorderedListStyle
+ @end
+ 
++@interface EnrichedTextDashedListStyle : DashedListStyle
++@end
++
+ @interface EnrichedTextOrderedListStyle : OrderedListStyle
+ @end
+ 
+diff --git a/ios/interfaces/StyleHeaders.h b/ios/interfaces/StyleHeaders.h
+index 4017ae7a..15b6faf3 100644
+--- a/ios/interfaces/StyleHeaders.h
++++ b/ios/interfaces/StyleHeaders.h
+@@ -99,6 +99,10 @@
+ @interface UnorderedListStyle : ListStyleBase
+ @end
+ 
++// A bulleted list drawn with dashes: the same behaviour, its own kind.
++@interface DashedListStyle : UnorderedListStyle
++@end
++
+ @interface OrderedListStyle : ListStyleBase
+ @end
+ 
+diff --git a/ios/interfaces/StyleTypeEnum.h b/ios/interfaces/StyleTypeEnum.h
+index a5c163fc..f5f14734 100644
+--- a/ios/interfaces/StyleTypeEnum.h
++++ b/ios/interfaces/StyleTypeEnum.h
+@@ -8,6 +8,8 @@ typedef NS_ENUM(NSInteger, StyleType) {
+   UnorderedList,
+   OrderedList,
+   CheckboxList,
++  // Vendored: Apple Notes' dashed list -- <ul data-type="dash">.
++  DashedList,
+   Alignment,
+   H1,
+   H2,
+diff --git a/ios/styles/AlignmentStyle.mm b/ios/styles/AlignmentStyle.mm
+index da7a4f15..0441484d 100644
+--- a/ios/styles/AlignmentStyle.mm
++++ b/ios/styles/AlignmentStyle.mm
+@@ -128,7 +128,8 @@ - (NSRange)expandRangeToContiguousList:(NSRange)range {
+   NSArray<StyleBase *> *listStyles = @[
+     self.host.stylesDict[@([UnorderedListStyle getType])],
+     self.host.stylesDict[@([OrderedListStyle getType])],
+-    self.host.stylesDict[@([CheckboxListStyle getType])]
++    self.host.stylesDict[@([CheckboxListStyle getType])],
++    self.host.stylesDict[@([DashedListStyle getType])]
+   ];
+ 
+   NSRange expandedRange = range;
+diff --git a/ios/styles/DashedListStyle.mm b/ios/styles/DashedListStyle.mm
+new file mode 100644
+index 00000000..b90b95f0
+--- /dev/null
++++ b/ios/styles/DashedListStyle.mm
+@@ -0,0 +1,17 @@
++#import "interfaces/StyleHeaders.h"
++
++// Vendored: Apple Notes' "Dashed List", stored as <ul data-type="dash">.
++// Everything but the type and the marker comes from UnorderedListStyle; the
++// marker is what tells the two apart in NSTextList chains (HtmlParser,
++// ListStyleBase, LayoutManagerExtension).
++@implementation DashedListStyle
++
+++ (StyleType)getType {
++  return DashedList;
++}
++
++- (NSString *)getValue {
++  return @"EnrichedDashedList";
++}
++
++@end
+diff --git a/ios/styles/EnrichedTextStyles.mm b/ios/styles/EnrichedTextStyles.mm
+index 8837c674..959531b6 100644
+--- a/ios/styles/EnrichedTextStyles.mm
++++ b/ios/styles/EnrichedTextStyles.mm
+@@ -45,6 +45,9 @@ @implementation EnrichedTextCodeBlockStyle
+ @implementation EnrichedTextUnorderedListStyle
+ @end
+ 
++@implementation EnrichedTextDashedListStyle
++@end
++
+ @implementation EnrichedTextOrderedListStyle
+ @end
+ 
+diff --git a/ios/styles/ListStyleBase.mm b/ios/styles/ListStyleBase.mm
+index d40b5521..a4da0a2b 100644
+--- a/ios/styles/ListStyleBase.mm
++++ b/ios/styles/ListStyleBase.mm
+@@ -201,7 +201,8 @@ - (CGFloat)cumulativeHeadIndentForChain:(NSArray<NSTextList *> *)chain {
+   CGFloat total = 0;
+   for (NSTextList *entry in chain) {
+     NSString *format = entry.markerFormat;
+-    if ([format isEqualToString:@"EnrichedUnorderedList"]) {
++    if ([format isEqualToString:@"EnrichedUnorderedList"] ||
++        [format isEqualToString:@"EnrichedDashedList"]) {
+       total += [self.host.config unorderedListMarginLeft] +
+                [self.host.config unorderedListGapWidth];
+     } else if ([format isEqualToString:@"EnrichedOrderedList"]) {
+diff --git a/ios/utils/ParagraphAttributesUtils.mm b/ios/utils/ParagraphAttributesUtils.mm
+index 4d955e2f..407b7476 100644
+--- a/ios/utils/ParagraphAttributesUtils.mm
++++ b/ios/utils/ParagraphAttributesUtils.mm
+@@ -343,7 +343,7 @@ + (BOOL)handleNewlineInEmptyListItem:(NSRange)range
+ 
+   NSArray<NSNumber *> *listTypes = @[
+     @([UnorderedListStyle getType]), @([OrderedListStyle getType]),
+-    @([CheckboxListStyle getType])
++    @([CheckboxListStyle getType]), @([DashedListStyle getType])
+   ];
+   for (NSNumber *type in listTypes) {
+     StyleBase *style = typedInput->stylesDict[type];
+diff --git a/ios/utils/ShortcutsUtils.mm b/ios/utils/ShortcutsUtils.mm
+index 9375debf..e7e7c6d2 100644
+--- a/ios/utils/ShortcutsUtils.mm
++++ b/ios/utils/ShortcutsUtils.mm
+@@ -49,6 +49,7 @@ @implementation ShortcutsUtils
+       @"blockquote" : @(BlockQuote),
+       @"codeblock" : @(CodeBlock),
+       @"unordered_list" : @(UnorderedList),
++      @"dashed_list" : @(DashedList),
+       @"ordered_list" : @(OrderedList),
+       @"checkbox_list" : @(CheckboxList),
+       @"left" : @(Alignment),
+diff --git a/ios/utils/StyleUtils.mm b/ios/utils/StyleUtils.mm
+index 201a2d75..6d43e91b 100644
+--- a/ios/utils/StyleUtils.mm
++++ b/ios/utils/StyleUtils.mm
+@@ -16,42 +16,48 @@ + (NSDictionary *)conflictMap {
+     @([H1Style getType]) : @[
+       @([H2Style getType]), @([H3Style getType]), @([H4Style getType]),
+       @([H5Style getType]), @([H6Style getType]),
+-      @([UnorderedListStyle getType]), @([OrderedListStyle getType]),
++      @([UnorderedListStyle getType]), @([DashedListStyle getType]),
++      @([OrderedListStyle getType]),
+       @([BlockQuoteStyle getType]), @([CodeBlockStyle getType]),
+       @([CheckboxListStyle getType])
+     ],
+     @([H2Style getType]) : @[
+       @([H1Style getType]), @([H3Style getType]), @([H4Style getType]),
+       @([H5Style getType]), @([H6Style getType]),
+-      @([UnorderedListStyle getType]), @([OrderedListStyle getType]),
++      @([UnorderedListStyle getType]), @([DashedListStyle getType]),
++      @([OrderedListStyle getType]),
+       @([BlockQuoteStyle getType]), @([CodeBlockStyle getType]),
+       @([CheckboxListStyle getType])
+     ],
+     @([H3Style getType]) : @[
+       @([H1Style getType]), @([H2Style getType]), @([H4Style getType]),
+       @([H5Style getType]), @([H6Style getType]),
+-      @([UnorderedListStyle getType]), @([OrderedListStyle getType]),
++      @([UnorderedListStyle getType]), @([DashedListStyle getType]),
++      @([OrderedListStyle getType]),
+       @([BlockQuoteStyle getType]), @([CodeBlockStyle getType]),
+       @([CheckboxListStyle getType])
+     ],
+     @([H4Style getType]) : @[
+       @([H1Style getType]), @([H2Style getType]), @([H3Style getType]),
+       @([H5Style getType]), @([H6Style getType]),
+-      @([UnorderedListStyle getType]), @([OrderedListStyle getType]),
++      @([UnorderedListStyle getType]), @([DashedListStyle getType]),
++      @([OrderedListStyle getType]),
+       @([BlockQuoteStyle getType]), @([CodeBlockStyle getType]),
+       @([CheckboxListStyle getType])
+     ],
+     @([H5Style getType]) : @[
+       @([H1Style getType]), @([H2Style getType]), @([H3Style getType]),
+       @([H4Style getType]), @([H6Style getType]),
+-      @([UnorderedListStyle getType]), @([OrderedListStyle getType]),
++      @([UnorderedListStyle getType]), @([DashedListStyle getType]),
++      @([OrderedListStyle getType]),
+       @([BlockQuoteStyle getType]), @([CodeBlockStyle getType]),
+       @([CheckboxListStyle getType])
+     ],
+     @([H6Style getType]) : @[
+       @([H1Style getType]), @([H2Style getType]), @([H3Style getType]),
+       @([H4Style getType]), @([H5Style getType]),
+-      @([UnorderedListStyle getType]), @([OrderedListStyle getType]),
++      @([UnorderedListStyle getType]), @([DashedListStyle getType]),
++      @([OrderedListStyle getType]),
+       @([BlockQuoteStyle getType]), @([CodeBlockStyle getType]),
+       @([CheckboxListStyle getType])
+     ],
+@@ -59,25 +65,36 @@ + (NSDictionary *)conflictMap {
+       @([H1Style getType]), @([H2Style getType]), @([H3Style getType]),
+       @([H4Style getType]), @([H5Style getType]), @([H6Style getType]),
+       @([OrderedListStyle getType]), @([BlockQuoteStyle getType]),
+-      @([CodeBlockStyle getType]), @([CheckboxListStyle getType])
++      @([CodeBlockStyle getType]), @([CheckboxListStyle getType]),
++      @([DashedListStyle getType])
++    ],
++    @([DashedListStyle getType]) : @[
++      @([H1Style getType]), @([H2Style getType]), @([H3Style getType]),
++      @([H4Style getType]), @([H5Style getType]), @([H6Style getType]),
++      @([OrderedListStyle getType]), @([BlockQuoteStyle getType]),
++      @([CodeBlockStyle getType]), @([CheckboxListStyle getType]),
++      @([UnorderedListStyle getType])
+     ],
+     @([OrderedListStyle getType]) : @[
+       @([H1Style getType]), @([H2Style getType]), @([H3Style getType]),
+       @([H4Style getType]), @([H5Style getType]), @([H6Style getType]),
+-      @([UnorderedListStyle getType]), @([BlockQuoteStyle getType]),
+-      @([CodeBlockStyle getType]), @([CheckboxListStyle getType])
++      @([UnorderedListStyle getType]), @([DashedListStyle getType]),
++      @([BlockQuoteStyle getType]), @([CodeBlockStyle getType]),
++      @([CheckboxListStyle getType])
+     ],
+     @([CheckboxListStyle getType]) : @[
+       @([H1Style getType]), @([H2Style getType]), @([H3Style getType]),
+       @([H4Style getType]), @([H5Style getType]), @([H6Style getType]),
+-      @([UnorderedListStyle getType]), @([OrderedListStyle getType]),
++      @([UnorderedListStyle getType]), @([DashedListStyle getType]),
++      @([OrderedListStyle getType]),
+       @([BlockQuoteStyle getType]), @([CodeBlockStyle getType])
+     ],
+     @([AlignmentStyle getType]) : @[],
+     @([BlockQuoteStyle getType]) : @[
+       @([H1Style getType]), @([H2Style getType]), @([H3Style getType]),
+       @([H4Style getType]), @([H5Style getType]), @([H6Style getType]),
+-      @([UnorderedListStyle getType]), @([OrderedListStyle getType]),
++      @([UnorderedListStyle getType]), @([DashedListStyle getType]),
++      @([OrderedListStyle getType]),
+       @([CodeBlockStyle getType]), @([CheckboxListStyle getType])
+     ],
+     @([CodeBlockStyle getType]) : @[
+@@ -85,7 +102,8 @@ + (NSDictionary *)conflictMap {
+       @([H4Style getType]), @([H5Style getType]), @([H6Style getType]),
+       @([BoldStyle getType]), @([UnderlineStyle getType]),
+       @([ItalicStyle getType]), @([StrikethroughStyle getType]),
+-      @([UnorderedListStyle getType]), @([OrderedListStyle getType]),
++      @([UnorderedListStyle getType]), @([DashedListStyle getType]),
++      @([OrderedListStyle getType]),
+       @([BlockQuoteStyle getType]), @([InlineCodeStyle getType]),
+       @([MentionStyle getType]), @([LinkStyle getType]),
+       @([CheckboxListStyle getType])
+@@ -119,6 +137,7 @@ + (NSDictionary *)blockingMap {
+     @([H5Style getType]) : @[],
+     @([H6Style getType]) : @[],
+     @([UnorderedListStyle getType]) : @[],
++    @([DashedListStyle getType]) : @[],
+     @([OrderedListStyle getType]) : @[],
+     @([CheckboxListStyle getType]) : @[],
+     @([AlignmentStyle getType]) : @[],
+@@ -147,6 +166,7 @@ + (NSDictionary *)stylesDictForHost:(id<EnrichedViewHost>)host
+     [H6Style class],
+     [CustomStyle class],
+     [UnorderedListStyle class],
++    [DashedListStyle class],
+     [OrderedListStyle class],
+     [CheckboxListStyle class],
+     [AlignmentStyle class],
+@@ -171,6 +191,7 @@ + (NSDictionary *)stylesDictForHost:(id<EnrichedViewHost>)host
+     [EnrichedTextH6Style class],
+     [EnrichedTextCustomStyle class],
+     [EnrichedTextUnorderedListStyle class],
++    [EnrichedTextDashedListStyle class],
+     [EnrichedTextOrderedListStyle class],
+     [EnrichedTextCheckboxListStyle class],
+     [EnrichedTextAlignmentStyle class],
+diff --git a/src/native/EnrichedTextInput.tsx b/src/native/EnrichedTextInput.tsx
+index a56305a2..36f5db63 100644
+--- a/src/native/EnrichedTextInput.tsx
++++ b/src/native/EnrichedTextInput.tsx
+@@ -253,6 +253,9 @@ export const EnrichedTextInput = ({
+     toggleUnorderedList: () => {
+       Commands.toggleUnorderedList(nullthrows(nativeRef.current));
+     },
++    toggleDashedList: () => {
++      Commands.toggleDashedList(nullthrows(nativeRef.current));
++    },
+     toggleCheckboxList: (checked: boolean) => {
+       Commands.toggleCheckboxList(nullthrows(nativeRef.current), checked);
+     },
+diff --git a/src/spec/EnrichedTextInputNativeComponent.ts b/src/spec/EnrichedTextInputNativeComponent.ts
+index 8af2f574..90c8d29d 100644
+--- a/src/spec/EnrichedTextInputNativeComponent.ts
++++ b/src/spec/EnrichedTextInputNativeComponent.ts
+@@ -103,6 +103,12 @@ export interface OnChangeStateEvent {
+     isBlocking: boolean;
+     depth: CodegenTypes.Int32;
+   };
++  dashedList: {
++    isActive: boolean;
++    isConflicting: boolean;
++    isBlocking: boolean;
++    depth: CodegenTypes.Int32;
++  };
+   link: {
+     isActive: boolean;
+     isConflicting: boolean;
+@@ -268,6 +274,12 @@ export interface OnContextMenuItemPressEvent {
+       isBlocking: boolean;
+       depth: CodegenTypes.Int32;
+     };
++    dashedList: {
++      isActive: boolean;
++      isConflicting: boolean;
++      isBlocking: boolean;
++      depth: CodegenTypes.Int32;
++    };
+     link: {
+       isActive: boolean;
+       isConflicting: boolean;
+@@ -470,6 +482,7 @@ interface NativeCommands {
+   toggleBlockQuote: (viewRef: React.ElementRef<ComponentType>) => void;
+   toggleOrderedList: (viewRef: React.ElementRef<ComponentType>) => void;
+   toggleUnorderedList: (viewRef: React.ElementRef<ComponentType>) => void;
++  toggleDashedList: (viewRef: React.ElementRef<ComponentType>) => void;
+   toggleCheckboxList: (
+     viewRef: React.ElementRef<ComponentType>,
+     checked: boolean
+@@ -542,6 +555,7 @@ export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
+     'toggleBlockQuote',
+     'toggleOrderedList',
+     'toggleUnorderedList',
++    'toggleDashedList',
+     'toggleCheckboxList',
+     'indentList',
+     'outdentList',
+diff --git a/src/types.ts b/src/types.ts
+index 71ab1c6a..263bf42a 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -262,6 +262,7 @@ export type TextShortcutStyle =
+   | 'blockquote'
+   | 'codeblock'
+   | 'unordered_list'
++  | 'dashed_list'
+   | 'ordered_list'
+   | 'checkbox_list'
+   | 'left'
+@@ -371,6 +372,12 @@ export interface OnChangeStateEvent {
+     isBlocking: boolean;
+     depth: number;
+   };
++  dashedList: {
++    isActive: boolean;
++    isConflicting: boolean;
++    isBlocking: boolean;
++    depth: number;
++  };
+   link: {
+     isActive: boolean;
+     isConflicting: boolean;
+@@ -536,6 +543,12 @@ export interface EnrichedTextInputInstance {
+    */
+   toggleUnorderedList: () => void;
+ 
++  /**
++   * Toggles a dashed list (a bulleted list drawn with dashes, stored as
++   * `<ul data-type="dash">`) on the current selection or the focused paragraph.
++   */
++  toggleDashedList: () => void;
++
+   /**
+    * Toggles a checkbox (task) list on the current selection or the focused
+    * paragraph. Pass `checked` as `true` to pre-check the inserted items.
+diff --git a/src/web/EnrichedText.css b/src/web/EnrichedText.css
+index 95a3f16a..a72ac580 100644
+--- a/src/web/EnrichedText.css
++++ b/src/web/EnrichedText.css
+@@ -179,7 +179,9 @@
+ 
+ /* Zero-width space to correctly display empty list elements */
+ .eti-editor ul:not([data-type]) > li > p:empty::after,
++.eti-editor ul[data-type='dash'] > li > p:empty::after,
+ .et-view ul:not([data-type]) > li > p:empty::after,
++.et-view ul[data-type='dash'] > li > p:empty::after,
+ .eti-editor ol > li > p:empty::after,
+ .et-view ol > li > p:empty::after,
+ .eti-editor ul[data-type='checkboxList'] > li > div:empty::after,
+@@ -188,7 +190,9 @@
+ }
+ 
+ .eti-editor ul:not([data-type]),
+-.et-view ul:not([data-type]) {
++.eti-editor ul[data-type='dash'],
++.et-view ul:not([data-type]) ,
++.et-view ul[data-type='dash'] {
+   margin: 0;
+   list-style: none;
+   padding-left: calc(
+@@ -199,14 +203,18 @@
+ }
+ 
+ .eti-editor ul:not([data-type]) > li,
+-.et-view ul:not([data-type]) > li {
++.eti-editor ul[data-type='dash'] > li,
++.et-view ul:not([data-type]) > li ,
++.et-view ul[data-type='dash'] > li {
+   margin: 0;
+   display: flex;
+   align-items: baseline;
+ }
+ 
+ .eti-editor ul:not([data-type]) > li::before,
+-.et-view ul:not([data-type]) > li::before {
++.eti-editor ul[data-type='dash'] > li::before,
++.et-view ul:not([data-type]) > li::before ,
++.et-view ul[data-type='dash'] > li::before {
+   content: '';
+   flex-shrink: 0;
+   width: var(--et-ul-bullet-size, 8px);
+@@ -221,6 +229,18 @@
+   top: calc(var(--et-ul-bullet-size, 8px) * 0.5 - 0.35em);
+ }
+ 
++/* Dashed lists (`<ul data-type="dash">`): the bullet rules above, with the
++   dot drawn as a short bar. 1.5x the dot's width, borrowed from the gap so
++   the text column lines up with a bulleted list's. */
++.eti-editor ul[data-type='dash'] > li::before,
++.et-view ul[data-type='dash'] > li::before {
++  width: calc(var(--et-ul-bullet-size, 8px) * 1.5);
++  height: max(1.5px, calc(var(--et-ul-bullet-size, 8px) * 0.2));
++  border-radius: 1px;
++  margin-right: calc(var(--et-ul-gap-width, 16px) - var(--et-ul-bullet-size, 8px) * 0.5);
++  top: -0.3em;
++}
++
+ .eti-editor ol,
+ .et-view ol {
+   margin: 0;
+@@ -258,7 +278,9 @@
+ }
+ 
+ .eti-editor ul:not([data-type]) > li > p,
++.eti-editor ul[data-type='dash'] > li > p,
+ .et-view ul:not([data-type]) > li > p,
++.et-view ul[data-type='dash'] > li > p,
+ .eti-editor ol > li > p,
+ .et-view ol > li > p {
+   display: block;
+diff --git a/src/web/EnrichedTextInput.tsx b/src/web/EnrichedTextInput.tsx
+index a2980177..4d895642 100644
+--- a/src/web/EnrichedTextInput.tsx
++++ b/src/web/EnrichedTextInput.tsx
+@@ -55,6 +55,7 @@ import { EnrichedLink, setLink, removeLink } from './formats/EnrichedLink';
+ import { EnrichedMention } from './formats/EnrichedMention';
+ import { EnrichedListItem } from './formats/EnrichedListItem';
+ import { EnrichedUnorderedList } from './formats/EnrichedUnorderedList';
++import { EnrichedDashedList } from './formats/EnrichedDashedList';
+ import { EnrichedOrderedList } from './formats/EnrichedOrderedList';
+ import { EnrichedCheckboxItem } from './formats/EnrichedCheckboxItem';
+ import { EnrichedCheckboxList } from './formats/EnrichedCheckboxList';
+@@ -242,6 +243,7 @@ export const EnrichedTextInput = ({
+       EnrichedListItem,
+       EnrichedCheckboxItem,
+       EnrichedUnorderedList,
++      EnrichedDashedList,
+       EnrichedOrderedList,
+       EnrichedCheckboxList,
+       EnrichedTextAlign,
+@@ -417,6 +419,8 @@ export const EnrichedTextInput = ({
+       toggleOrderedList: () => runFocused(editor, (c) => c.toggleOrderedList()),
+       toggleUnorderedList: () =>
+         runFocused(editor, (c) => c.toggleUnorderedList()),
++      toggleDashedList: () =>
++        runFocused(editor, (c) => c.toggleDashedList()),
+       toggleCheckboxList: (checked: boolean) =>
+         runFocused(editor, (c) => c.toggleCheckboxList(checked)),
+       indentList: () => runSafelyInEditor(editor, (e) => indentList(e)),
+diff --git a/src/web/__tests__/dashedLists.test.tsx b/src/web/__tests__/dashedLists.test.tsx
+new file mode 100644
+index 00000000..35d27ec8
+--- /dev/null
++++ b/src/web/__tests__/dashedLists.test.tsx
+@@ -0,0 +1,167 @@
++import { act, createRef } from 'react';
++import { createRoot, type Root } from 'react-dom/client';
++import { EnrichedTextInput } from '../EnrichedTextInput';
++import type {
++  EnrichedTextInputInstance,
++  OnChangeStateEvent,
++} from '../../types';
++
++jest.mock('../EnrichedText.css', () => ({}));
++
++// jsdom has no layout: ProseMirror's focus() scrolls the caret into view and
++// asks for client rects, which a real browser always has.
++beforeAll(() => {
++  const empty = () =>
++    ({
++      length: 0,
++      item: () => null,
++      [Symbol.iterator]: [][Symbol.iterator],
++    }) as unknown as DOMRectList;
++  const rect = () =>
++    ({
++      x: 0,
++      y: 0,
++      top: 0,
++      left: 0,
++      right: 0,
++      bottom: 0,
++      width: 0,
++      height: 0,
++      toJSON() {},
++    }) as DOMRect;
++  for (const proto of [
++    Element.prototype,
++    Range.prototype,
++    Text.prototype,
++  ] as any[]) {
++    proto.getClientRects ??= empty;
++    proto.getBoundingClientRect ??= rect;
++  }
++});
++
++/*
++ * Dashed lists (formats/EnrichedDashedList.ts): a fourth list type, stored as
++ * <ul data-type="dash"> -- the form iOS and Android write.
++ */
++
++const DASH = '<html><ul data-type="dash"><li>a</li><li>b</li></ul></html>';
++const BULLET = '<html><ul><li>a</li><li>b</li></ul></html>';
++
++describe('EnrichedTextInput dashed lists', () => {
++  let container: HTMLDivElement;
++  let root: Root;
++  let lastState: OnChangeStateEvent | null;
++
++  beforeEach(() => {
++    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
++    container = document.createElement('div');
++    document.body.appendChild(container);
++    root = createRoot(container);
++    lastState = null;
++  });
++
++  afterEach(() => {
++    act(() => root.unmount());
++    container.remove();
++  });
++
++  async function mount(defaultValue: string) {
++    const ref = createRef<EnrichedTextInputInstance>();
++    act(() => {
++      root.render(
++        <EnrichedTextInput
++          ref={ref}
++          defaultValue={defaultValue}
++          onChangeState={(e) => {
++            lastState = e.nativeEvent;
++          }}
++        />
++      );
++    });
++    await settle();
++    return ref.current!;
++  }
++
++  const settle = () =>
++    act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
++
++  test.each([
++    ['flat', DASH],
++    [
++      'dashed under bulleted',
++      '<html><ul><li>a<ul data-type="dash"><li>b</li></ul></li></ul></html>',
++    ],
++    [
++      'bulleted under dashed',
++      '<html><ul data-type="dash"><li>a<ul><li>b</li></ul></li></ul></html>',
++    ],
++    [
++      'checklist under dashed',
++      '<html><ul data-type="dash"><li>a<ul data-type="checkbox"><li checked>b</li></ul></li></ul></html>',
++    ],
++    [
++      'dashed then bulleted, side by side',
++      '<html><ul data-type="dash"><li>a</li></ul><ul><li>b</li></ul></html>',
++    ],
++  ])('round-trips %s unchanged', async (_name, html) => {
++    const input = await mount(html);
++    expect(await input.getHTML()).toBe(html);
++  });
++
++  test('pretty-printed native HTML reads cleanly', async () => {
++    const input = await mount(
++      '<html>\n<ul data-type="dash">\n<li>a</li>\n<li>b</li>\n</ul>\n</html>'
++    );
++    expect(await input.getHTML()).toBe(DASH);
++  });
++
++  test('reports dashedList, not unorderedList, inside a dashed list', async () => {
++    const input = await mount(DASH);
++    act(() => input.setSelection(1, 1));
++    await settle();
++    expect(lastState?.dashedList.isActive).toBe(true);
++    expect(lastState?.unorderedList.isActive).toBe(false);
++  });
++
++  test('toggle makes a paragraph dashed, and toggling again removes it', async () => {
++    const input = await mount('<html><p>a</p></html>');
++    act(() => input.setSelection(1, 1));
++    await settle();
++    act(() => input.toggleDashedList());
++    await settle();
++    expect(await input.getHTML()).toBe(
++      '<html><ul data-type="dash"><li>a</li></ul></html>'
++    );
++    act(() => input.toggleDashedList());
++    await settle();
++    expect(await input.getHTML()).toBe('<html><p>a</p></html>');
++  });
++
++  test('switching a dashed list to bulleted converts it', async () => {
++    const input = await mount(DASH);
++    act(() => input.setSelection(1, 1));
++    await settle();
++    act(() => input.toggleUnorderedList());
++    await settle();
++    expect(await input.getHTML()).toBe(
++      '<html><ul><li>a</li></ul><ul data-type="dash"><li>b</li></ul></html>'
++    );
++  });
++
++  test('indent nests a dashed item inside its own kind', async () => {
++    const input = await mount(DASH);
++    act(() => input.setSelection(3, 3));
++    await settle();
++    act(() => input.indentList());
++    await settle();
++    expect(await input.getHTML()).toBe(
++      '<html><ul data-type="dash"><li>a<ul data-type="dash"><li>b</li></ul></li></ul></html>'
++    );
++    expect(lastState?.dashedList.depth).toBe(1);
++  });
++
++  test('bulleted lists are untouched', async () => {
++    const input = await mount(BULLET);
++    expect(await input.getHTML()).toBe(BULLET);
++  });
++});
+diff --git a/src/web/formats/EnrichedCheckboxItem.ts b/src/web/formats/EnrichedCheckboxItem.ts
+index 9eb542b2..df783139 100644
+--- a/src/web/formats/EnrichedCheckboxItem.ts
++++ b/src/web/formats/EnrichedCheckboxItem.ts
+@@ -6,6 +6,7 @@ import { listTabShortcuts } from './listNesting';
+ const CHECKBOX_LIST_WRAPPERS = [
+   'checkboxList',
+   'unorderedList',
++  'dashedList',
+   'orderedList',
+ ] as const;
+ 
+@@ -21,7 +22,7 @@ export const EnrichedCheckboxItem = TaskItem.extend({
+   },
+ 
+   // A paragraph, optionally followed by one nested list (listNesting.ts).
+-  content: 'paragraph (unorderedList | orderedList | checkboxList)?',
++  content: 'paragraph (unorderedList | dashedList | orderedList | checkboxList)?',
+ 
+   addKeyboardShortcuts() {
+     return {
+diff --git a/src/web/formats/EnrichedDashedList.ts b/src/web/formats/EnrichedDashedList.ts
+new file mode 100644
+index 00000000..1d3d4776
+--- /dev/null
++++ b/src/web/formats/EnrichedDashedList.ts
+@@ -0,0 +1,69 @@
++import { type CommandProps, mergeAttributes } from '@tiptap/core';
++import { BulletList } from '@tiptap/extension-list';
++
++import { applyWrappingListToSelection } from './applyWrappingListToSelection';
++import { withPreservedAlignment } from './formatRules';
++
++declare module '@tiptap/core' {
++  interface Commands<ReturnType> {
++    dashedList: {
++      toggleDashedList: () => ReturnType;
++    };
++  }
++}
++
++/*
++ * A bulleted list drawn with dashes -- Apple Notes' "Dashed List".
++ *
++ * Its own node type rather than an attribute on `unorderedList`, the way
++ * checklists are: Enter, merging adjacent lists, toggling and nesting all ask
++ * "same kind of list?" by node type, so a separate type gets every one of
++ * those right for free. Stored as `<ul data-type="dash">` on every platform.
++ */
++export const EnrichedDashedList = BulletList.extend({
++  name: 'dashedList',
++
++  parseHTML() {
++    // Above the plain `ul` rule of `unorderedList`, which would also match.
++    return [{ tag: 'ul[data-type="dash"]', priority: 51 }];
++  },
++
++  renderHTML({ HTMLAttributes }) {
++    return [
++      'ul',
++      mergeAttributes(this.options.HTMLAttributes, HTMLAttributes, {
++        'data-type': 'dash',
++      }),
++      0,
++    ];
++  },
++
++  addInputRules() {
++    return [];
++  },
++
++  addKeyboardShortcuts() {
++    return {};
++  },
++
++  addCommands() {
++    return {
++      toggleDashedList:
++        () =>
++        ({ editor, chain }: CommandProps) => {
++          if (editor.isActive('dashedList')) {
++            return withPreservedAlignment(editor, chain(), (c) =>
++              c.clearNodes().setParagraph()
++            );
++          }
++
++          return applyWrappingListToSelection(
++            editor,
++            chain,
++            'dashedList',
++            'listItem'
++          );
++        },
++    };
++  },
++});
+diff --git a/src/web/formats/EnrichedListItem.ts b/src/web/formats/EnrichedListItem.ts
+index 0ba29df8..3de61d99 100644
+--- a/src/web/formats/EnrichedListItem.ts
++++ b/src/web/formats/EnrichedListItem.ts
+@@ -3,11 +3,11 @@ import { ListItem } from '@tiptap/extension-list';
+ import { listBackspace, listEnter } from './listKeyboard';
+ import { listTabShortcuts } from './listNesting';
+ 
+-const LIST_WRAPPERS = ['unorderedList', 'orderedList'] as const;
++const LIST_WRAPPERS = ['unorderedList', 'dashedList', 'orderedList'] as const;
+ 
+ export const EnrichedListItem = ListItem.extend({
+   // A paragraph, optionally followed by one nested list (listNesting.ts).
+-  content: 'paragraph (unorderedList | orderedList | checkboxList)?',
++  content: 'paragraph (unorderedList | dashedList | orderedList | checkboxList)?',
+ 
+   addKeyboardShortcuts() {
+     return {
+diff --git a/src/web/formats/EnrichedTextAlign.ts b/src/web/formats/EnrichedTextAlign.ts
+index be4f396a..1b043194 100644
+--- a/src/web/formats/EnrichedTextAlign.ts
++++ b/src/web/formats/EnrichedTextAlign.ts
+@@ -20,7 +20,7 @@ export const EnrichedTextAlign = TextAlign.extend({
+         for (let depth = $from.depth; depth > 0; depth--) {
+           const node = $from.node(depth);
+           if (
+-            ['orderedList', 'unorderedList', 'checkboxList'].includes(
++            ['orderedList', 'unorderedList', 'dashedList', 'checkboxList'].includes(
+               node.type.name
+             )
+           ) {
+@@ -81,6 +81,7 @@ export const EnrichedTextAlign = TextAlign.extend({
+     'heading',
+     'orderedList',
+     'unorderedList',
++    'dashedList',
+     'checkboxList',
+   ],
+   defaultAlignment: null,
+diff --git a/src/web/formats/formatRules.ts b/src/web/formats/formatRules.ts
+index ae581ccd..44099a8d 100644
+--- a/src/web/formats/formatRules.ts
++++ b/src/web/formats/formatRules.ts
+@@ -10,6 +10,7 @@ export function isAnyParagraphFormatActive(editor: Editor): boolean {
+     HEADING_LEVELS.some((level) => editor.isActive('heading', { level })) ||
+     editor.isActive('orderedList') ||
+     editor.isActive('unorderedList') ||
++    editor.isActive('dashedList') ||
+     editor.isActive('checkboxList')
+   );
+ }
+diff --git a/src/web/formats/listNesting.ts b/src/web/formats/listNesting.ts
+index 453f6ba7..fb373167 100644
+--- a/src/web/formats/listNesting.ts
++++ b/src/web/formats/listNesting.ts
+@@ -17,6 +17,7 @@ import { withPreservedAlignment } from './formatRules';
+ 
+ export const LIST_NAMES = [
+   'unorderedList',
++  'dashedList',
+   'orderedList',
+   'checkboxList',
+ ] as const;
+diff --git a/src/web/normalization/htmlNormalizer.ts b/src/web/normalization/htmlNormalizer.ts
+index 0ec27d18..1c33e82b 100644
+--- a/src/web/normalization/htmlNormalizer.ts
++++ b/src/web/normalization/htmlNormalizer.ts
+@@ -316,7 +316,11 @@ function emitAttributes(el: Element, name: string): string {
+       );
+     case 'ul':
+       return (
+-        (isCheckboxList(el) ? ' data-type="checkbox"' : '') +
++        (isCheckboxList(el)
++          ? ' data-type="checkbox"'
++          : el.getAttribute('data-type') === 'dash'
++            ? ' data-type="dash"'
++            : '') +
+         emitAlignment(el, name)
+       );
+     case 'li':
+diff --git a/src/web/pmPlugins/MergeAdjacentSameKindBlocksPlugin.ts b/src/web/pmPlugins/MergeAdjacentSameKindBlocksPlugin.ts
+index 74b11f0e..767447b6 100644
+--- a/src/web/pmPlugins/MergeAdjacentSameKindBlocksPlugin.ts
++++ b/src/web/pmPlugins/MergeAdjacentSameKindBlocksPlugin.ts
+@@ -6,6 +6,7 @@ const MERGEABLE_TYPE_NAMES = new Set([
+   'blockquote',
+   'codeBlock',
+   'unorderedList',
++  'dashedList',
+   'orderedList',
+   'checkboxList',
+ ]);
+diff --git a/src/web/pmPlugins/TextShortcutsPlugin.ts b/src/web/pmPlugins/TextShortcutsPlugin.ts
+index 09e5b57c..e944058c 100644
+--- a/src/web/pmPlugins/TextShortcutsPlugin.ts
++++ b/src/web/pmPlugins/TextShortcutsPlugin.ts
+@@ -45,6 +45,7 @@ const TIPTAP_NAME: Record<TextShortcutStyle, string> = {
+   blockquote: 'blockquote',
+   codeblock: 'codeBlock',
+   unordered_list: 'unorderedList',
++  dashed_list: 'dashedList',
+   ordered_list: 'orderedList',
+   checkbox_list: 'checkboxList',
+   left: 'textAlign',
+@@ -73,6 +74,8 @@ function applyParagraphCommand(style: string, editor: Editor): boolean {
+       return editor.commands.toggleCodeBlock();
+     case 'unordered_list':
+       return editor.commands.toggleUnorderedList();
++    case 'dashed_list':
++      return editor.commands.toggleDashedList();
+     case 'ordered_list':
+       return editor.commands.toggleOrderedList();
+     case 'checkbox_list':
+diff --git a/src/web/tiptapWatchers/useOnChangeState.ts b/src/web/tiptapWatchers/useOnChangeState.ts
+index c894178f..082cf8c4 100644
+--- a/src/web/tiptapWatchers/useOnChangeState.ts
++++ b/src/web/tiptapWatchers/useOnChangeState.ts
+@@ -92,6 +92,10 @@ function buildState(
+       ...paragraphFormat(editor.isActive('unorderedList')),
+       depth: listDepth(editor.state, 'unorderedList'),
+     },
++    dashedList: {
++      ...paragraphFormat(editor.isActive('dashedList')),
++      depth: listDepth(editor.state, 'dashedList'),
++    },
+     checkboxList: {
+       ...paragraphFormat(editor.isActive('checkboxList')),
+       depth: listDepth(editor.state, 'checkboxList'),
+@@ -175,7 +179,7 @@ function hashState(state: OnChangeStateEvent): string {
+ 
+   // Depth on its own must also re-emit: indenting changes nothing else (the
+   // same reason iOS tracks _recentlyEmittedListDepths).
+-  const depthHash = `${state.unorderedList.depth},${state.orderedList.depth},${state.checkboxList.depth}`;
++  const depthHash = `${state.unorderedList.depth},${state.dashedList.depth},${state.orderedList.depth},${state.checkboxList.depth}`;
+ 
+   return `${formatHash}|${depthHash}|${state.alignment}|${state.customStyle.foregroundColor}|${state.customStyle.backgroundColor}|${state.customStyle.fontSize}|${state.customStyle.fontFamily}`;
+ }
+-- 
+2.54.0 (Apple Git-157)
+

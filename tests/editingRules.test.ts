@@ -39,8 +39,10 @@ describe('LIST_SHORTCUTS', () => {
     const triggers = LIST_SHORTCUTS.map((s) => s.trigger).sort();
     expect(triggers).toEqual(['* ', '- ', '1. ']);
   });
-  it('keeps the editor defaults it replaces', () => {
-    expect(LIST_SHORTCUTS.some((s) => s.trigger === '- ' && s.style === 'unordered_list')).toBe(true);
-    expect(LIST_SHORTCUTS.some((s) => s.trigger === '1. ' && s.style === 'ordered_list')).toBe(true);
+  it("maps them as Apple does: `- ` dashes, `* ` dots, `1. ` numbers", () => {
+    const style = (t: string) => LIST_SHORTCUTS.find((s) => s.trigger === t)?.style;
+    expect(style('- ')).toBe('dashed_list');
+    expect(style('* ')).toBe('unordered_list');
+    expect(style('1. ')).toBe('ordered_list');
   });
 });

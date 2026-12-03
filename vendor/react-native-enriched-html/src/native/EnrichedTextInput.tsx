@@ -253,6 +253,9 @@ export const EnrichedTextInput = ({
     toggleUnorderedList: () => {
       Commands.toggleUnorderedList(nullthrows(nativeRef.current));
     },
+    toggleDashedList: () => {
+      Commands.toggleDashedList(nullthrows(nativeRef.current));
+    },
     toggleCheckboxList: (checked: boolean) => {
       Commands.toggleCheckboxList(nullthrows(nativeRef.current), checked);
     },

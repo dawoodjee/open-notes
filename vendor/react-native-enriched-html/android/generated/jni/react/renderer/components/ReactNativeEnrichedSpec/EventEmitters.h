@@ -125,6 +125,13 @@ class EnrichedTextInputViewEventEmitter : public ViewEventEmitter {
     int depth;
     };
 
+  struct OnChangeStateDashedList {
+      bool isActive;
+    bool isConflicting;
+    bool isBlocking;
+    int depth;
+    };
+
   struct OnChangeStateLink {
       bool isActive;
     bool isConflicting;
@@ -173,6 +180,7 @@ class EnrichedTextInputViewEventEmitter : public ViewEventEmitter {
     OnChangeStateBlockQuote blockQuote;
     OnChangeStateOrderedList orderedList;
     OnChangeStateUnorderedList unorderedList;
+    OnChangeStateDashedList dashedList;
     OnChangeStateLink link;
     OnChangeStateImage image;
     OnChangeStateMention mention;
@@ -326,6 +334,13 @@ class EnrichedTextInputViewEventEmitter : public ViewEventEmitter {
     int depth;
     };
 
+  struct OnContextMenuItemPressStyleStateDashedList {
+      bool isActive;
+    bool isConflicting;
+    bool isBlocking;
+    int depth;
+    };
+
   struct OnContextMenuItemPressStyleStateLink {
       bool isActive;
     bool isConflicting;
@@ -374,6 +389,7 @@ class EnrichedTextInputViewEventEmitter : public ViewEventEmitter {
     OnContextMenuItemPressStyleStateBlockQuote blockQuote;
     OnContextMenuItemPressStyleStateOrderedList orderedList;
     OnContextMenuItemPressStyleStateUnorderedList unorderedList;
+    OnContextMenuItemPressStyleStateDashedList dashedList;
     OnContextMenuItemPressStyleStateLink link;
     OnContextMenuItemPressStyleStateImage image;
     OnContextMenuItemPressStyleStateMention mention;

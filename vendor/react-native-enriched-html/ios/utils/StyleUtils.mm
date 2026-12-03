@@ -16,42 +16,48 @@
     @([H1Style getType]) : @[
       @([H2Style getType]), @([H3Style getType]), @([H4Style getType]),
       @([H5Style getType]), @([H6Style getType]),
-      @([UnorderedListStyle getType]), @([OrderedListStyle getType]),
+      @([UnorderedListStyle getType]), @([DashedListStyle getType]),
+      @([OrderedListStyle getType]),
       @([BlockQuoteStyle getType]), @([CodeBlockStyle getType]),
       @([CheckboxListStyle getType])
     ],
     @([H2Style getType]) : @[
       @([H1Style getType]), @([H3Style getType]), @([H4Style getType]),
       @([H5Style getType]), @([H6Style getType]),
-      @([UnorderedListStyle getType]), @([OrderedListStyle getType]),
+      @([UnorderedListStyle getType]), @([DashedListStyle getType]),
+      @([OrderedListStyle getType]),
       @([BlockQuoteStyle getType]), @([CodeBlockStyle getType]),
       @([CheckboxListStyle getType])
     ],
     @([H3Style getType]) : @[
       @([H1Style getType]), @([H2Style getType]), @([H4Style getType]),
       @([H5Style getType]), @([H6Style getType]),
-      @([UnorderedListStyle getType]), @([OrderedListStyle getType]),
+      @([UnorderedListStyle getType]), @([DashedListStyle getType]),
+      @([OrderedListStyle getType]),
       @([BlockQuoteStyle getType]), @([CodeBlockStyle getType]),
       @([CheckboxListStyle getType])
     ],
     @([H4Style getType]) : @[
       @([H1Style getType]), @([H2Style getType]), @([H3Style getType]),
       @([H5Style getType]), @([H6Style getType]),
-      @([UnorderedListStyle getType]), @([OrderedListStyle getType]),
+      @([UnorderedListStyle getType]), @([DashedListStyle getType]),
+      @([OrderedListStyle getType]),
       @([BlockQuoteStyle getType]), @([CodeBlockStyle getType]),
       @([CheckboxListStyle getType])
     ],
     @([H5Style getType]) : @[
       @([H1Style getType]), @([H2Style getType]), @([H3Style getType]),
       @([H4Style getType]), @([H6Style getType]),
-      @([UnorderedListStyle getType]), @([OrderedListStyle getType]),
+      @([UnorderedListStyle getType]), @([DashedListStyle getType]),
+      @([OrderedListStyle getType]),
       @([BlockQuoteStyle getType]), @([CodeBlockStyle getType]),
       @([CheckboxListStyle getType])
     ],
     @([H6Style getType]) : @[
       @([H1Style getType]), @([H2Style getType]), @([H3Style getType]),
       @([H4Style getType]), @([H5Style getType]),
-      @([UnorderedListStyle getType]), @([OrderedListStyle getType]),
+      @([UnorderedListStyle getType]), @([DashedListStyle getType]),
+      @([OrderedListStyle getType]),
       @([BlockQuoteStyle getType]), @([CodeBlockStyle getType]),
       @([CheckboxListStyle getType])
     ],
@@ -59,25 +65,36 @@
       @([H1Style getType]), @([H2Style getType]), @([H3Style getType]),
       @([H4Style getType]), @([H5Style getType]), @([H6Style getType]),
       @([OrderedListStyle getType]), @([BlockQuoteStyle getType]),
-      @([CodeBlockStyle getType]), @([CheckboxListStyle getType])
+      @([CodeBlockStyle getType]), @([CheckboxListStyle getType]),
+      @([DashedListStyle getType])
+    ],
+    @([DashedListStyle getType]) : @[
+      @([H1Style getType]), @([H2Style getType]), @([H3Style getType]),
+      @([H4Style getType]), @([H5Style getType]), @([H6Style getType]),
+      @([OrderedListStyle getType]), @([BlockQuoteStyle getType]),
+      @([CodeBlockStyle getType]), @([CheckboxListStyle getType]),
+      @([UnorderedListStyle getType])
     ],
     @([OrderedListStyle getType]) : @[
       @([H1Style getType]), @([H2Style getType]), @([H3Style getType]),
       @([H4Style getType]), @([H5Style getType]), @([H6Style getType]),
-      @([UnorderedListStyle getType]), @([BlockQuoteStyle getType]),
-      @([CodeBlockStyle getType]), @([CheckboxListStyle getType])
+      @([UnorderedListStyle getType]), @([DashedListStyle getType]),
+      @([BlockQuoteStyle getType]), @([CodeBlockStyle getType]),
+      @([CheckboxListStyle getType])
     ],
     @([CheckboxListStyle getType]) : @[
       @([H1Style getType]), @([H2Style getType]), @([H3Style getType]),
       @([H4Style getType]), @([H5Style getType]), @([H6Style getType]),
-      @([UnorderedListStyle getType]), @([OrderedListStyle getType]),
+      @([UnorderedListStyle getType]), @([DashedListStyle getType]),
+      @([OrderedListStyle getType]),
       @([BlockQuoteStyle getType]), @([CodeBlockStyle getType])
     ],
     @([AlignmentStyle getType]) : @[],
     @([BlockQuoteStyle getType]) : @[
       @([H1Style getType]), @([H2Style getType]), @([H3Style getType]),
       @([H4Style getType]), @([H5Style getType]), @([H6Style getType]),
-      @([UnorderedListStyle getType]), @([OrderedListStyle getType]),
+      @([UnorderedListStyle getType]), @([DashedListStyle getType]),
+      @([OrderedListStyle getType]),
       @([CodeBlockStyle getType]), @([CheckboxListStyle getType])
     ],
     @([CodeBlockStyle getType]) : @[
@@ -85,7 +102,8 @@
       @([H4Style getType]), @([H5Style getType]), @([H6Style getType]),
       @([BoldStyle getType]), @([UnderlineStyle getType]),
       @([ItalicStyle getType]), @([StrikethroughStyle getType]),
-      @([UnorderedListStyle getType]), @([OrderedListStyle getType]),
+      @([UnorderedListStyle getType]), @([DashedListStyle getType]),
+      @([OrderedListStyle getType]),
       @([BlockQuoteStyle getType]), @([InlineCodeStyle getType]),
       @([MentionStyle getType]), @([LinkStyle getType]),
       @([CheckboxListStyle getType])
@@ -119,6 +137,7 @@
     @([H5Style getType]) : @[],
     @([H6Style getType]) : @[],
     @([UnorderedListStyle getType]) : @[],
+    @([DashedListStyle getType]) : @[],
     @([OrderedListStyle getType]) : @[],
     @([CheckboxListStyle getType]) : @[],
     @([AlignmentStyle getType]) : @[],
@@ -147,6 +166,7 @@
     [H6Style class],
     [CustomStyle class],
     [UnorderedListStyle class],
+    [DashedListStyle class],
     [OrderedListStyle class],
     [CheckboxListStyle class],
     [AlignmentStyle class],
@@ -171,6 +191,7 @@
     [EnrichedTextH6Style class],
     [EnrichedTextCustomStyle class],
     [EnrichedTextUnorderedListStyle class],
+    [EnrichedTextDashedListStyle class],
     [EnrichedTextOrderedListStyle class],
     [EnrichedTextCheckboxListStyle class],
     [EnrichedTextAlignmentStyle class],

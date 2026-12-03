@@ -144,21 +144,22 @@ function paragraph(children: HtmlNode[], ctx: Ctx): string {
 /**
  * Lists, nested by indentation.
  *
- * The editor itself only makes flat lists, but pre-11.5 bodies can hold nested
- * ones, and Markdown can represent nesting faithfully -- so it is written out
- * rather than flattened here. (Re-importing flattens it, because the editor
- * does; that is the editor's limit, not export's.)
+ * Nesting is written out by indentation, and since Stage 20 import keeps it
+ * too, because the vendored editor nests.
  */
 function renderList(list: HtmlElement, ctx: Ctx, depth: number): string {
   const isChecklist = list.attrs['data-type'] === 'checkbox' || list.attrs['data-type'] === 'taskList';
   const ordered = list.tag === 'ol';
+  // Apple's shortcuts, which import reads back the same way (markdownToHtml):
+  // a dashed list is `- `, a dotted one `* `. Checklists keep GFM's `- [ ] `.
+  const bullet = list.attrs['data-type'] === 'dash' ? '- ' : '* ';
   let n = ordered ? Number.parseInt(list.attrs.start ?? '1', 10) || 1 : 0;
   const indent = '  '.repeat(depth);
   const lines: string[] = [];
 
   for (const item of list.children) {
     if (item.type !== 'element') {
-      if (item.text.trim()) lines.push(indent + '- ' + escapeInline(item.text.trim()));
+      if (item.text.trim()) lines.push(indent + bullet + escapeInline(item.text.trim()));
       continue;
     }
     if (item.tag === 'ul' || item.tag === 'ol') {
@@ -175,7 +176,7 @@ function renderList(list: HtmlElement, ctx: Ctx, depth: number): string {
     }
 
     const checked = 'checked' in item.attrs || item.attrs['data-checked'] === 'true';
-    const marker = ordered ? `${n++}. ` : isChecklist ? (checked ? '- [x] ' : '- [ ] ') : '- ';
+    const marker = ordered ? `${n++}. ` : isChecklist ? (checked ? '- [x] ' : '- [ ] ') : bullet;
     // A list item's own text never needs block-start escaping: the marker
     // already occupies the start of the line.
     const text = renderInline(inline, ctx).trim().replace(/\n/g, ' ');

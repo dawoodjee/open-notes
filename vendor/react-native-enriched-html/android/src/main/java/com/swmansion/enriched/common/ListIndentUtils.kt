@@ -1,6 +1,7 @@
 package com.swmansion.enriched.common
 
 import com.swmansion.enriched.common.spans.EnrichedCheckboxListSpan
+import com.swmansion.enriched.common.spans.EnrichedDashedListSpan
 import com.swmansion.enriched.common.spans.EnrichedOrderedListSpan
 import com.swmansion.enriched.common.spans.EnrichedUnorderedListSpan
 import com.swmansion.enriched.textinput.spans.EnrichedSpans
@@ -14,6 +15,7 @@ object ListIndentUtils {
       EnrichedSpans.UNORDERED_LIST -> EnrichedUnorderedListSpan.levelIndent(enrichedStyle)
       EnrichedSpans.ORDERED_LIST -> EnrichedOrderedListSpan.levelIndent(enrichedStyle)
       EnrichedSpans.CHECKBOX_LIST -> EnrichedCheckboxListSpan.levelIndent(enrichedStyle)
+      EnrichedSpans.DASHED_LIST -> EnrichedDashedListSpan.levelIndent(enrichedStyle)
       else -> 0
     }
 

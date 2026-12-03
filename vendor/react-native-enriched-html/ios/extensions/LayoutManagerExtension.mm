@@ -358,8 +358,13 @@ static void const *kInputKey = &kInputKey;
       host.stylesDict[@([UnorderedListStyle getType])];
   OrderedListStyle *olStyle = host.stylesDict[@([OrderedListStyle getType])];
   CheckboxListStyle *cbStyle = host.stylesDict[@([CheckboxListStyle getType])];
+  DashedListStyle *dlStyle = host.stylesDict[@([DashedListStyle getType])];
 
   NSMutableArray *allLists = [[NSMutableArray alloc] init];
+
+  if (dlStyle != nullptr) {
+    [allLists addObjectsFromArray:[dlStyle all:visibleCharRange]];
+  }
 
   if (ulStyle != nullptr) {
     [allLists addObjectsFromArray:[ulStyle all:visibleCharRange]];
@@ -434,6 +439,14 @@ static void const *kInputKey = &kInputKey;
                                                  origin:origin
                                                usedRect:textUsedRect
                                                  indent:indent];
+
+                                     } else if ([markerFormat
+                                                    isEqualToString:
+                                                        @"EnrichedDashedList"]) {
+                                       [self drawDash:host
+                                               origin:origin
+                                             usedRect:textUsedRect
+                                               indent:indent];
 
                                      } else if ([markerFormat
                                                     hasPrefix:@"EnrichedChe"
@@ -606,6 +619,34 @@ static void const *kInputKey = &kInputKey;
     CGContextAddArc(context, bulletX, centerY, bulletSize / 2, 0, 2 * M_PI,
                     YES);
     CGContextFillPath(context);
+  }
+  CGContextRestoreGState(context);
+}
+
+// Vendored: the dashed list's marker. A bar 1.5x the bullet's width whose
+// right end sits where the bullet's does, so text lines up with a bulleted
+// list's; same colour, same vertical centre.
+- (void)drawDash:(id<EnrichedViewHost>)host
+          origin:(CGPoint)origin
+        usedRect:(CGRect)usedRect
+          indent:(CGFloat)indent {
+  CGFloat gapWidth = [host.config unorderedListGapWidth];
+  CGFloat bulletSize = [host.config unorderedListBulletSize];
+  CGFloat width = bulletSize * 1.5;
+  CGFloat height = MAX(1.5, bulletSize * 0.2);
+  CGFloat rightX = origin.x + indent - gapWidth;
+  CGFloat centerY = CGRectGetMidY(usedRect) + origin.y;
+
+  CGContextRef context = UIGraphicsGetCurrentContext();
+  CGContextSaveGState(context);
+  {
+    [[host.config unorderedListBulletColor] setFill];
+    UIBezierPath *bar = [UIBezierPath
+        bezierPathWithRoundedRect:CGRectMake(rightX - width,
+                                             centerY - height / 2, width,
+                                             height)
+                     cornerRadius:height / 2];
+    [bar fill];
   }
   CGContextRestoreGState(context);
 }

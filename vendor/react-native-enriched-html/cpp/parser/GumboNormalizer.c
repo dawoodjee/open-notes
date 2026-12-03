@@ -608,6 +608,12 @@ static void emit_attributes(GumboElement *el, const char *tag_name,
   } else if (strcmp(tag_name, "ul") == 0) {
     if (is_checkbox_list(el)) {
       buffer_append_str(out, " data-type=\"checkbox\"");
+    } else {
+      // Vendored: a dashed list (Apple Notes' "Dashed List") keeps its kind.
+      const char *dt = get_attr(el, "data-type");
+      if (dt && strcmp(dt, "dash") == 0) {
+        buffer_append_str(out, " data-type=\"dash\"");
+      }
     }
     emit_alignment(el, tag_name, out);
   } else if (strcmp(tag_name, "li") == 0) {

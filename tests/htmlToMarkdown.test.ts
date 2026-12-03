@@ -43,7 +43,7 @@ describe('htmlToMarkdown — every construct the editor stores', () => {
   });
 
   it('bullet and numbered lists', () => {
-    expect(md('<html><ul><li>one</li><li>two</li></ul></html>')).toBe('- one\n- two\n');
+    expect(md('<html><ul><li>one</li><li>two</li></ul></html>')).toBe('* one\n* two\n');
     expect(md('<html><ol><li>one</li><li>two</li></ol></html>')).toBe('1. one\n2. two\n');
   });
 
@@ -134,7 +134,12 @@ describe('htmlToMarkdown — legacy and malformed bodies degrade, never throw', 
   });
 
   it('nested lists are written nested, not flattened', () => {
-    expect(md('<ul><li>a<ul><li>b</li></ul></li></ul>')).toBe('- a\n  - b\n');
+    expect(md('<ul><li>a<ul><li>b</li></ul></li></ul>')).toBe('* a\n  * b\n');
+  });
+
+  it("dashed lists are `- `, dotted ones `* ` -- Apple's shortcuts, which import reads back", () => {
+    expect(md('<html><ul data-type="dash"><li>one</li><li>two</li></ul></html>')).toBe('- one\n- two\n');
+    expect(md('<ul><li>a<ul data-type="dash"><li>b</li></ul></li></ul>')).toBe('* a\n  - b\n');
   });
 
   it('an unknown tag keeps its text and is reported', () => {

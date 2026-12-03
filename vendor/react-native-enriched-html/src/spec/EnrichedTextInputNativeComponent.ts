@@ -103,6 +103,12 @@ export interface OnChangeStateEvent {
     isBlocking: boolean;
     depth: CodegenTypes.Int32;
   };
+  dashedList: {
+    isActive: boolean;
+    isConflicting: boolean;
+    isBlocking: boolean;
+    depth: CodegenTypes.Int32;
+  };
   link: {
     isActive: boolean;
     isConflicting: boolean;
@@ -263,6 +269,12 @@ export interface OnContextMenuItemPressEvent {
       depth: CodegenTypes.Int32;
     };
     unorderedList: {
+      isActive: boolean;
+      isConflicting: boolean;
+      isBlocking: boolean;
+      depth: CodegenTypes.Int32;
+    };
+    dashedList: {
       isActive: boolean;
       isConflicting: boolean;
       isBlocking: boolean;
@@ -470,6 +482,7 @@ interface NativeCommands {
   toggleBlockQuote: (viewRef: React.ElementRef<ComponentType>) => void;
   toggleOrderedList: (viewRef: React.ElementRef<ComponentType>) => void;
   toggleUnorderedList: (viewRef: React.ElementRef<ComponentType>) => void;
+  toggleDashedList: (viewRef: React.ElementRef<ComponentType>) => void;
   toggleCheckboxList: (
     viewRef: React.ElementRef<ComponentType>,
     checked: boolean
@@ -542,6 +555,7 @@ export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
     'toggleBlockQuote',
     'toggleOrderedList',
     'toggleUnorderedList',
+    'toggleDashedList',
     'toggleCheckboxList',
     'indentList',
     'outdentList',

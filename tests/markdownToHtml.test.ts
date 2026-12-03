@@ -29,7 +29,7 @@ describe('markdownToHtml — into the editor\'s own dialect', () => {
   });
 
   it('loose lists lose their <p> wrappers', () => {
-    expect(html('- a\n\n- b')).toBe('<html><ul><li>a</li><li>b</li></ul></html>');
+    expect(html('* a\n\n* b')).toBe('<html><ul><li>a</li><li>b</li></ul></html>');
   });
 
   it('empty Markdown is an empty body, not an empty paragraph', () => {
@@ -40,20 +40,46 @@ describe('markdownToHtml — into the editor\'s own dialect', () => {
 
 describe('markdownToHtml — nested lists (Stage 20)', () => {
   it('keep their nesting, in the form native stores', () => {
-    const r = markdownToHtml('- a\n  - b\n    - c\n- d');
+    const r = markdownToHtml('* a\n  * b\n    * c\n* d');
     expect(flat(r.html)).toBe('<html><ul><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li><li>d</li></ul></html>');
     expect(r.degraded).toEqual([]);
   });
 
   it('mix kinds per level: numbered under a bullet, a checklist under a numbered item', () => {
-    const r = markdownToHtml('- a\n  1. b\n     - [x] c');
+    const r = markdownToHtml('* a\n  1. b\n     - [x] c');
     expect(flat(r.html)).toBe(
       '<html><ul><li>a<ol><li>b<ul data-type="checkbox"><li checked>c</li></ul></li></ol></li></ul></html>'
     );
   });
 
   it('round-trip with the exporter', () => {
-    const md = '- a\n  - b\n- c\n';
+    const md = '* a\n  * b\n* c\n';
+    expect(htmlToMarkdown(markdownToHtml(md).html).markdown).toBe(md);
+  });
+});
+
+describe('markdownToHtml — dashed and dotted lists', () => {
+  it("`- ` is a dashed list; `* ` and `+ ` are dotted (Apple's shortcuts)", () => {
+    expect(html('- a\n- b')).toBe('<html><ul data-type="dash"><li>a</li><li>b</li></ul></html>');
+    expect(html('* a')).toBe('<html><ul><li>a</li></ul></html>');
+    expect(html('+ a')).toBe('<html><ul><li>a</li></ul></html>');
+  });
+
+  it('decided per level, nested either way round', () => {
+    expect(flat(markdownToHtml('* a\n  - b').html)).toBe(
+      '<html><ul><li>a<ul data-type="dash"><li>b</li></ul></li></ul></html>'
+    );
+    expect(flat(markdownToHtml('- a\n  * b').html)).toBe(
+      '<html><ul data-type="dash"><li>a<ul><li>b</li></ul></li></ul></html>'
+    );
+  });
+
+  it('a `- [ ]` task list is still a checklist, not a dashed list', () => {
+    expect(html('- [ ] a')).toBe('<html><ul data-type="checkbox"><li>a</li></ul></html>');
+  });
+
+  it('both kinds survive export then import', () => {
+    const md = '- a\n  * b\n- c\n';
     expect(htmlToMarkdown(markdownToHtml(md).html).markdown).toBe(md);
   });
 });
@@ -115,6 +141,7 @@ describe('ROUND TRIP — every stored construct, out to Markdown and back', () =
     '<html><p><b>b</b> <i>i</i> <u>u</u> <s>s</s> <code>c</code></p></html>',
     '<html><p><a href="https://example.com">sample text</a></p></html>',
     '<html><ul><li>one</li><li>two</li></ul></html>',
+    '<html><ul data-type="dash"><li>one</li><li>two</li></ul></html>',
     '<html><ol><li>one</li><li>two</li></ol></html>',
     '<html><ul data-type="checkbox"><li checked>done</li><li>todo</li></ul></html>',
     '<html><blockquote><p>a quote</p></blockquote></html>',

@@ -28,6 +28,7 @@ import com.swmansion.enriched.common.spans.EnrichedMentionSpan;
 import com.swmansion.enriched.common.spans.EnrichedOrderedListSpan;
 import com.swmansion.enriched.common.spans.EnrichedStrikeThroughSpan;
 import com.swmansion.enriched.common.spans.EnrichedUnderlineSpan;
+import com.swmansion.enriched.common.spans.EnrichedDashedListSpan;
 import com.swmansion.enriched.common.spans.EnrichedUnorderedListSpan;
 import com.swmansion.enriched.common.spans.interfaces.EnrichedBlockSpan;
 import com.swmansion.enriched.common.spans.interfaces.EnrichedInlineSpan;
@@ -175,6 +176,8 @@ public class EnrichedParser {
         return "ol";
       } else if (span instanceof EnrichedCheckboxListSpan) {
         return "ul data-type=\"checkbox\"";
+      } else if (span instanceof EnrichedDashedListSpan) {
+        return "ul data-type=\"dash\"";
       } else if (span instanceof EnrichedH1Span) {
         return "h1";
       } else if (span instanceof EnrichedH2Span) {
@@ -203,6 +206,8 @@ public class EnrichedParser {
             listTag = "ol";
           } else if (EnrichedSpans.CHECKBOX_LIST.equals(listStyle)) {
             listTag = "ul data-type=\"checkbox\"";
+          } else if (EnrichedSpans.DASHED_LIST.equals(listStyle)) {
+            listTag = "ul data-type=\"dash\"";
           } else {
             listTag = "ul";
           }
@@ -287,7 +292,8 @@ public class EnrichedParser {
         boolean isUlListItem = tag.equals("ul");
         boolean isOlListItem = tag.equals("ol");
         boolean isCheckboxListItem = tag.equals("ul data-type=\"checkbox\"");
-        boolean isList = isUlListItem || isOlListItem || isCheckboxListItem;
+        boolean isDashedListItem = tag.equals("ul data-type=\"dash\"");
+        boolean isList = isUlListItem || isOlListItem || isCheckboxListItem || isDashedListItem;
 
         List<String> ancestorTags =
             isList ? getAncestorListTags(paragraphStyles) : Collections.emptyList();
@@ -652,7 +658,9 @@ class HtmlToSpannedConverter<T> implements ContentHandler {
     } else if (tag.equalsIgnoreCase("ul")) {
       String dataType = attributes.getValue("", "data-type");
       String style =
-          "checkbox".equals(dataType) ? EnrichedSpans.CHECKBOX_LIST : EnrichedSpans.UNORDERED_LIST;
+          "checkbox".equals(dataType)
+              ? EnrichedSpans.CHECKBOX_LIST
+              : "dash".equals(dataType) ? EnrichedSpans.DASHED_LIST : EnrichedSpans.UNORDERED_LIST;
       startList(mSpannableStringBuilder, style, attributes);
     } else if (tag.equalsIgnoreCase("ol")) {
       startList(mSpannableStringBuilder, EnrichedSpans.ORDERED_LIST, attributes);
@@ -835,6 +843,8 @@ class HtmlToSpannedConverter<T> implements ContentHandler {
     } else if (EnrichedSpans.CHECKBOX_LIST.equals(list.style)) {
       String isChecked = attributes.getValue("", "checked");
       start(text, new ListItem("checked", 0, "checked".equals(isChecked), ancestorStyles));
+    } else if (EnrichedSpans.DASHED_LIST.equals(list.style)) {
+      start(text, new ListItem("dashed", 0, false, ancestorStyles));
     } else {
       start(text, new ListItem("unordered", 0, false, ancestorStyles));
     }
@@ -859,6 +869,9 @@ class HtmlToSpannedConverter<T> implements ContentHandler {
       } else if (l.mType.equals("checked")) {
         setParagraphSpanFromMark(
             text, l, spanFactory.createCheckboxListSpan(l.mChecked, style, l.mAncestorStyles));
+      } else if (l.mType.equals("dashed")) {
+        setParagraphSpanFromMark(
+            text, l, spanFactory.createDashedListSpan(style, l.mAncestorStyles));
       } else {
         setParagraphSpanFromMark(
             text, l, spanFactory.createUnorderedListSpan(style, l.mAncestorStyles));

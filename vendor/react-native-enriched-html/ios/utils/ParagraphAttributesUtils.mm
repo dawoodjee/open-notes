@@ -343,7 +343,7 @@
 
   NSArray<NSNumber *> *listTypes = @[
     @([UnorderedListStyle getType]), @([OrderedListStyle getType]),
-    @([CheckboxListStyle getType])
+    @([CheckboxListStyle getType]), @([DashedListStyle getType])
   ];
   for (NSNumber *type in listTypes) {
     StyleBase *style = typedInput->stylesDict[type];

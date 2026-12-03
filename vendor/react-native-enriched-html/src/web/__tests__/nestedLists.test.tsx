@@ -113,6 +113,34 @@ describe('EnrichedTextInput nested lists', () => {
     expect(await input.getHTML()).toBe(html);
   });
 
+  test.each([
+    [
+      'bullets',
+      '<html>\n<ul>\n<li>xxx<ul>\n<li>hello</li>\n</ul>\n</li>\n</ul>\n<p>after</p>\n</html>',
+      '<html><ul><li>xxx<ul><li>hello</li></ul></li></ul><p>after</p></html>',
+    ],
+    [
+      'checklist under numbered',
+      '<html>\n<ol>\n<li>one<ul data-type="checkbox">\n<li checked>done</li>\n</ul>\n</li>\n<li>two</li>\n</ol>\n</html>',
+      '<html><ol><li>one<ul data-type="checkbox"><li checked>done</li></ul></li><li>two</li></ol></html>',
+    ],
+  ])(
+    'pretty-printed native HTML (%s): no stray space after the parent text',
+    async (_name, html, expected) => {
+      // Native writes a line break after a nested list inside its item. The
+      // schema allows nothing there, so it used to land in the parent
+      // paragraph as a trailing space: "xxx" -> "xxx ".
+      const input = await mount(html);
+      expect(await input.getHTML()).toBe(expected);
+    }
+  );
+
+  test('a typed trailing space before a nested list is content, and kept', async () => {
+    const html = '<html><ul><li>a <ul><li>b</li></ul></li></ul></html>';
+    const input = await mount(html);
+    expect(await input.getHTML()).toBe(html);
+  });
+
   test('flat lists are untouched: same output as before nesting existed', async () => {
     const html =
       '<html><ul><li>a</li><li>b</li></ul><ol><li>c</li></ol><ul data-type="checkbox"><li checked>d</li><li>e</li></ul></html>';

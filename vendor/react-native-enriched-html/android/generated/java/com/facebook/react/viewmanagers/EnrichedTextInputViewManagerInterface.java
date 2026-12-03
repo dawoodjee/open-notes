@@ -66,6 +66,7 @@ public interface EnrichedTextInputViewManagerInterface<T extends View> extends V
   void toggleBlockQuote(T view);
   void toggleOrderedList(T view);
   void toggleUnorderedList(T view);
+  void toggleDashedList(T view);
   void toggleCheckboxList(T view, boolean checked);
   void indentList(T view);
   void outdentList(T view);
