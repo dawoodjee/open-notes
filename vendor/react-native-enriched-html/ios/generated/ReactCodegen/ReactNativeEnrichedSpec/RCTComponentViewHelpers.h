@@ -33,6 +33,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)toggleBlockQuote;
 - (void)toggleOrderedList;
 - (void)toggleUnorderedList;
+- (void)toggleDashedList;
 - (void)toggleCheckboxList:(BOOL)checked;
 - (void)indentList;
 - (void)outdentList;
@@ -334,6 +335,20 @@ if ([commandName isEqualToString:@"toggleUnorderedList"]) {
   
 
   [componentView toggleUnorderedList];
+  return;
+}
+
+if ([commandName isEqualToString:@"toggleDashedList"]) {
+#if RCT_DEBUG
+  if ([args count] != 0) {
+    RCTLogError(@"%@ command %@ received %d arguments, expected %d.", @"EnrichedTextInputView", commandName, (int)[args count], 0);
+    return;
+  }
+#endif
+
+  
+
+  [componentView toggleDashedList];
   return;
 }
 

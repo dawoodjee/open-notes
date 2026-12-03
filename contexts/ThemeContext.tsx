@@ -3,15 +3,12 @@ import { Appearance, ColorSchemeName, Platform, useColorScheme } from 'react-nat
 import {
   getAppTheme,
   getAppearance,
-  getBulletStyle,
   setAppTheme as setAppThemeSetting,
   setAppearance as setAppearanceSetting,
-  setBulletStyle as setBulletStyleSetting,
 } from '@/lib/settings/appearanceSettings';
 import {
   APPEARANCE_KEY,
   APP_THEME_KEY as APP_THEME_SETTING_KEY,
-  BULLET_STYLE_KEY,
   subscribeToSettings,
 } from '@/lib/settings/syncedSettings';
 import * as SystemUI from 'expo-system-ui';
@@ -40,21 +37,6 @@ import { Layers, Sparkles, Square, Sunrise } from 'lucide-react-native';
  */
 
 export type ThemePreference = 'system' | 'light' | 'dark';
-
-/**
- * How an unordered list draws its markers.
- *
- * There is only ONE bullet-list node in the editor -- typing `- `, `+ ` or `* `
- * all produce the same `bulletList`, and so does the toolbar button. So this is
- * necessarily a document-wide choice rather than a per-list one. Storing the
- * marker per list would mean a new attribute on every <ul> in every note, and
- * TenTap can only hand JSON across the bridge to its prebuilt editor bundle --
- * a custom Tiptap extension would mean building and shipping our own bundle.
- *
- * Nothing about the note changes either way: the stored HTML stays plain
- * <ul><li>, and this only decides what gets painted beside it.
- */
-export type BulletStyle = 'dash' | 'dot';
 
 /**
  * A THEME is the app's whole visual identity: how chrome surfaces are painted
@@ -195,8 +177,6 @@ interface ThemeContextValue {
    *  unavoidable -- the WebView stylesheet, a status bar style. */
   scheme: 'light' | 'dark';
   setPreference: (next: ThemePreference) => Promise<void>;
-  bulletStyle: BulletStyle;
-  setBulletStyle: (next: BulletStyle) => Promise<void>;
   /** The visual identity. Independent of `preference` -- see AppTheme. */
   theme: AppTheme;
   setTheme: (next: AppTheme) => Promise<void>;
@@ -224,14 +204,13 @@ function toColorScheme(preference: ThemePreference): ColorSchemeName {
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [preference, setPreferenceState] = useState<ThemePreference>('system');
-  const [bulletStyle, setBulletStyleState] = useState<BulletStyle>('dash');
   const [theme, setThemeState] = useState<AppTheme>('flat');
   const [isReady, setIsReady] = useState(false);
   const deviceScheme = useColorScheme();
 
   useEffect(() => {
     void (async () => {
-      // All three now come from lib/settings, which reads the synced mirror and
+      // Both now come from lib/settings, which reads the synced mirror and
       // falls back to the pre-13c SecureStore key. The validation that used to
       // live here moved with them -- see appearanceSettings.ts.
       try {
@@ -239,11 +218,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       } catch {
         // A missing or unreadable preference is not worth failing a launch
         // over -- 'system' is a perfectly good answer.
-      }
-      try {
-        setBulletStyleState(await getBulletStyle());
-      } catch {
-        // Same reasoning: 'dash' is a perfectly good answer.
       }
       try {
         const known = await getAppTheme((v) =>
@@ -335,7 +309,6 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     return subscribeToSettings((changed) => {
       void (async () => {
         if (changed.includes(APPEARANCE_KEY)) setPreferenceState(await getAppearance());
-        if (changed.includes(BULLET_STYLE_KEY)) setBulletStyleState(await getBulletStyle());
         if (changed.includes(APP_THEME_SETTING_KEY)) {
           const known = await getAppTheme((v) =>
             APP_THEMES.some((t) => t.value === v && t.available)
@@ -372,18 +345,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const setBulletStyle = useCallback(async (next: BulletStyle) => {
-    setBulletStyleState(next);
-    try {
-      await setBulletStyleSetting(next);
-    } catch {
-      // The choice still applies for this launch; only persistence failed.
-    }
-  }, []);
-
   return (
     <ThemeContext.Provider
-      value={{ preference, scheme, setPreference, bulletStyle, setBulletStyle, theme, setTheme, isReady }}
+      value={{ preference, scheme, setPreference, theme, setTheme, isReady }}
     >
       {children}
     </ThemeContext.Provider>

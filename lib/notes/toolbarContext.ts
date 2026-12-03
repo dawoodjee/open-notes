@@ -53,9 +53,8 @@ export type ToolKey =
    *  desktop panel derives it, and running it clears whatever is active. */
   | 'body'
   | 'bulletList'
-  /** A bulleted list drawn with dashes. The app stores a bullet-style
-   *  preference already, but nothing yet applies it to the editor, so this is
-   *  a distinct action the editor cannot perform. */
+  /** A bulleted list drawn with dashes -- Apple's "Dashed List", its own list
+   *  kind in the vendored editor (`<ul data-type="dash">`). */
   | 'dashedList'
   | 'numberedList'
   | 'checklist'
@@ -78,17 +77,11 @@ export type ToolKey =
  * hidden so the bar's layout is final now and does not shift the day the
  * native editor gains them -- Adam's call, 2026-08-22. See the Decisions Log.
  *
- * `indent`/`outdent` were on this list until Stage 20, when the vendored
- * editor (vendor/react-native-enriched-html) gained nested lists.
+ * `indent`/`outdent` left this list in Stage 20, when the vendored editor
+ * (vendor/react-native-enriched-html) gained nested lists, and `dashedList`
+ * after it, when the same editor gained a dashed list kind.
  */
-export const UNSUPPORTED: readonly ToolKey[] = [
-  'table',
-  // Rendered by the desktop panel, disabled: `react-native-enriched-html` has
-  // one bulleted list. The stored bullet-style preference (Settings ->
-  // Appearance) is not yet wired to the editor, so there is no second list
-  // style to switch to.
-  'dashedList',
-] as const;
+export const UNSUPPORTED: readonly ToolKey[] = ['table'] as const;
 
 export function isSupported(key: ToolKey): boolean {
   return !UNSUPPORTED.includes(key);

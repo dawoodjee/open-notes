@@ -1228,6 +1228,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
            .h5 = GET_STYLE_STATE([H5Style getType]),
            .h6 = GET_STYLE_STATE([H6Style getType]),
            .unorderedList = GET_LIST_STYLE_STATE([UnorderedListStyle getType]),
+           .dashedList = GET_LIST_STYLE_STATE([DashedListStyle getType]),
            .orderedList = GET_LIST_STYLE_STATE([OrderedListStyle getType]),
            .blockQuote = GET_STYLE_STATE([BlockQuoteStyle getType]),
            .codeBlock = GET_STYLE_STATE([CodeBlockStyle getType]),
@@ -1379,6 +1380,8 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     [self toggleRegularStyle:[H6Style getType]];
   } else if ([commandName isEqualToString:@"toggleUnorderedList"]) {
     [self toggleRegularStyle:[UnorderedListStyle getType]];
+  } else if ([commandName isEqualToString:@"toggleDashedList"]) {
+    [self toggleRegularStyle:[DashedListStyle getType]];
   } else if ([commandName isEqualToString:@"toggleOrderedList"]) {
     [self toggleRegularStyle:[OrderedListStyle getType]];
   } else if ([commandName isEqualToString:@"toggleCheckboxList"]) {
@@ -1714,9 +1717,13 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   UnorderedListStyle *ulStyle = stylesDict[@([UnorderedListStyle getType])];
   OrderedListStyle *olStyle = stylesDict[@([OrderedListStyle getType])];
   CheckboxListStyle *cbStyle = stylesDict[@([CheckboxListStyle getType])];
+  DashedListStyle *dlStyle = stylesDict[@([DashedListStyle getType])];
 
   if ([ulStyle detect:range]) {
     return ulStyle;
+  }
+  if ([dlStyle detect:range]) {
+    return dlStyle;
   }
   if ([olStyle detect:range]) {
     return olStyle;
@@ -2145,6 +2152,7 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
              .orderedList = GET_LIST_STYLE_STATE([OrderedListStyle getType]),
              .unorderedList =
                  GET_LIST_STYLE_STATE([UnorderedListStyle getType]),
+             .dashedList = GET_LIST_STYLE_STATE([DashedListStyle getType]),
              .link = GET_STYLE_STATE([LinkStyle getType]),
              .image = GET_STYLE_STATE([ImageStyle getType]),
              .mention = GET_STYLE_STATE([MentionStyle getType]),

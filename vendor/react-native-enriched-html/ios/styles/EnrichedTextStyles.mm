@@ -45,6 +45,9 @@
 @implementation EnrichedTextUnorderedListStyle
 @end
 
+@implementation EnrichedTextDashedListStyle
+@end
+
 @implementation EnrichedTextOrderedListStyle
 @end
 

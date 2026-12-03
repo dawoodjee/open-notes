@@ -49,6 +49,7 @@ typedef struct {
       @"blockquote" : @(BlockQuote),
       @"codeblock" : @(CodeBlock),
       @"unordered_list" : @(UnorderedList),
+      @"dashed_list" : @(DashedList),
       @"ordered_list" : @(OrderedList),
       @"checkbox_list" : @(CheckboxList),
       @"left" : @(Alignment),

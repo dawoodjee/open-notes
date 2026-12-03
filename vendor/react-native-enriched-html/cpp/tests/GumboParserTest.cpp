@@ -877,3 +877,15 @@ TEST(GumboParserTest, NestedListsStayInsideTheirItem) {
                 "<ul data-type=\"checkbox\"><li checked>a<ul data-type=\"checkbox\"><li>b</li></ul></li></ul>"),
             "<ul data-type=\"checkbox\"><li checked>a<ul data-type=\"checkbox\"><li>b</li></ul></li></ul>");
 }
+
+// Vendored: a dashed list keeps data-type="dash", nested or not; any other
+// data-type is still dropped.
+TEST(GumboParserTest, DashedListsKeepTheirKind) {
+  EXPECT_EQ(GumboParser::normalizeHtml("<ul data-type=\"dash\"><li>a</li></ul>"),
+            "<ul data-type=\"dash\"><li>a</li></ul>");
+  EXPECT_EQ(GumboParser::normalizeHtml(
+                "<ul><li>a<ul data-type=\"dash\"><li>b</li></ul></li></ul>"),
+            "<ul><li>a<ul data-type=\"dash\"><li>b</li></ul></li></ul>");
+  EXPECT_EQ(GumboParser::normalizeHtml("<ul data-type=\"other\"><li>a</li></ul>"),
+            "<ul><li>a</li></ul>");
+}

@@ -17,6 +17,7 @@ import { withPreservedAlignment } from './formatRules';
 
 export const LIST_NAMES = [
   'unorderedList',
+  'dashedList',
   'orderedList',
   'checkboxList',
 ] as const;

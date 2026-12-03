@@ -165,6 +165,8 @@ const RUN: Partial<Record<ToolKey, (r: EnrichedTextInputInstance) => void>> = {
   // the whole implementation. Which one that is comes from the caller's state,
   // so this needs the caret's state and is handled in `runTool`, not here.
   bulletList: (r) => r.toggleUnorderedList(),
+  // Apple's "Dashed List": its own list kind, stored as <ul data-type="dash">.
+  dashedList: (r) => r.toggleDashedList(),
   numberedList: (r) => r.toggleOrderedList(),
   // `checked` is required, and false is the only sensible default: a fresh
   // checklist whose items arrive pre-ticked is a to-do list already done.
@@ -194,6 +196,7 @@ const STATE_KEY: Partial<Record<ToolKey, StyleKey>> = {
   heading2: 'h2',
   heading3: 'h3',
   bulletList: 'unorderedList',
+  dashedList: 'dashedList',
   numberedList: 'orderedList',
   checklist: 'checkboxList',
   blockquote: 'blockQuote',
@@ -538,6 +541,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
    */
   const onListItem =
     isActive(styleState, 'unorderedList') ||
+    isActive(styleState, 'dashedList') ||
     isActive(styleState, 'orderedList') ||
     isActive(styleState, 'checkboxList');
 
@@ -567,6 +571,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   /** How deep the caret's list item is nested: 0 is top level. */
   const listDepth = Math.max(
     styleState?.unorderedList?.depth ?? 0,
+    styleState?.dashedList?.depth ?? 0,
     styleState?.orderedList?.depth ?? 0,
     styleState?.checkboxList?.depth ?? 0
   );

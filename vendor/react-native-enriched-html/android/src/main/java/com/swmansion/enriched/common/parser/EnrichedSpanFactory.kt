@@ -20,6 +20,7 @@ import com.swmansion.enriched.common.spans.EnrichedMentionSpan
 import com.swmansion.enriched.common.spans.EnrichedOrderedListSpan
 import com.swmansion.enriched.common.spans.EnrichedStrikeThroughSpan
 import com.swmansion.enriched.common.spans.EnrichedUnderlineSpan
+import com.swmansion.enriched.common.spans.EnrichedDashedListSpan
 import com.swmansion.enriched.common.spans.EnrichedUnorderedListSpan
 
 interface EnrichedSpanFactory<T> {
@@ -76,6 +77,11 @@ interface EnrichedSpanFactory<T> {
     style: T,
     ancestorListStyles: List<String> = emptyList(),
   ): EnrichedUnorderedListSpan
+
+  fun createDashedListSpan(
+    style: T,
+    ancestorListStyles: List<String> = emptyList(),
+  ): EnrichedDashedListSpan
 
   fun createCheckboxListSpan(
     isChecked: Boolean,

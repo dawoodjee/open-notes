@@ -57,6 +57,14 @@ describe('paragraphStyleToggles', () => {
     ]);
   });
 
+  it('Bulleted to Dashed is a swap between two list kinds', () => {
+    expect(activeParagraphStyle({ dashedList: true })).toBe('dashedList');
+    expect(paragraphStyleToggles({ bulletList: true }, 'dashedList')).toEqual([
+      'bulletList',
+      'dashedList',
+    ]);
+  });
+
   it('re-selecting the active style turns it off, landing on Body', () => {
     expect(paragraphStyleToggles({ heading: true }, 'heading')).toEqual(['heading']);
     // ...and the result of that is Body, which closes the loop.

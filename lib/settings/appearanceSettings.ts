@@ -2,7 +2,6 @@ import * as SecureStore from '@/lib/crypto/secureStorage';
 import {
   APPEARANCE_KEY,
   APP_THEME_KEY,
-  BULLET_STYLE_KEY,
   readSetting,
   writeSetting,
 } from './syncedSettings';
@@ -10,7 +9,7 @@ import { resolveSetting } from './resolveSetting';
 /**
  * Straight from the pure module, NOT via syncedSettings' re-export.
  *
- * The re-export reads identically and broke at runtime: these three constants
+ * The re-export reads identically and broke at runtime: these constants
  * are evaluated at MODULE SCOPE, and with the indirection `LEGACY_KEY` was
  * still undefined when this module initialised, so the app threw
  * `TypeError: Cannot convert undefined value to object` before any of it ran.
@@ -20,8 +19,10 @@ import { resolveSetting } from './resolveSetting';
 import { LEGACY_KEY } from './settingKeys';
 
 /**
- * Appearance, app theme and bullet style, as account settings rather than
- * device ones (Stage 13c).
+ * Appearance and app theme, as account settings rather than device ones
+ * (Stage 13c). Bullet style was the third until dashed lists became a per-list
+ * kind in the editor (Stage 20 follow-up); its row in the settings table is
+ * simply no longer read.
  *
  * ── WHY THESE NEED THE SAME MIRROR TRICK AS THE LOCK ──────────────────────
  *
@@ -35,22 +36,17 @@ import { LEGACY_KEY } from './settingKeys';
  * ── THE LEGACY KEYS, WHICH ARE NOT THE NEW ONES ───────────────────────────
  *
  * These have been stored since Stage 9 under `notes.appearance.v1`,
- * `notes.theme.v1` and `notes.bulletStyle.v1`, as BARE STRINGS. The synced
+ * and `notes.theme.v1`, as BARE STRINGS. The synced
  * mirror namespaces its keys (`notes.settings.` + key) and JSON-encodes values,
  * so the new mirror entry is a different key holding a differently-shaped
  * value. Reading the old key when the new one is empty is what stops every
- * existing device silently reverting to system/flat/dash on upgrade.
- *
- * Note `bulletStyle` -> `bulletstyle.v1`: the migration constrains keys to
- * lowercase, and a camelCase key would be accepted locally and rejected on
- * upload, where the failure jams the sync queue rather than surfacing.
+ * existing device silently reverting to system/flat on upgrade.
  */
 
 // One source of truth, in syncedSettings.ts -- adoption needs the same map,
 // and two lists would drift silently. See the note there.
 const LEGACY_APPEARANCE = LEGACY_KEY[APPEARANCE_KEY];
 const LEGACY_APP_THEME = LEGACY_KEY[APP_THEME_KEY];
-const LEGACY_BULLET_STYLE = LEGACY_KEY[BULLET_STYLE_KEY];
 
 /**
  * Mirror first, then the pre-13c key, then the default.
@@ -74,11 +70,9 @@ async function read<T extends string>(
 }
 
 export type Appearance = 'light' | 'dark' | 'system';
-export type BulletStyle = 'dash' | 'dot';
 
 const isAppearance = (v: string): v is Appearance =>
   v === 'light' || v === 'dark' || v === 'system';
-const isBulletStyle = (v: string): v is BulletStyle => v === 'dash' || v === 'dot';
 
 export function getAppearance(): Promise<Appearance> {
   return read(APPEARANCE_KEY, LEGACY_APPEARANCE, isAppearance, 'system');
@@ -86,14 +80,6 @@ export function getAppearance(): Promise<Appearance> {
 
 export function setAppearance(value: Appearance): Promise<void> {
   return writeSetting(APPEARANCE_KEY, value);
-}
-
-export function getBulletStyle(): Promise<BulletStyle> {
-  return read(BULLET_STYLE_KEY, LEGACY_BULLET_STYLE, isBulletStyle, 'dash');
-}
-
-export function setBulletStyle(value: BulletStyle): Promise<void> {
-  return writeSetting(BULLET_STYLE_KEY, value);
 }
 
 /**

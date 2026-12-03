@@ -6,6 +6,7 @@ const MERGEABLE_TYPE_NAMES = new Set([
   'blockquote',
   'codeBlock',
   'unorderedList',
+  'dashedList',
   'orderedList',
   'checkboxList',
 ]);

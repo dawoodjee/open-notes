@@ -201,7 +201,8 @@
   CGFloat total = 0;
   for (NSTextList *entry in chain) {
     NSString *format = entry.markerFormat;
-    if ([format isEqualToString:@"EnrichedUnorderedList"]) {
+    if ([format isEqualToString:@"EnrichedUnorderedList"] ||
+        [format isEqualToString:@"EnrichedDashedList"]) {
       total += [self.host.config unorderedListMarginLeft] +
                [self.host.config unorderedListGapWidth];
     } else if ([format isEqualToString:@"EnrichedOrderedList"]) {

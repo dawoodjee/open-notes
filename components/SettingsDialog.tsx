@@ -104,7 +104,7 @@ export default function SettingsDialog({ isOpen, onClose }: SettingsDialogProps)
    */
   const { lockSettings, updateLockSettings } = useVault();
   const install = useInstallPrompt();
-  const { preference, setPreference, bulletStyle, setBulletStyle, theme, setTheme } = useTheme();
+  const { preference, setPreference, theme, setTheme } = useTheme();
 
   // Four fifths of the WINDOW, in points. See the detent note below.
   const sheetHeight = useWindowDimensions().height * 0.8;
@@ -232,10 +232,8 @@ export default function SettingsDialog({ isOpen, onClose }: SettingsDialogProps)
             onBack={() => setView('root')}
             preference={preference}
             setPreference={setPreference}
-            bulletStyle={bulletStyle}
             theme={theme}
             setTheme={setTheme}
-            setBulletStyle={setBulletStyle}
           />
         ) : (
           <AdvancedView onBack={() => setView('root')} />

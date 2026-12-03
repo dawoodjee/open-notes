@@ -93,7 +93,8 @@ describe('toolbarOrder — invariants across every context', () => {
     // The desktop panel's own rows go through the same isSupported() gate, so
     // they have to be part of the vocabulary even though no bar shows them.
     expect(isSupported('heading2')).toBe(true);
-    expect(isSupported('dashedList')).toBe(false);
+    // Dashed List left UNSUPPORTED when the vendored editor gained it.
+    expect(isSupported('dashedList')).toBe(true);
     expect(toolbarOrder(PLAIN).includes('heading2')).toBe(false);
   });
 

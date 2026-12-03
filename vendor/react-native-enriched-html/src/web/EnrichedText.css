@@ -179,7 +179,9 @@
 
 /* Zero-width space to correctly display empty list elements */
 .eti-editor ul:not([data-type]) > li > p:empty::after,
+.eti-editor ul[data-type='dash'] > li > p:empty::after,
 .et-view ul:not([data-type]) > li > p:empty::after,
+.et-view ul[data-type='dash'] > li > p:empty::after,
 .eti-editor ol > li > p:empty::after,
 .et-view ol > li > p:empty::after,
 .eti-editor ul[data-type='checkboxList'] > li > div:empty::after,
@@ -188,7 +190,9 @@
 }
 
 .eti-editor ul:not([data-type]),
-.et-view ul:not([data-type]) {
+.eti-editor ul[data-type='dash'],
+.et-view ul:not([data-type]) ,
+.et-view ul[data-type='dash'] {
   margin: 0;
   list-style: none;
   padding-left: calc(
@@ -199,14 +203,18 @@
 }
 
 .eti-editor ul:not([data-type]) > li,
-.et-view ul:not([data-type]) > li {
+.eti-editor ul[data-type='dash'] > li,
+.et-view ul:not([data-type]) > li ,
+.et-view ul[data-type='dash'] > li {
   margin: 0;
   display: flex;
   align-items: baseline;
 }
 
 .eti-editor ul:not([data-type]) > li::before,
-.et-view ul:not([data-type]) > li::before {
+.eti-editor ul[data-type='dash'] > li::before,
+.et-view ul:not([data-type]) > li::before ,
+.et-view ul[data-type='dash'] > li::before {
   content: '';
   flex-shrink: 0;
   width: var(--et-ul-bullet-size, 8px);
@@ -219,6 +227,18 @@
 
   position: relative;
   top: calc(var(--et-ul-bullet-size, 8px) * 0.5 - 0.35em);
+}
+
+/* Dashed lists (`<ul data-type="dash">`): the bullet rules above, with the
+   dot drawn as a short bar. 1.5x the dot's width, borrowed from the gap so
+   the text column lines up with a bulleted list's. */
+.eti-editor ul[data-type='dash'] > li::before,
+.et-view ul[data-type='dash'] > li::before {
+  width: calc(var(--et-ul-bullet-size, 8px) * 1.5);
+  height: max(1.5px, calc(var(--et-ul-bullet-size, 8px) * 0.2));
+  border-radius: 1px;
+  margin-right: calc(var(--et-ul-gap-width, 16px) - var(--et-ul-bullet-size, 8px) * 0.5);
+  top: -0.3em;
 }
 
 .eti-editor ol,
@@ -258,7 +278,9 @@
 }
 
 .eti-editor ul:not([data-type]) > li > p,
+.eti-editor ul[data-type='dash'] > li > p,
 .et-view ul:not([data-type]) > li > p,
+.et-view ul[data-type='dash'] > li > p,
 .eti-editor ol > li > p,
 .et-view ol > li > p {
   display: block;

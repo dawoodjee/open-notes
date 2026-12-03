@@ -160,6 +160,14 @@ void EnrichedTextInputViewEventEmitter::onChangeState(OnChangeState event) const
   payload.setProperty(runtime, "unorderedList", unorderedList);
 }
 {
+  auto dashedList = jsi::Object(runtime);
+  dashedList.setProperty(runtime, "isActive", event.dashedList.isActive);
+  dashedList.setProperty(runtime, "isConflicting", event.dashedList.isConflicting);
+  dashedList.setProperty(runtime, "isBlocking", event.dashedList.isBlocking);
+  dashedList.setProperty(runtime, "depth", event.dashedList.depth);
+  payload.setProperty(runtime, "dashedList", dashedList);
+}
+{
   auto link = jsi::Object(runtime);
   link.setProperty(runtime, "isActive", event.link.isActive);
   link.setProperty(runtime, "isConflicting", event.link.isConflicting);
@@ -415,6 +423,14 @@ payload.setProperty(runtime, "selectionEnd", event.selectionEnd);
     unorderedList.setProperty(runtime, "isBlocking", event.styleState.unorderedList.isBlocking);
     unorderedList.setProperty(runtime, "depth", event.styleState.unorderedList.depth);
     styleState.setProperty(runtime, "unorderedList", unorderedList);
+  }
+  {
+    auto dashedList = jsi::Object(runtime);
+    dashedList.setProperty(runtime, "isActive", event.styleState.dashedList.isActive);
+    dashedList.setProperty(runtime, "isConflicting", event.styleState.dashedList.isConflicting);
+    dashedList.setProperty(runtime, "isBlocking", event.styleState.dashedList.isBlocking);
+    dashedList.setProperty(runtime, "depth", event.styleState.dashedList.depth);
+    styleState.setProperty(runtime, "dashedList", dashedList);
   }
   {
     auto link = jsi::Object(runtime);

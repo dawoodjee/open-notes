@@ -9,6 +9,7 @@ import {
   List,
   ListChecks,
   ListOrdered,
+  Minus,
   Quote,
   Strikethrough,
   Underline,
@@ -66,6 +67,7 @@ const MARKS: { key: ToolKey; icon: React.ComponentType<any>; label: string }[] =
 
 const LISTS: { key: ToolKey; icon: React.ComponentType<any>; label: string }[] = [
   { key: 'bulletList', icon: List, label: 'Bulleted list' },
+  { key: 'dashedList', icon: Minus, label: 'Dashed list' },
   { key: 'checklist', icon: ListChecks, label: 'Checklist' },
   { key: 'numberedList', icon: ListOrdered, label: 'Numbered list' },
 ];

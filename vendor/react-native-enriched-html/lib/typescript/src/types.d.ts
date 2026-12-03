@@ -221,7 +221,7 @@ export interface HtmlStyle {
         boxColor?: ColorValue;
     };
 }
-export type TextShortcutStyle = 'bold' | 'italic' | 'underline' | 'strikethrough' | 'inline_code' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'blockquote' | 'codeblock' | 'unordered_list' | 'ordered_list' | 'checkbox_list' | 'left' | 'center' | 'right' | 'justify';
+export type TextShortcutStyle = 'bold' | 'italic' | 'underline' | 'strikethrough' | 'inline_code' | 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6' | 'blockquote' | 'codeblock' | 'unordered_list' | 'dashed_list' | 'ordered_list' | 'checkbox_list' | 'left' | 'center' | 'right' | 'justify';
 /**
  * Defines a single text shortcut: a character sequence that, when typed is replaced by the corresponding paragraph or inline style.
  *
@@ -314,6 +314,12 @@ export interface OnChangeStateEvent {
         depth: number;
     };
     unorderedList: {
+        isActive: boolean;
+        isConflicting: boolean;
+        isBlocking: boolean;
+        depth: number;
+    };
+    dashedList: {
         isActive: boolean;
         isConflicting: boolean;
         isBlocking: boolean;
@@ -448,6 +454,11 @@ export interface EnrichedTextInputInstance {
      * focused paragraph.
      */
     toggleUnorderedList: () => void;
+    /**
+     * Toggles a dashed list (a bulleted list drawn with dashes, stored as
+     * `<ul data-type="dash">`) on the current selection or the focused paragraph.
+     */
+    toggleDashedList: () => void;
     /**
      * Toggles a checkbox (task) list on the current selection or the focused
      * paragraph. Pass `checked` as `true` to pre-check the inserted items.

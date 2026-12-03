@@ -6,6 +6,7 @@ import { listTabShortcuts } from './listNesting';
 const CHECKBOX_LIST_WRAPPERS = [
   'checkboxList',
   'unorderedList',
+  'dashedList',
   'orderedList',
 ] as const;
 
@@ -21,7 +22,7 @@ export const EnrichedCheckboxItem = TaskItem.extend({
   },
 
   // A paragraph, optionally followed by one nested list (listNesting.ts).
-  content: 'paragraph (unorderedList | orderedList | checkboxList)?',
+  content: 'paragraph (unorderedList | dashedList | orderedList | checkboxList)?',
 
   addKeyboardShortcuts() {
     return {

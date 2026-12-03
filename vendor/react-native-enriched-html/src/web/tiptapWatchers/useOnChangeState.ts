@@ -92,6 +92,10 @@ function buildState(
       ...paragraphFormat(editor.isActive('unorderedList')),
       depth: listDepth(editor.state, 'unorderedList'),
     },
+    dashedList: {
+      ...paragraphFormat(editor.isActive('dashedList')),
+      depth: listDepth(editor.state, 'dashedList'),
+    },
     checkboxList: {
       ...paragraphFormat(editor.isActive('checkboxList')),
       depth: listDepth(editor.state, 'checkboxList'),
@@ -175,7 +179,7 @@ function hashState(state: OnChangeStateEvent): string {
 
   // Depth on its own must also re-emit: indenting changes nothing else (the
   // same reason iOS tracks _recentlyEmittedListDepths).
-  const depthHash = `${state.unorderedList.depth},${state.orderedList.depth},${state.checkboxList.depth}`;
+  const depthHash = `${state.unorderedList.depth},${state.dashedList.depth},${state.orderedList.depth},${state.checkboxList.depth}`;
 
   return `${formatHash}|${depthHash}|${state.alignment}|${state.customStyle.foregroundColor}|${state.customStyle.backgroundColor}|${state.customStyle.fontSize}|${state.customStyle.fontFamily}`;
 }

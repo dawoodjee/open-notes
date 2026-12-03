@@ -128,7 +128,8 @@
   NSArray<StyleBase *> *listStyles = @[
     self.host.stylesDict[@([UnorderedListStyle getType])],
     self.host.stylesDict[@([OrderedListStyle getType])],
-    self.host.stylesDict[@([CheckboxListStyle getType])]
+    self.host.stylesDict[@([CheckboxListStyle getType])],
+    self.host.stylesDict[@([DashedListStyle getType])]
   ];
 
   NSRange expandedRange = range;

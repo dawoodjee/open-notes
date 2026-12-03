@@ -184,6 +184,9 @@ public class EnrichedTextInputViewManagerDelegate<T extends View, U extends Base
       case "toggleUnorderedList":
         mViewManager.toggleUnorderedList(view);
         break;
+      case "toggleDashedList":
+        mViewManager.toggleDashedList(view);
+        break;
       case "toggleCheckboxList":
         mViewManager.toggleCheckboxList(view, args.getBoolean(0));
         break;

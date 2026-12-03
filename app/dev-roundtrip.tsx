@@ -104,6 +104,12 @@ const FIXTURES: { id: string; body: string }[] = [
     id: 'fx-19-nested-mixed',
     body: '<html>\n<ol>\n<li>one<ul data-type="checkbox">\n<li checked>done</li>\n<li>todo</li>\n</ul>\n</li>\n<li>two</li>\n</ol>\n</html>',
   },
+  // Dashed lists (patch 0005): a dashed list holding a dotted one, then a
+  // dotted list holding a dashed one -- each kind must survive inside the other.
+  {
+    id: 'fx-20-dashed',
+    body: '<html>\n<ul data-type="dash">\n<li>dash<ul>\n<li>dot</li>\n</ul>\n</li>\n<li>dash two</li>\n</ul>\n<ul>\n<li>dot<ul data-type="dash">\n<li>dash</li>\n</ul>\n</li>\n</ul>\n</html>',
+  },
 ];
 
 export default function DevRoundtrip() {

@@ -48,11 +48,15 @@ class EnrichedSpanState(
     private set
   var checkboxListStart: Int? = null
     private set
+  var dashedListStart: Int? = null
+    private set
   var orderedListDepth: Int = 0
     private set
   var unorderedListDepth: Int = 0
     private set
   var checkboxListDepth: Int = 0
+    private set
+  var dashedListDepth: Int = 0
     private set
   var linkStart: Int? = null
     private set
@@ -145,6 +149,11 @@ class EnrichedSpanState(
     emitStateChangeEvent()
   }
 
+  fun setDashedListStart(start: Int?) {
+    this.dashedListStart = start
+    emitStateChangeEvent()
+  }
+
   fun setDepth(
     name: String,
     depth: Int,
@@ -153,6 +162,7 @@ class EnrichedSpanState(
       EnrichedSpans.ORDERED_LIST -> orderedListDepth = depth
       EnrichedSpans.UNORDERED_LIST -> unorderedListDepth = depth
       EnrichedSpans.CHECKBOX_LIST -> checkboxListDepth = depth
+      EnrichedSpans.DASHED_LIST -> dashedListDepth = depth
     }
   }
 
@@ -205,6 +215,7 @@ class EnrichedSpanState(
         EnrichedSpans.ORDERED_LIST -> orderedListStart
         EnrichedSpans.UNORDERED_LIST -> unorderedListStart
         EnrichedSpans.CHECKBOX_LIST -> checkboxListStart
+        EnrichedSpans.DASHED_LIST -> dashedListStart
         EnrichedSpans.LINK -> linkStart
         EnrichedSpans.IMAGE -> imageStart
         EnrichedSpans.MENTION -> mentionStart
@@ -235,6 +246,7 @@ class EnrichedSpanState(
       EnrichedSpans.ORDERED_LIST -> setOrderedListStart(start)
       EnrichedSpans.UNORDERED_LIST -> setUnorderedListStart(start)
       EnrichedSpans.CHECKBOX_LIST -> setCheckboxListStart(start)
+      EnrichedSpans.DASHED_LIST -> setDashedListStart(start)
       EnrichedSpans.LINK -> setLinkStart(start)
       EnrichedSpans.IMAGE -> setImageStart(start)
       EnrichedSpans.MENTION -> setMentionStart(start)
@@ -260,6 +272,7 @@ class EnrichedSpanState(
         if (orderedListStart != null) EnrichedSpans.ORDERED_LIST else null,
         if (unorderedListStart != null) EnrichedSpans.UNORDERED_LIST else null,
         if (checkboxListStart != null) EnrichedSpans.CHECKBOX_LIST else null,
+        if (dashedListStart != null) EnrichedSpans.DASHED_LIST else null,
         if (linkStart != null) EnrichedSpans.LINK else null,
         if (imageStart != null) EnrichedSpans.IMAGE else null,
         if (mentionStart != null) EnrichedSpans.MENTION else null,
@@ -280,6 +293,7 @@ class EnrichedSpanState(
     payload.putMap("blockQuote", getStyleState(activeStyles, EnrichedSpans.BLOCK_QUOTE))
     payload.putMap("orderedList", getStyleState(activeStyles, EnrichedSpans.ORDERED_LIST))
     payload.putMap("unorderedList", getStyleState(activeStyles, EnrichedSpans.UNORDERED_LIST))
+    payload.putMap("dashedList", getStyleState(activeStyles, EnrichedSpans.DASHED_LIST))
     payload.putMap("link", getStyleState(activeStyles, EnrichedSpans.LINK))
     payload.putMap("image", getStyleState(activeStyles, EnrichedSpans.IMAGE))
     payload.putMap("mention", getStyleState(activeStyles, EnrichedSpans.MENTION))
@@ -345,6 +359,7 @@ class EnrichedSpanState(
       EnrichedSpans.ORDERED_LIST -> state.putInt("depth", orderedListDepth)
       EnrichedSpans.UNORDERED_LIST -> state.putInt("depth", unorderedListDepth)
       EnrichedSpans.CHECKBOX_LIST -> state.putInt("depth", checkboxListDepth)
+      EnrichedSpans.DASHED_LIST -> state.putInt("depth", dashedListDepth)
     }
 
     return state

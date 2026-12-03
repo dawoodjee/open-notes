@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/core';
 import type { EditorState } from '@tiptap/pm/state';
-export declare const LIST_NAMES: readonly ["unorderedList", "orderedList", "checkboxList"];
+export declare const LIST_NAMES: readonly ["unorderedList", "dashedList", "orderedList", "checkboxList"];
 export type ListName = (typeof LIST_NAMES)[number];
 /**
  * Nesting depth of the caret's list, reported per list type the way native

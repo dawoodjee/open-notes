@@ -45,6 +45,7 @@ const TIPTAP_NAME: Record<TextShortcutStyle, string> = {
   blockquote: 'blockquote',
   codeblock: 'codeBlock',
   unordered_list: 'unorderedList',
+  dashed_list: 'dashedList',
   ordered_list: 'orderedList',
   checkbox_list: 'checkboxList',
   left: 'textAlign',
@@ -73,6 +74,8 @@ function applyParagraphCommand(style: string, editor: Editor): boolean {
       return editor.commands.toggleCodeBlock();
     case 'unordered_list':
       return editor.commands.toggleUnorderedList();
+    case 'dashed_list':
+      return editor.commands.toggleDashedList();
     case 'ordered_list':
       return editor.commands.toggleOrderedList();
     case 'checkbox_list':

@@ -439,6 +439,10 @@ class EnrichedTextInputViewManager :
     view?.verifyAndToggleStyle(EnrichedSpans.UNORDERED_LIST)
   }
 
+  override fun toggleDashedList(view: EnrichedTextInputView?) {
+    view?.verifyAndToggleStyle(EnrichedSpans.DASHED_LIST)
+  }
+
   override fun toggleCheckboxList(
     view: EnrichedTextInputView?,
     isChecked: Boolean,

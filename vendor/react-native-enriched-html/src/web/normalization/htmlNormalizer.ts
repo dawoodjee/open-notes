@@ -316,7 +316,11 @@ function emitAttributes(el: Element, name: string): string {
       );
     case 'ul':
       return (
-        (isCheckboxList(el) ? ' data-type="checkbox"' : '') +
+        (isCheckboxList(el)
+          ? ' data-type="checkbox"'
+          : el.getAttribute('data-type') === 'dash'
+            ? ' data-type="dash"'
+            : '') +
         emitAlignment(el, name)
       );
     case 'li':

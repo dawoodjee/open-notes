@@ -99,6 +99,10 @@
 @interface UnorderedListStyle : ListStyleBase
 @end
 
+// A bulleted list drawn with dashes: the same behaviour, its own kind.
+@interface DashedListStyle : UnorderedListStyle
+@end
+
 @interface OrderedListStyle : ListStyleBase
 @end
 

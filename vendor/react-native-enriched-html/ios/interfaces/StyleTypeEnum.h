@@ -8,6 +8,8 @@ typedef NS_ENUM(NSInteger, StyleType) {
   UnorderedList,
   OrderedList,
   CheckboxList,
+  // Vendored: Apple Notes' dashed list -- <ul data-type="dash">.
+  DashedList,
   Alignment,
   H1,
   H2,

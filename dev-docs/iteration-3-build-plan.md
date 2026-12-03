@@ -3,7 +3,7 @@
 **Governs:** iteration 3 only. Iteration 2 is closed; its plan and Decisions Log
 (`iteration-2-build-plan.md`) are history but still explain the code they built.
 
-**Status (2026-12-02):** Stages 17 and 18 merged. Stage 19 merged. **Stage 20 (nested lists)** built on `stage-20-nested-lists`, awaiting Adam's review. Dashed lists next.
+**Status (2026-12-03):** Stages 17–20 merged. **Dashed lists** built on `stage-20b-dashed-lists`, awaiting Adam's review. Stage 21 (undo) next.
 
 **The goal, in Adam's words:** "we want to copy the apple notes editing
 experience." Concretely: the first line is automatically a Title, Enter on an
@@ -221,7 +221,7 @@ Recorded on macOS Notes, 2026-12-02, with real key presses. Background control i
 | Cleared note, first line Title again | ✅ Same rule, also run when the text goes from something to nothing. Verified on Android, f6935b4. |
 | Enter after Title gives Body | ✅ Already worked. |
 | `* ` bulleted, `1. ` numbered | ✅ `* ` added via `LIST_SHORTCUTS` (e3b0535); `1. ` already worked. |
-| `- ` dashed list | ⚠️ Gives a **bulleted** list. The editor has no dashed style (`dashedList` is UNSUPPORTED). Lands in **Stage 20** (Decisions Log, "Dashed lists are a per-list style, built in Stage 20"). |
+| `- ` dashed list | ✅ Since the Stage 20 follow-up (patch 0005): `- ` gives a dashed list, `<ul data-type="dash">`. Lists made with `- ` before then stay dotted. |
 | Enter on an empty item leaves the list | ✅ Editor 1.3. |
 | Backspace at the start of an item | Kept as is, by decision: ours removes the bullet first, and a second Backspace merges. Apple (Mac and iPhone) merges in one. See the Decisions Log, 2026-12-02. |
 | Ticked checklist item moves to the bottom | Not copied, by decision: ticked items stay where they are. |
@@ -401,6 +401,47 @@ Adam reported this from iOS and web while typing. There were three causes, and o
 - `mergeBody` still splices HTML as text when two devices *genuinely* edit at once. That's a known MVP limit, now much rarer because devices no longer echo. It's not scheduled.
 - An item whose text is only a space, followed by a nested list, is flattened on web load. This is pre-existing and rare.
 
+### Dashed lists, and Settings → Bullets removed (2026-12-03) · branch `stage-20b-dashed-lists`
+
+**Built:**
+- **Vendored editor, patch `0005`:** a fourth list kind, `dashedList`, stored as `<ul data-type="dash">`, on iOS, Android, web and the C normaliser. See `VENDORED.md`.
+- **App:**
+  - `- ` makes a dashed list (`LIST_SHORTCUTS`) and `* ` a dotted one;
+  - Dashed List is live in the desktop and web `Aa` panel and the iPad panel (it was `UNSUPPORTED`);
+  - Markdown maps `- ` to dashed and `* ` to dotted, both ways;
+  - Settings → Appearance → Bullets is gone.
+
+**Run, and what it showed:**
+- **Library clone:**
+  - `yarn typecheck:lib` exits 0;
+  - jest 498/498, including 11 new tests in `dashedLists.test.tsx`;
+  - the C parser tests pass 214/214 checks, including `DashedListsKeepTheirKind`.
+- **App:** `npx tsc --noEmit` is clean; `npm test` 378/378; `npx expo lint` 0 errors (8 warnings, unchanged).
+- **Native builds:** `pod install`, then `xcodebuild` BUILD SUCCEEDED; `gradlew :app:assembleDebug` exits 0. Both installed over the existing apps; no wipe.
+- **Round trip against the Stage 20 baselines (`*-sdk55-vendored-echo-fix.jsonl`):**
+  - iOS: 35/35 identical.
+  - Android: 34/35. The exception is "iOS rule check", edited after the baseline, which comes back identical to its own stored HTML.
+  - Web: 23/23.
+  - New fixture `fx-20-dashed`: returns byte for byte on both phones, with the same structure on web.
+  - Logs: `dev-docs/roundtrip/*-sdk55-vendored-dashed.jsonl`.
+- **iOS Simulator, typing:**
+  - `- ` makes dashes; Enter continues; Enter on an empty item leaves the list; `* ` then gives dots.
+  - Indent works. Relaunching shows the same structure.
+  - Android opened the same note with the dashes, lined up with the dots, and didn't rewrite it (its "modified" time stayed 09:24).
+- **Web:**
+  - `- ` and `* ` were driven through ProseMirror's own text-input hook. The pane's injected typing bypasses shortcuts entirely: `* `, which shipped in Stage 18, fails the same way.
+  - Tab nests a dashed item.
+  - The `Aa` panel's Dashed List switches a dotted item to dashed, and it joins the adjacent dashed list.
+- **Settings → Appearance (iOS):** no Bullets row; Dark Mode and Theme unchanged.
+
+**Found, not fixed:**
+- **A word lost after a list shortcut:** typing `- dash one⏎` in one fast burst stored "dash". `* dot one⏎` did the same ("dot"), so this existed before the change and isn't dash-specific. It shows on the simulator with injected typing; it isn't confirmed by hand.
+- **No dashed-list button on a phone.** The phone bar never had one, and the `Aa` sheet with the row is the desktop/web panel (`TextStylePanel`), not a phone sheet as the plan assumed. On a phone, `- ` is the only way to make one.
+
+**Not run:**
+- Markdown export and import from the app UI. It's covered by unit tests in both directions.
+- Theme sync after the settings change.
+
 ## Stage 21: Undo / redo (spike first)
 
 Measure two routes and escalate with a recommendation:
@@ -572,3 +613,22 @@ Listed so these don't evaporate:
 - **Decision (mine):** a 600 ms "rendition window" after `applyRemote`, in which change events aren't saved (`isRemoteRendition`). A key press or toolbar button ends it at once.
   - I didn't use `onKeyPress` as a full native gate, because dictation, autocorrect and paste may not fire it, and a missing event would silently drop an edit.
 - **Consequence:** an edit made with no key press inside those 600 ms isn't saved on its own; the next keystroke saves the whole document. It's narrow, because a remote apply only happens after 1.5 s without typing. To undo, set `RENDITION_WINDOW_MS` to 0.
+
+### 2026-12-03 — Markdown: `- ` is a dashed list, `* ` a dotted one, both ways
+
+- **The problem:** Markdown has no dashed or dotted list. `-`, `*` and `+` all mean "bullet", so standard HTML keeps no trace of which was typed.
+- **Decision (Adam):** match the typing shortcuts.
+  - Export writes dashed lists as `- ` and dotted lists as `* `.
+  - Import reads `- ` as dashed, and `* ` and `+ ` as dotted. The marker is read from `marked`'s list token (`raw`), the only place it survives.
+- **Consequence accepted:**
+  - Most Markdown from other apps uses `- `, so its lists import as dashed.
+  - Dotted lists, including every list made before this change, now export as `* ` rather than `- `.
+  - Export followed by import keeps both kinds.
+
+### 2026-12-03 — Settings → Bullets (Dash/Dot) removed
+
+- **Asked for (Adam):** remove the setting, now that each list carries its own style.
+- **What it was:** an account setting (`bulletstyle.v1`) that was stored and synced but never wired to the editor, so removing it changes no note.
+- **Decision (mine, cheap to reverse):** stop reading and writing the key, and take it out of `ALL_SETTING_KEYS` and the legacy map.
+  - Rows already on the server and in each device's SecureStore mirror stay where they are, unread. Deleting them would need a migration and gain nothing.
+

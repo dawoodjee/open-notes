@@ -4,7 +4,6 @@ import {
   ALL_SETTING_KEYS,
   APPEARANCE_KEY,
   APP_THEME_KEY,
-  BULLET_STYLE_KEY,
   LEGACY_KEY,
   LOCK_SETTINGS_KEY,
 } from '../lib/settings/settingKeys';
@@ -72,10 +71,9 @@ describe('LEGACY_KEY — the pre-13c fallback adoption depends on', () => {
     // setting reads correctly on its own device and NEVER syncs -- silently,
     // forever, until the user happens to change it. Observed as a phone showing
     // dark next to a tablet showing light, with an empty settings table.
-    expect([APPEARANCE_KEY, APP_THEME_KEY, BULLET_STYLE_KEY].map((k) => LEGACY_KEY[k])).toEqual([
+    expect([APPEARANCE_KEY, APP_THEME_KEY].map((k) => LEGACY_KEY[k])).toEqual([
       'notes.appearance.v1',
       'notes.theme.v1',
-      'notes.bulletStyle.v1',
     ]);
   });
 

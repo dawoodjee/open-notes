@@ -50,8 +50,26 @@ interface Ctx {
   degraded: Set<string>;
 }
 
+/**
+ * `marked`'s renderer, except that a `- ` list is marked as a DASHED list.
+ *
+ * Apple's shortcuts, which export writes back the same way (htmlToMarkdown):
+ * `- ` dashes, `* ` and `+ ` dots. Markdown treats all three as one bullet, so
+ * standard HTML has nowhere to keep which one was typed -- the token's `raw`
+ * is the only place it survives, and this is the only point that sees it. A
+ * list's marker is its first item's: a change of marker starts a new list in
+ * Markdown anyway (measured: `* d` then `+ e` renders two lists).
+ */
+const renderer = new marked.Renderer();
+const renderList = renderer.list.bind(renderer);
+renderer.list = (token) => {
+  const html = renderList(token);
+  if (token.ordered || !/^\s*-/.test(token.items[0]?.raw ?? '')) return html;
+  return html.replace(/^<ul>/, '<ul data-type="dash">');
+};
+
 export function markdownToHtml(markdown: string): HtmlResult {
-  const raw = marked.parse(markdown, { gfm: true, async: false }) as string;
+  const raw = marked.parse(markdown, { gfm: true, async: false, renderer }) as string;
   const ctx: Ctx = { degraded: new Set() };
   const blocks = normaliseBlocks(parseHtml(raw), ctx);
   return {
@@ -187,7 +205,13 @@ function list(node: HtmlElement, ctx: Ctx): string {
 
   if (!items.length) return '';
   const isChecklist = items.some((i) => i.isTask);
-  const open = isChecklist ? '<ul data-type="checkbox">' : node.tag === 'ol' ? '<ol>' : '<ul>';
+  const open = isChecklist
+    ? '<ul data-type="checkbox">'
+    : node.tag === 'ol'
+      ? '<ol>'
+      : node.attrs['data-type'] === 'dash'
+        ? '<ul data-type="dash">'
+        : '<ul>';
   const close = isChecklist || node.tag !== 'ol' ? '</ul>' : '</ol>';
   const lis = items
     .map((i) => `<li${isChecklist && i.checked ? ' checked' : ''}>${i.html}${i.nested}</li>`)
