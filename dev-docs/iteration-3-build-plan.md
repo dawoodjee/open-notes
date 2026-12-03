@@ -435,8 +435,17 @@ Adam reported this from iOS and web while typing. There were three causes, and o
 - **Settings → Appearance (iOS):** no Bullets row; Dark Mode and Theme unchanged.
 
 **Found, not fixed:**
-- **A word lost after a list shortcut:** typing `- dash one⏎` in one fast burst stored "dash". `* dot one⏎` did the same ("dot"), so this existed before the change and isn't dash-specific. It shows on the simulator with injected typing; it isn't confirmed by hand.
-- **No dashed-list button on a phone.** The phone bar never had one, and the `Aa` sheet with the row is the desktop/web panel (`TextStylePanel`), not a phone sheet as the plan assumed. On a phone, `- ` is the only way to make one.
+- **Words lost after the editor rewrites a line, iOS only (investigated 2026-12-03, not fixed).**
+  - **When:** words typed within about half a second of a keystroke that the editor handles itself are lost. Seen after the `- `/`* ` shortcut ("red one two three" became "red three") and after Return out of the title ("plain one two" became "plain"). Typing with pauses of about half a second or more lost nothing, and neither did a plain line with no style change. Android, given the same `adb` burst, kept every word.
+  - **Mechanism:** native log of `shouldChangeTextInRange`. After the shortcut, iOS autocorrect believes the word being typed started at the beginning of the line. At each later space, instead of inserting it, the keyboard sent "replace `red one` (16,7) with `red`". The cause is the handler chain in `EnrichedTextInputView.mm` (`shouldChangeTextInRange`). Each handler rewrites `textStorage` itself and returns `NO`, so the keyboard's word bookmark goes stale. A slow typist gives the keyboard time to resync; a burst doesn't.
+  - **Ruled out by measurement:**
+    - our JS: freezing style-state re-renders, or pinning the bar order, still lost words;
+    - `applyRemote`/`setValue`: "red two" was never a saved state, so it can't be a revert;
+    - calling `inputDelegate textWillChange/DidChange` after the handlers: no change.
+  - **Open:** whether human typing speed on a real iPhone hits the window. Every reproduction so far used the simulator's injected typing.
+  - The no-phone-dashed-button question is settled: Adam decided no button.
+- **Return on an empty list item, right after reopening a note and tapping into it, did nothing** (seen twice on iOS). A Return on an empty item that was just created leaves the list as expected. Not investigated.
+- **The cursor line can sit behind the format bar** once the note is longer than the space above the keyboard ("lime one two" was hidden under the bar). Not investigated.
 
 **Not run:**
 - Markdown export and import from the app UI. It's covered by unit tests in both directions.
