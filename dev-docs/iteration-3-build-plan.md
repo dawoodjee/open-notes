@@ -602,6 +602,23 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
   - Not reproduced in the simulation, even with typing at random positions and bare repetitive words (0/3,000).
   - Remaining suspects: the editor's own serialisation differing from the stored HTML (the base for the editor merge), or that key/caret race. Open.
 
+**Checkpoint (2026-12-04, `android-remote-ime`):** device verification after the fixes, with temporary logging on every merge decision (removed afterwards).
+- **Three two-phone runs, all exact.** Every word appeared exactly once on both phones (UI dump on Android, screenshots on iPhone):
+  - 5 rounds with Android's cursor placed once (h1–h5 / k1–k5);
+  - 4 rounds with Android moving its cursor every round (m1–m4 / n1–n4);
+  - 5 rounds started immediately after relaunching both apps, cursor keys every round (p1–p5 / r1–r5).
+- **Merge paths exercised in those runs:** Android made merged saves and merged uploads; iPhone made plain saves and clean uploads. The upload write-back was a no-op in each case.
+- **Earlier in this checkpoint:**
+  - The conditional write was seen retrying on the real server (`cas 0 → 0 rows`, then `cas 1 → 1`).
+  - A write-back replayed typing done during an upload (`typedDuringUpload: true, merged`).
+- **Android cursor:** after remote edits, Android's next words landed at its cursor (in order, without moving it), confirming the restore on Android.
+- **Single device:**
+  - iPhone: opening "Fix check" made no save. Typing one letter made exactly one plain save and one clean upload, with no write-back.
+  - Web: typing saved (the list time updated) with no new console errors.
+  - The 21 `Unknown event handler property onResponder*` errors on web come from `NoteEditorPane`'s `panResponder.panHandlers`, which predates this branch.
+- **Not explained:** the one earlier run where Android duplicated some of its own words ("f1 f2 f5 f4 f31 f2 f5 f4 f3"). Its logs weren't kept. It hasn't recurred in 3 runs, and the simulation shows 0 failures in 5,000 runs (plus 3,000 with bare repetitive words at random positions). It happened in the only run with server-write conflicts and mid-line insertions into very repetitive text. The remaining theory is diff-match-patch's fuzzy matching placing a hunk at a similar-looking spot. If it is seen again, the next step is to log the full merge inputs on that path.
+- `npx tsc --noEmit` clean; `npm test` 424/424; lint 0 errors on the changed files. No server or schema change, so the live stack is untouched; `docs/two-stacks.md` needs no change.
+
 
 ---
 
