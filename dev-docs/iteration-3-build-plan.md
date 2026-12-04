@@ -681,3 +681,20 @@ Listed so these don't evaporate:
 - **Decision (mine, cheap to reverse):** stop reading and writing the key, and take it out of `ALL_SETTING_KEYS` and the legacy map.
   - Rows already on the server and in each device's SecureStore mirror stay where they are, unread. Deleting them would need a migration and gain nothing.
 
+
+### 2026-12-04 — Undo/redo: snapshots on phones, Tiptap history on web
+
+- **Measured first** (Stage 21 spike, results above):
+  - iOS's own undo is safe but stops at the last list shortcut, list Return or toolbar action.
+  - Android has no undo.
+  - A snapshot stack worked on both phones.
+  - Tiptap's history is already correct on web.
+- **Decision (Adam):**
+  - **Route:** snapshot stack (`lib/notes/undoHistory.ts`) on iOS and Android. On web, the Undo/Redo buttons drive Tiptap's own history, and `setValue` is kept out of it.
+  - **How long history lasts on phones:** per note, in memory, kept when you leave the note and reopen it, until the app process ends. Nothing new is stored on the device.
+  - **A remote edit clears that note's history.** Only edits made after it can be undone. This also fixes the web bug where ⌘Z after a remote edit undid and overwrote the other device's change.
+  - **One step** = a burst of typing with no pause over 1 s, or a toolbar action. Typing straight after a toolbar action joins its step.
+- **Consequence accepted:**
+  - After another device edits a note, you can't undo your own earlier edits to it.
+  - After the app closes, nothing is undoable until you edit again.
+  - Two mechanisms to maintain: native and web.
