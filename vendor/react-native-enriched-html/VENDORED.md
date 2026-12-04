@@ -29,6 +29,7 @@ Ours, in order:
   - the nested list wraps below its item's text instead of beside it (CSS);
   - `trimNestedListWhitespace` stops pretty-printed `<li>a\n<ul>` reading as "a ".
 - `0005`: **dashed lists**, Apple Notes' "Dashed List", on every platform. A fourth list kind beside bulleted, numbered and checklist (not a flag on the bulleted list), so Enter, merging, toggling, conflicts and nesting all keep the kind. The stored form is `<ul data-type="dash">`.
+- `0006`: **web undo/redo** (app Stage 21). The instance gains `undo`, `redo`, `canUndo` and `canRedo`, which drive Tiptap's history on web and are no-ops on iOS and Android. Content set from outside (the note as it opens, and `setValue`) is kept out of that history, so ⌘Z can never revert another device's edit or empty a note just opened.
   - **Spec:** `toggleDashedList`, `dashedList` in the state event, and the `dashed_list` shortcut style.
   - **iOS:** `DashedListStyle` (marker `EnrichedDashedList`), drawn as a bar by `drawDash`.
   - **Android:** `EnrichedDashedListSpan` and its Input/Text variants. It is deliberately not a subclass of the unordered span, because `getSpans(clazz)` returns subclasses.
@@ -51,7 +52,7 @@ Ours, in order:
 
 ## Tests (run in a clone, not here)
 
-- The library's jest suite: 498 tests, including `src/web/__tests__/nestedLists.test.tsx` and `dashedLists.test.tsx`.
+- The library's jest suite: 501 tests, including `src/web/__tests__/nestedLists.test.tsx`, `dashedLists.test.tsx` and `undoRedo.test.tsx`.
 - `yarn typecheck:lib`.
 - `cpp/tests/GumboParserTest.cpp`: 214 checks, including `NestedListsStayInsideTheirItem` and `DashedListsKeepTheirKind`.
 
@@ -59,7 +60,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-5]*.patch`.
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`.
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm

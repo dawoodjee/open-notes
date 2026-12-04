@@ -3,7 +3,7 @@
 **Governs:** iteration 3 only. Iteration 2 is closed; its plan and Decisions Log
 (`iteration-2-build-plan.md`) are history but still explain the code they built.
 
-**Status (2026-12-03):** Stages 17–20 merged. **Dashed lists** built on `stage-20b-dashed-lists`, awaiting Adam's review. Stage 21 (undo) next.
+**Status (2026-12-04):** Stages 17–20 and 20b (dashed lists) merged. **Stage 21 (undo/redo)** spiked and built on `spike/undo`, awaiting Adam's review.
 
 **The goal, in Adam's words:** "we want to copy the apple notes editing
 experience." Concretely: the first line is automatically a Title, Enter on an
@@ -459,6 +459,82 @@ Measure two routes and escalate with a recommendation:
 2. a JS stack of (HTML, selection) snapshots, restored with `setValue` and
    `setSelection`.
 
+### Spike results (2026-12-04, branch `spike/undo`)
+
+**Prototype on the branch:**
+- `lib/notes/undoHistory.ts`, a pure snapshot stack with 8 tests.
+- `RichEditor.tsx`: change events record, toolbar actions mark steps, and the handle gains `undo`/`redo`.
+- `NoteEditorPane.tsx`: the phone's Undo is live, and Redo appears once something has been undone.
+
+**A. iOS system undo is already live** (⌘Z on a hardware keyboard, shake, three-finger swipe).
+- **Safe:** in 2 scenarios, no crash and no wrong text. UIKit empties its stack whenever the editor rewrites text itself, instead of keeping stale positions.
+- **Shallow:** it undoes only the last run of typing. It never goes past a `- ` shortcut, a Return the list code handles, or a toolbar action, and Redo came back empty.
+- Undoing *was* saved: it survived a relaunch.
+
+**B. Route 1 (a native undo command):** not built. A button would call the same `undoManager` that ⌘Z drove in A, so it would inherit the same shallowness. Android has no equivalent, so this route always needs route 2 as well.
+
+**C. Route 2 (snapshot stack), measured:**
+
+| Check | iOS sim | Android emu | Web |
+|---|---|---|---|
+| Undo text / bold / list shortcut, one step each | ✅ | ✅ (text) | not wired, see D |
+| Caret or selection restored | ✅ (the "item" selection came back exactly) | ✅ | — |
+| Redo, and Redo hidden until needed | ✅ | ✅ | — |
+| Undone or redone state saved (relaunch) | ✅ | not checked | — |
+| 40-line note: no scroll jump, no visible delay | ✅ | not checked | — |
+| Undo dimmed at the first version | ✅ | ❌ one phantom step: the editor's opening emission is recorded as an edit (native has no gate); undoing it re-applies the opening version | — |
+
+**D. Web:** Tiptap's History extension already gives ⌘Z/⇧⌘Z there.
+- Measured in the page: `setContent`, which our `setValue` uses, **is recorded in Tiptap's history**.
+- **Bug that exists today:** on web, ⌘Z right after a remote edit is applied undoes the other device's edit, and the result is saved.
+- A snapshot stack on web would also fight Tiptap's history.
+
+**Not measured:**
+- a held remote edit arriving during an undo;
+- timing beyond "no visible delay";
+- iPad, desktop, and Android persistence.
+
+**Recommendation (escalated to Adam):**
+- the snapshot stack on iOS and Android;
+- Tiptap's own history on web, with the library's web handle exposing `undo`/`redo` for the buttons and `setValue` marked "not undoable";
+- history per open note, cleared when a remote edit is applied.
+
+
+### Build checkpoint (2026-12-04): undo/redo on every platform
+
+**Built** (decisions: Decisions Log, 2026-12-04):
+- **Phones:**
+  - `lib/notes/undoStore.ts` keeps each note's snapshot history in a module-level map (50 most recent notes), so it survives leaving and reopening a note until the app closes.
+  - `resumeOrReset` drops the history if the note changed while you were away.
+  - The opening window adopts the editor's mount emissions instead of recording them, which fixes the Android phantom step.
+- **Web:**
+  - Vendored patch `0006`: the instance gains `undo`/`redo`/`canUndo`/`canRedo` over Tiptap's history.
+  - The opening content and `setValue` are kept out of that history (`addToHistory: false`). This fixes the live bug where ⌘Z undid another device's edit.
+  - The app routes the Undo/Redo buttons there on web.
+
+**Run:**
+- `tsc` clean; 394/394 app tests (16 for undo); lint 0 errors; library jest 501/501 (3 new web undo tests).
+- **iOS Simulator:**
+  - Undo dimmed on open and after focusing.
+  - Edit, leave the note, open another, come back: Undo still lit and reverts the edit; Redo appears.
+  - Relaunch: Undo dimmed.
+- **Android emulator:**
+  - Undo dimmed after opening and focusing.
+  - One edit, then one undo, then Undo dims: the phantom step is gone.
+- **Two devices** (Android edits "Undo test" while iOS has an undoable edit there): iOS applied "Y Z" and its Undo dimmed. The remote edit can't be undone away.
+- **Web** (browser pane, phone width):
+  - opening isn't undoable (`can().undo()` false, where the spike found true);
+  - an edit, then the nav Undo button, reverts it; Undo dims and Redo appears.
+- **Web round trip:** all 20 fixtures identical to `web-sdk55-vendored-dashed.jsonl`, and all 5 account notes rendered equal to stored.
+
+**Not run:**
+- **iOS/Android round trips.** No native content-path change: the native library gained only no-op methods, and the app changes touch history, not saving.
+- iPad and desktop width: ⌘Z there is Tiptap's or the OS's; no buttons.
+
+**Known:**
+- iOS's own shake/⌘Z undo stays live alongside ours. It's safe (spike, part A), and its result is recorded as a normal edit.
+- On web, undo after a remote edit can still reach your own earlier steps, mapped through it; it can never remove the remote edit. Phones clear the history outright.
+- A remote edit being applied scrolls iOS to the end (`setValue` places the cursor there). This predates Stage 21.
 ---
 
 ## Out of scope for iteration 3
@@ -641,3 +717,20 @@ Listed so these don't evaporate:
 - **Decision (mine, cheap to reverse):** stop reading and writing the key, and take it out of `ALL_SETTING_KEYS` and the legacy map.
   - Rows already on the server and in each device's SecureStore mirror stay where they are, unread. Deleting them would need a migration and gain nothing.
 
+
+### 2026-12-04 — Undo/redo: snapshots on phones, Tiptap history on web
+
+- **Measured first** (Stage 21 spike, results above):
+  - iOS's own undo is safe but stops at the last list shortcut, list Return or toolbar action.
+  - Android has no undo.
+  - A snapshot stack worked on both phones.
+  - Tiptap's history is already correct on web.
+- **Decision (Adam):**
+  - **Route:** snapshot stack (`lib/notes/undoHistory.ts`) on iOS and Android. On web, the Undo/Redo buttons drive Tiptap's own history, and `setValue` is kept out of it.
+  - **How long history lasts on phones:** per note, in memory, kept when you leave the note and reopen it, until the app process ends. Nothing new is stored on the device.
+  - **A remote edit clears that note's history.** Only edits made after it can be undone. This also fixes the web bug where ⌘Z after a remote edit undid and overwrote the other device's change.
+  - **One step** = a burst of typing with no pause over 1 s, or a toolbar action. Typing straight after a toolbar action joins its step.
+- **Consequence accepted:**
+  - After another device edits a note, you can't undo your own earlier edits to it.
+  - After the app closes, nothing is undoable until you edit again.
+  - Two mechanisms to maintain: native and web.

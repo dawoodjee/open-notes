@@ -52,6 +52,7 @@ import {
   Share,
   Trash2,
   Undo2,
+  Redo2,
 } from 'lucide-react-native';
 
 // Custom Types
@@ -338,6 +339,8 @@ export default function NoteEditorPane({
   // otherwise every edge tap would be captured before it could reach
   // anything underneath, including this pane's own back button.
   const editorRef = useRef<RichEditorHandle>(null);
+  // Per open note: RichEditor is keyed by note id, so a new note starts empty.
+  const [history, setHistory] = useState({ canUndo: false, canRedo: false });
 
   /**
    * An account screen (scheduled for deletion / account deleted) covers the
@@ -580,31 +583,36 @@ export default function NoteEditorPane({
                 </View>
 
                 {/*
-                  UNDO, and it does not work.
+                  UNDO beside Back, REDO only once something has been undone --
+                  the reference's circle and the spec's contextual Redo.
 
-                  The reference gives Undo its own circle beside Back, and the
-                  spec asks for a contextual Redo. `react-native-enriched-html`
-                  exposes NO undo or redo API at all -- not on the instance, not
-                  on the native side. So Undo renders dimmed under the standing
-                  rule for controls the editor cannot perform, and Redo, being
-                  specified as hidden until something has been undone, simply
-                  never arms. That satisfies both rules at once and leaves no
-                  permanently visible dead button.
-
-                  Worth revisiting at the end of the iteration: this editor
-                  already keeps a ledger of every document version it has
-                  produced (see `echoesRef`), so an undo stack built on
-                  `setValue` is plausible. The open question is the caret, which
-                  `setValue` does not preserve.
+                  Phones: our own history of whole-document versions, per note,
+                  kept until the app closes (lib/notes/undoHistory.ts,
+                  undoStore.ts). Web: Tiptap's history through the editor
+                  handle. Either way a remote edit can never be undone away
+                  (Decisions Log, 2026-12-04). Undo is dimmed, not hidden, when
+                  there is nothing to undo: it is a permanent fixture of the
+                  bar, and a control that comes and goes would move Back's
+                  neighbour.
                 */}
                 <View className="md:hidden">
                   <IconButton
                     icon={Undo2}
                     label="Undo"
-                    disabled
-                    disabledReason="Not available in this editor yet"
+                    disabled={!history.canUndo}
+                    disabledReason="Nothing to undo"
+                    onPress={() => editorRef.current?.undo()}
                   />
                 </View>
+                {history.canRedo ? (
+                  <View className="md:hidden">
+                    <IconButton
+                      icon={Redo2}
+                      label="Redo"
+                      onPress={() => editorRef.current?.redo()}
+                    />
+                  </View>
+                ) : null}
 
                 {/* Desktop Sidebar Tuck/Untuck Toggle */}
                 <View className="hidden md:flex">
@@ -673,6 +681,8 @@ export default function NoteEditorPane({
               key={selectedNote.id}
               initialContent={selectedNote.body}
               onChange={onNoteChange}
+              noteId={selectedNote.id}
+              onHistoryChange={setHistory}
               autoFocus={!accountScreenShowing && (!selectedNote.body || selectedNote.body === '')}
               initialScrollOffset={initialEditorScrollOffset}
               onScrollOffsetChange={onEditorScrollOffsetChange}

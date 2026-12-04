@@ -103,6 +103,22 @@ const SET_CONTENT_OPTIONS = {
   parseOptions: { preserveWhitespace: true },
 } as const;
 
+/**
+ * Replace the document WITHOUT making that an undoable step.
+ *
+ * Content handed in from outside -- the note as it opens, or `setValue` (a
+ * remote edit from another device, an app-level restore) -- is not something
+ * the person typed. Recorded in history, Cmd+Z straight after it would revert
+ * another device's edit (and the app would save that), or empty a note you had
+ * only just opened.
+ */
+const setContentOutsideHistory = (e: Editor, html: string) =>
+  e
+    .chain()
+    .setMeta('addToHistory', false)
+    .setContent(html, SET_CONTENT_OPTIONS)
+    .run();
+
 export const EnrichedTextInput = ({
   ref,
   defaultValue,
@@ -285,7 +301,7 @@ export const EnrichedTextInput = ({
       onCreate: ({ editor: _editor }) => {
         // Setting initial content in this way ensures all custom plugins are run and applied
         runSafelyInEditor(_editor, (e) =>
-          e.commands.setContent(tiptapContent ?? '', SET_CONTENT_OPTIONS)
+          setContentOutsideHistory(e, tiptapContent ?? '')
         );
       },
       onFocus: ({ event }) => {
@@ -378,15 +394,22 @@ export const EnrichedTextInput = ({
       blur: () => runSafelyInEditor(editor, (e) => e.commands.blur()),
       setValue: (value: string) =>
         runSafelyInEditor(editor, (e) =>
-          e.commands.setContent(
+          setContentOutsideHistory(
+            e,
             prepareHtmlForTiptap(
               value,
               useHtmlNormalizerRef.current,
               sanitizationConfigRef.current
-            ),
-            SET_CONTENT_OPTIONS
+            )
           )
         ),
+      // Tiptap's own history: ProseMirror steps, so it is exact and keeps the
+      // selection. Grouping is the History extension's (typing within its
+      // newGroupDelay is one step).
+      undo: () => runSafelyInEditor(editor, (e) => e.commands.undo()),
+      redo: () => runSafelyInEditor(editor, (e) => e.commands.redo()),
+      canUndo: () => editor?.can().undo() ?? false,
+      canRedo: () => editor?.can().redo() ?? false,
       setSelection: (start, end) => {
         const doc = editor.state.doc;
         runFocused(editor, (c) =>

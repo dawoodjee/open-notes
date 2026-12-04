@@ -201,6 +201,11 @@ export const EnrichedTextInput = ({
     setValue: (value: string) => {
       Commands.setValue(nullthrows(nativeRef.current), value);
     },
+    // Web only (see types.ts); native keeps no history here.
+    undo: () => {},
+    redo: () => {},
+    canUndo: () => false,
+    canRedo: () => false,
     getHTML: () => {
       return new Promise<string>((resolve, reject) => {
         const requestId = nextHtmlRequestId.current++;

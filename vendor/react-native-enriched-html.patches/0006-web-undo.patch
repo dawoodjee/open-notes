@@ -1,0 +1,238 @@
+From 28a221a3661781210adbeb4c8b2c0fc39ecd2fcf Mon Sep 17 00:00:00 2001
+From: stage20 <s@x>
+Date: Fri, 4 Dec 2026 14:09:55 +0200
+Subject: [PATCH] web: undo/redo on the instance (Tiptap history); setValue and
+ the opening content are not undoable
+
+---
+ src/native/EnrichedTextInput.tsx    |   5 ++
+ src/types.ts                        |  10 +++
+ src/web/EnrichedTextInput.tsx       |  31 +++++++-
+ src/web/__tests__/undoRedo.test.tsx | 116 ++++++++++++++++++++++++++++
+ 4 files changed, 158 insertions(+), 4 deletions(-)
+ create mode 100644 src/web/__tests__/undoRedo.test.tsx
+
+diff --git a/src/native/EnrichedTextInput.tsx b/src/native/EnrichedTextInput.tsx
+index 36f5db63..4cd93c20 100644
+--- a/src/native/EnrichedTextInput.tsx
++++ b/src/native/EnrichedTextInput.tsx
+@@ -201,6 +201,11 @@ export const EnrichedTextInput = ({
+     setValue: (value: string) => {
+       Commands.setValue(nullthrows(nativeRef.current), value);
+     },
++    // Web only (see types.ts); native keeps no history here.
++    undo: () => {},
++    redo: () => {},
++    canUndo: () => false,
++    canRedo: () => false,
+     getHTML: () => {
+       return new Promise<string>((resolve, reject) => {
+         const requestId = nextHtmlRequestId.current++;
+diff --git a/src/types.ts b/src/types.ts
+index 263bf42a..505180c1 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -492,6 +492,16 @@ export interface EnrichedTextInputInstance {
+    */
+   getHTML: () => Promise<string>;
+ 
++  /**
++   * Undo / redo the person's own edits. WEB ONLY (Tiptap's history); on iOS
++   * and Android these do nothing and report false -- the app keeps its own
++   * history there. Content set with `setValue` is never an undoable step.
++   */
++  undo: () => void;
++  redo: () => void;
++  canUndo: () => boolean;
++  canRedo: () => boolean;
++
+   /** Toggles bold on the current selection (or toggles it for future typing if nothing is selected). */
+   toggleBold: () => void;
+ 
+diff --git a/src/web/EnrichedTextInput.tsx b/src/web/EnrichedTextInput.tsx
+index 4d895642..63d347af 100644
+--- a/src/web/EnrichedTextInput.tsx
++++ b/src/web/EnrichedTextInput.tsx
+@@ -103,6 +103,22 @@ const SET_CONTENT_OPTIONS = {
+   parseOptions: { preserveWhitespace: true },
+ } as const;
+ 
++/**
++ * Replace the document WITHOUT making that an undoable step.
++ *
++ * Content handed in from outside -- the note as it opens, or `setValue` (a
++ * remote edit from another device, an app-level restore) -- is not something
++ * the person typed. Recorded in history, Cmd+Z straight after it would revert
++ * another device's edit (and the app would save that), or empty a note you had
++ * only just opened.
++ */
++const setContentOutsideHistory = (e: Editor, html: string) =>
++  e
++    .chain()
++    .setMeta('addToHistory', false)
++    .setContent(html, SET_CONTENT_OPTIONS)
++    .run();
++
+ export const EnrichedTextInput = ({
+   ref,
+   defaultValue,
+@@ -285,7 +301,7 @@ export const EnrichedTextInput = ({
+       onCreate: ({ editor: _editor }) => {
+         // Setting initial content in this way ensures all custom plugins are run and applied
+         runSafelyInEditor(_editor, (e) =>
+-          e.commands.setContent(tiptapContent ?? '', SET_CONTENT_OPTIONS)
++          setContentOutsideHistory(e, tiptapContent ?? '')
+         );
+       },
+       onFocus: ({ event }) => {
+@@ -378,15 +394,22 @@ export const EnrichedTextInput = ({
+       blur: () => runSafelyInEditor(editor, (e) => e.commands.blur()),
+       setValue: (value: string) =>
+         runSafelyInEditor(editor, (e) =>
+-          e.commands.setContent(
++          setContentOutsideHistory(
++            e,
+             prepareHtmlForTiptap(
+               value,
+               useHtmlNormalizerRef.current,
+               sanitizationConfigRef.current
+-            ),
+-            SET_CONTENT_OPTIONS
++            )
+           )
+         ),
++      // Tiptap's own history: ProseMirror steps, so it is exact and keeps the
++      // selection. Grouping is the History extension's (typing within its
++      // newGroupDelay is one step).
++      undo: () => runSafelyInEditor(editor, (e) => e.commands.undo()),
++      redo: () => runSafelyInEditor(editor, (e) => e.commands.redo()),
++      canUndo: () => editor?.can().undo() ?? false,
++      canRedo: () => editor?.can().redo() ?? false,
+       setSelection: (start, end) => {
+         const doc = editor.state.doc;
+         runFocused(editor, (c) =>
+diff --git a/src/web/__tests__/undoRedo.test.tsx b/src/web/__tests__/undoRedo.test.tsx
+new file mode 100644
+index 00000000..9c07edcb
+--- /dev/null
++++ b/src/web/__tests__/undoRedo.test.tsx
+@@ -0,0 +1,116 @@
++import { act, createRef } from 'react';
++import { createRoot, type Root } from 'react-dom/client';
++import { EnrichedTextInput } from '../EnrichedTextInput';
++import type { EnrichedTextInputInstance } from '../../types';
++
++jest.mock('../EnrichedText.css', () => ({}));
++
++// jsdom has no layout: ProseMirror's focus() scrolls the caret into view and
++// asks for client rects, which a real browser always has.
++beforeAll(() => {
++  const empty = () =>
++    ({
++      length: 0,
++      item: () => null,
++      [Symbol.iterator]: [][Symbol.iterator],
++    }) as unknown as DOMRectList;
++  const rect = () =>
++    ({
++      x: 0,
++      y: 0,
++      top: 0,
++      left: 0,
++      right: 0,
++      bottom: 0,
++      width: 0,
++      height: 0,
++      toJSON() {},
++    }) as DOMRect;
++  for (const proto of [
++    Element.prototype,
++    Range.prototype,
++    Text.prototype,
++  ] as any[]) {
++    proto.getClientRects ??= empty;
++    proto.getBoundingClientRect ??= rect;
++  }
++});
++
++/*
++ * Undo / redo on web (app Stage 21): Tiptap's own history, with content set
++ * from outside -- the note as it opens, `setValue` -- never an undoable step.
++ */
++
++describe('EnrichedTextInput undo / redo', () => {
++  let container: HTMLDivElement;
++  let root: Root;
++
++  beforeEach(() => {
++    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
++    container = document.createElement('div');
++    document.body.appendChild(container);
++    root = createRoot(container);
++  });
++
++  afterEach(() => {
++    act(() => root.unmount());
++    container.remove();
++  });
++
++  const settle = () =>
++    act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
++
++  async function mount(defaultValue: string) {
++    const ref = createRef<EnrichedTextInputInstance>();
++    act(() => {
++      root.render(<EnrichedTextInput ref={ref} defaultValue={defaultValue} />);
++    });
++    await settle();
++    return ref.current!;
++  }
++
++  test('opening a note is not an undoable step', async () => {
++    const input = await mount('<html><p>a</p></html>');
++    expect(input.canUndo()).toBe(false);
++    act(() => input.undo());
++    await settle();
++    expect(await input.getHTML()).toBe('<html><p>a</p></html>');
++  });
++
++  test('a formatting action can be undone and redone', async () => {
++    const input = await mount('<html><p>ab</p></html>');
++    act(() => input.setSelection(0, 2));
++    await settle();
++    act(() => input.toggleBold());
++    await settle();
++    expect(await input.getHTML()).toBe('<html><p><b>ab</b></p></html>');
++    expect(input.canUndo()).toBe(true);
++
++    act(() => input.undo());
++    await settle();
++    expect(await input.getHTML()).toBe('<html><p>ab</p></html>');
++    expect(input.canRedo()).toBe(true);
++
++    act(() => input.redo());
++    await settle();
++    expect(await input.getHTML()).toBe('<html><p><b>ab</b></p></html>');
++  });
++
++  test('setValue (a remote edit) can never be undone away', async () => {
++    const input = await mount('<html><p>ab</p></html>');
++    act(() => input.setSelection(0, 2));
++    await settle();
++    act(() => input.toggleBold());
++    await settle();
++
++    act(() => input.setValue('<html><p>theirs</p></html>'));
++    await settle();
++    expect(await input.getHTML()).toBe('<html><p>theirs</p></html>');
++
++    // Undo may still reach the person's own earlier steps, but it must not
++    // bring back the version from before the remote edit.
++    act(() => input.undo());
++    await settle();
++    expect(await input.getHTML()).toBe('<html><p>theirs</p></html>');
++  });
++});
+-- 
+2.54.0 (Apple Git-157)
+
