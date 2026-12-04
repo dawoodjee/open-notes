@@ -577,6 +577,12 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
 
   Also seen: a5 was typed before a4, because the test's Ctrl+Home / Down / End keys raced the caret restore on Android. That's a test artifact.
 
+**Follow-up investigation (same day):**
+- **PowerSync is ruled out as what rewrote Android's row.** Android's log shows `[PowerSync]: Could not apply checkpoint due to local data. Will retry at completed upload or next checkpoint.` It never applies downloads over unsent writes.
+- **The suspect is the app's own upload write-back** (`connector.ts`, after `mergeBody`). When the upload's merge changes the text, it writes the merged body into the local row. That merge was computed from the local text read *before* the network round-trip, so anything typed during the upload is overwritten. This is from the code; a targeted log didn't fire in two attempts.
+- **The WIP editor merge duplicated iPhone's own typing** ("j1 j2 j2"). The per-save bookkeeping of "which version is the editor's text built on" is fragile enough to get wrong on the first try.
+- **Conclusion:** four interacting problems (the stale ancestor, the editor holding back a remote edit, the non-atomic server write, the non-atomic local write-back). Testing fixes one at a time on two devices isn't converging. Next: a deterministic two-device simulation in the unit tests that reproduces each failure, then a design that passes it, then devices.
+
 
 ---
 
