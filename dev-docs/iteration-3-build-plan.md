@@ -3,7 +3,7 @@
 **Governs:** iteration 3 only. Iteration 2 is closed; its plan and Decisions Log
 (`iteration-2-build-plan.md`) are history but still explain the code they built.
 
-**Status (2026-12-04):** Stages 17–20 and 20b (dashed lists) merged. **Stage 21 (undo/redo)** spiked and built on `spike/undo`, awaiting Adam's review.
+**Status (2026-12-04):** Stages 17–21 and 20b merged. Stage 21 (undo/redo) is on main.
 
 **The goal, in Adam's words:** "we want to copy the apple notes editing
 experience." Concretely: the first line is automatically a Title, Enter on an
@@ -533,7 +533,7 @@ Measure two routes and escalate with a recommendation:
 
 **Known:**
 - iOS's own shake/⌘Z undo stays live alongside ours. It's safe (spike, part A), and its result is recorded as a normal edit.
-- On web, undo after a remote edit can still reach your own earlier steps, mapped through it; it can never remove the remote edit. Phones clear the history outright.
+- On web, undo after a remote edit can still reach your own earlier steps, mapped through it; it can never remove the remote edit. Phones clear the history outright. Kept by decision (Decisions Log, 2026-12-04 follow-up).
 - A remote edit being applied scrolls iOS to the end (`setValue` places the cursor there). This predates Stage 21.
 ---
 
@@ -734,3 +734,6 @@ Listed so these don't evaporate:
   - After another device edits a note, you can't undo your own earlier edits to it.
   - After the app closes, nothing is undoable until you edit again.
   - Two mechanisms to maintain: native and web.
+- **Follow-up (Adam, 2026-12-04, after Stage 21 merged):** web keeps Tiptap's built-in undo/redo as is. A remote edit does **not** clear web history, unlike phones.
+  - **Why:** the bug that mattered (⌘Z undoing the other device's edit) is already fixed, since applying a remote edit stays out of the history. Matching phones exactly would mean fighting a history that already works.
+  - **Consequence accepted:** on web, after another device edits a note, Undo can still reach your own earlier steps. They're replayed through the remote change, never removing it. Phones and web behave differently here.
