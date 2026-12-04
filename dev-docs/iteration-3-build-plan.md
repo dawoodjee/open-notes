@@ -764,3 +764,10 @@ Listed so these don't evaporate:
 - **Decision (Adam):** iPhone only. Android keeps the library's caret-to-the-end behaviour.
 - **Correction (same day):** the duplicate reproduced with the restore OFF on Android, so the stated reason doesn't hold. The cause is the three-way merge's ancestor (see "Investigation: duplicated and lost words between two devices"). The iPhone-only scope stands until Adam decides again.
 - **Consequence accepted:** on Android, after a remote edit lands while you're typing, your caret and scroll jump to the end of the note. The Android keyboard interaction is an open investigation; the fix would most likely clear its composing word before restoring the caret.
+
+### 2026-12-04 — Merge ancestor fix, and the caret on Android
+
+- **Context:** "Investigation: duplicated and lost words between two devices" (above). The merge's ancestor can be out of step with the open editor, so near-simultaneous edits on two devices can duplicate or overwrite text.
+- **Decision (Adam):** plan and build the fix now, on branch `android-remote-ime`. Merges should replay only what this device actually typed, measured from the version its editor was showing.
+- **Decision (Adam):** a remote edit keeps the caret where it was on **Android too**, reversing the iPhone-only scope above. Re-checked with the two-device test after the merge fix.
+- **Consequence accepted:** sync and conflict behaviour changes; that is the point of the fix. It needs its own tests, plus two-device checks for both failure shapes before merging.
