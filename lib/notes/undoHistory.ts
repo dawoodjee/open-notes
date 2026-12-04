@@ -45,6 +45,24 @@ export function resetTo(h: UndoHistory, html: string): UndoHistory {
   return { ...createHistory(), current: { html, start: 0, end: 0 } };
 }
 
+/**
+ * Reopening a note: keep its history only if the note is still the version
+ * that history ends on. Anything else means another device changed it while
+ * you were away -- a remote edit, which clears history (Decisions Log,
+ * 2026-12-04). `bodies` lists every form the opening body can take (stored and
+ * migrated), since either may be what the history last recorded.
+ */
+export function resumeOrReset(
+  stored: UndoHistory | undefined,
+  bodies: string[]
+): UndoHistory {
+  if (stored?.current && bodies.includes(stored.current.html)) {
+    // A fresh visit starts a fresh step, whatever the clock says.
+    return { ...stored, lastEditAt: 0, boundaryPending: true };
+  }
+  return resetTo(createHistory(), bodies[0] ?? '');
+}
+
 /** Mark that the next edit is a separate step (a toolbar button was pressed). */
 export function markBoundary(h: UndoHistory): UndoHistory {
   return { ...h, boundaryPending: true };

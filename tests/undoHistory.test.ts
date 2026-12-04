@@ -10,8 +10,15 @@ import {
   resetTo,
   undo,
   createHistory,
+  resumeOrReset,
   UNDO_IDLE_MS,
 } from '../lib/notes/undoHistory';
+import {
+  clearUndoStore,
+  getStoredHistory,
+  storeHistory,
+  UNDO_STORE_LIMIT,
+} from '../lib/notes/undoStore';
 
 const T = 1_000_000;
 const base = () => resetTo(createHistory(), '<p>a</p>');
@@ -90,5 +97,66 @@ describe('undoHistory — the caret', () => {
   it('nothing to undo on a freshly opened note', () => {
     expect(undo(base())).toBe(null);
     expect(redo(base())).toBe(null);
+  });
+});
+
+describe('undoHistory — reopening a note (kept until the app closes)', () => {
+  it('picks the history back up when the note is unchanged', () => {
+    let h = base();
+    h = recordEdit(h, '<p>ab</p>', T);
+    const reopened = resumeOrReset(h, ['<p>ab</p>']);
+    expect(undo(reopened)!.apply.html).toBe('<p>a</p>');
+  });
+
+  it('starts clean when the note changed while away (a remote edit)', () => {
+    let h = base();
+    h = recordEdit(h, '<p>ab</p>', T);
+    const reopened = resumeOrReset(h, ['<p>ab and theirs</p>']);
+    expect(canUndo(reopened)).toBe(false);
+    expect(reopened.current!.html).toBe('<p>ab and theirs</p>');
+  });
+
+  it('matches either form of the opening body (stored or migrated)', () => {
+    let h = base();
+    h = recordEdit(h, '<html><p>ab</p></html>', T);
+    expect(canUndo(resumeOrReset(h, ['<p>ab</p>', '<html><p>ab</p></html>']))).toBe(true);
+  });
+
+  it('the first edit after reopening is its own step', () => {
+    let h = base();
+    h = recordEdit(h, '<p>ab</p>', T);
+    let r = resumeOrReset(h, ['<p>ab</p>']);
+    r = recordEdit(r, '<p>abc</p>', T + 10); // within the idle gap of the last edit
+    expect(undo(r)!.apply.html).toBe('<p>ab</p>');
+  });
+
+  it('a first visit starts with nothing to undo', () => {
+    expect(canUndo(resumeOrReset(undefined, ['<p>x</p>']))).toBe(false);
+  });
+});
+
+describe('undoStore — per note, most recent kept', () => {
+  it('stores and returns each note separately', () => {
+    clearUndoStore();
+    storeHistory('a', resetTo(createHistory(), '<p>a</p>'));
+    storeHistory('b', resetTo(createHistory(), '<p>b</p>'));
+    expect(getStoredHistory('a')!.current!.html).toBe('<p>a</p>');
+    expect(getStoredHistory('b')!.current!.html).toBe('<p>b</p>');
+  });
+
+  it('drops the least recently touched note past the limit', () => {
+    clearUndoStore();
+    for (let i = 0; i <= UNDO_STORE_LIMIT; i++) storeHistory(`n${i}`, createHistory());
+    expect(getStoredHistory('n0')).toBe(undefined);
+    expect(getStoredHistory(`n${UNDO_STORE_LIMIT}`) !== undefined).toBe(true);
+  });
+
+  it('touching a note keeps it from being dropped', () => {
+    clearUndoStore();
+    for (let i = 0; i < UNDO_STORE_LIMIT; i++) storeHistory(`n${i}`, createHistory());
+    storeHistory('n0', createHistory()); // n0 is now the newest
+    storeHistory('extra', createHistory());
+    expect(getStoredHistory('n0') !== undefined).toBe(true);
+    expect(getStoredHistory('n1')).toBe(undefined);
   });
 });

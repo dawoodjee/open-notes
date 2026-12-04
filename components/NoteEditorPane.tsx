@@ -586,11 +586,14 @@ export default function NoteEditorPane({
                   UNDO beside Back, REDO only once something has been undone --
                   the reference's circle and the spec's contextual Redo.
 
-                  The editor library has no undo API, so this is our own
-                  history of whole-document versions (lib/notes/undoHistory.ts,
-                  Stage 21 spike). Undo is dimmed, not hidden, when there is
-                  nothing to undo: it is a permanent fixture of the bar, and a
-                  control that comes and goes would move Back's neighbour.
+                  Phones: our own history of whole-document versions, per note,
+                  kept until the app closes (lib/notes/undoHistory.ts,
+                  undoStore.ts). Web: Tiptap's history through the editor
+                  handle. Either way a remote edit can never be undone away
+                  (Decisions Log, 2026-12-04). Undo is dimmed, not hidden, when
+                  there is nothing to undo: it is a permanent fixture of the
+                  bar, and a control that comes and goes would move Back's
+                  neighbour.
                 */}
                 <View className="md:hidden">
                   <IconButton
@@ -678,6 +681,7 @@ export default function NoteEditorPane({
               key={selectedNote.id}
               initialContent={selectedNote.body}
               onChange={onNoteChange}
+              noteId={selectedNote.id}
               onHistoryChange={setHistory}
               autoFocus={!accountScreenShowing && (!selectedNote.body || selectedNote.body === '')}
               initialScrollOffset={initialEditorScrollOffset}

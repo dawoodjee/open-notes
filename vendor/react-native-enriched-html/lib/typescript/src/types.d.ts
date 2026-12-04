@@ -418,6 +418,15 @@ export interface EnrichedTextInputInstance {
      * The promise resolves once the native layer has completed HTML parsing.
      */
     getHTML: () => Promise<string>;
+    /**
+     * Undo / redo the person's own edits. WEB ONLY (Tiptap's history); on iOS
+     * and Android these do nothing and report false -- the app keeps its own
+     * history there. Content set with `setValue` is never an undoable step.
+     */
+    undo: () => void;
+    redo: () => void;
+    canUndo: () => boolean;
+    canRedo: () => boolean;
     /** Toggles bold on the current selection (or toggles it for future typing if nothing is selected). */
     toggleBold: () => void;
     /** Toggles italic on the current selection (or toggles it for future typing if nothing is selected). */

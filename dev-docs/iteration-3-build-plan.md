@@ -3,7 +3,7 @@
 **Governs:** iteration 3 only. Iteration 2 is closed; its plan and Decisions Log
 (`iteration-2-build-plan.md`) are history but still explain the code they built.
 
-**Status (2026-12-03):** Stages 17–20 merged. **Dashed lists** built on `stage-20b-dashed-lists`, awaiting Adam's review. Stage 21 (undo) next.
+**Status (2026-12-04):** Stages 17–20 and 20b (dashed lists) merged. **Stage 21 (undo/redo)** spiked and built on `spike/undo`, awaiting Adam's review.
 
 **The goal, in Adam's words:** "we want to copy the apple notes editing
 experience." Concretely: the first line is automatically a Title, Enter on an
@@ -499,6 +499,42 @@ Measure two routes and escalate with a recommendation:
 - Tiptap's own history on web, with the library's web handle exposing `undo`/`redo` for the buttons and `setValue` marked "not undoable";
 - history per open note, cleared when a remote edit is applied.
 
+
+### Build checkpoint (2026-12-04): undo/redo on every platform
+
+**Built** (decisions: Decisions Log, 2026-12-04):
+- **Phones:**
+  - `lib/notes/undoStore.ts` keeps each note's snapshot history in a module-level map (50 most recent notes), so it survives leaving and reopening a note until the app closes.
+  - `resumeOrReset` drops the history if the note changed while you were away.
+  - The opening window adopts the editor's mount emissions instead of recording them, which fixes the Android phantom step.
+- **Web:**
+  - Vendored patch `0006`: the instance gains `undo`/`redo`/`canUndo`/`canRedo` over Tiptap's history.
+  - The opening content and `setValue` are kept out of that history (`addToHistory: false`). This fixes the live bug where ⌘Z undid another device's edit.
+  - The app routes the Undo/Redo buttons there on web.
+
+**Run:**
+- `tsc` clean; 394/394 app tests (16 for undo); lint 0 errors; library jest 501/501 (3 new web undo tests).
+- **iOS Simulator:**
+  - Undo dimmed on open and after focusing.
+  - Edit, leave the note, open another, come back: Undo still lit and reverts the edit; Redo appears.
+  - Relaunch: Undo dimmed.
+- **Android emulator:**
+  - Undo dimmed after opening and focusing.
+  - One edit, then one undo, then Undo dims: the phantom step is gone.
+- **Two devices** (Android edits "Undo test" while iOS has an undoable edit there): iOS applied "Y Z" and its Undo dimmed. The remote edit can't be undone away.
+- **Web** (browser pane, phone width):
+  - opening isn't undoable (`can().undo()` false, where the spike found true);
+  - an edit, then the nav Undo button, reverts it; Undo dims and Redo appears.
+- **Web round trip:** all 20 fixtures identical to `web-sdk55-vendored-dashed.jsonl`, and all 5 account notes rendered equal to stored.
+
+**Not run:**
+- **iOS/Android round trips.** No native content-path change: the native library gained only no-op methods, and the app changes touch history, not saving.
+- iPad and desktop width: ⌘Z there is Tiptap's or the OS's; no buttons.
+
+**Known:**
+- iOS's own shake/⌘Z undo stays live alongside ours. It's safe (spike, part A), and its result is recorded as a normal edit.
+- On web, undo after a remote edit can still reach your own earlier steps, mapped through it; it can never remove the remote edit. Phones clear the history outright.
+- A remote edit being applied scrolls iOS to the end (`setValue` places the cursor there). This predates Stage 21.
 ---
 
 ## Out of scope for iteration 3
