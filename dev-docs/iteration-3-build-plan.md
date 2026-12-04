@@ -564,6 +564,19 @@ Listed so these don't evaporate:
 
 **Not fixed.** The fix changes sync and conflict behaviour, so it's Adam's call.
 
+**First fix attempt (2026-12-04, work in progress on `android-remote-ime`, not merged):** two changes.
+- The editor merges at save time against the version it is showing (`lib/notes/editorWrite.ts`; `RichEditor` `onVersionAdopted` → `NotesLayout` → `updateNoteInDB(id, body, known)`).
+- The upload ancestor is set at the first local write, in the same transaction.
+- Unit tests pass (412/412).
+
+Two-device run (5 alternating rounds about 1 s apart, logged):
+- **iPhone:** every one of i1–i5 is present once.
+- **Android:** the Alpha line ended as "wwva5 a5". a1–a4 are lost and a5 is doubled. The logs show two further causes the plan didn't cover:
+  1. **The upload's read-merge-write is not atomic.** `uploadNoteEntry` SELECTs the server body, merges, then UPSERTs. Android and iPhone both read "…wwv" at almost the same moment. Android wrote "…wwv a1 a2"; iPhone's merge saw base == server and wrote its version without a1/a2 (`clean`). Two concurrent uploads, last write wins. A fix has to make the merge-and-write one server-side step (for example, a Postgres function that locks the row or checks a version). That's a schema/migration change.
+  2. **Android's local row went backwards while it had unsent writes.** A save logged `row: "…wwv a1 a2"` after Android itself had written a3 and a4, with no upload in between. The editor merge then merged against that older row and dropped a3/a4. What rewrote the row isn't known yet. PowerSync is not supposed to apply downloads over pending writes.
+
+  Also seen: a5 was typed before a4, because the test's Ctrl+Home / Down / End keys raced the caret restore on Android. That's a test artifact.
+
 
 ---
 

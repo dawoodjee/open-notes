@@ -13,6 +13,7 @@ import './paneChrome.test';
 import './toolbarContext.test';
 import './undoHistory.test';
 import './caretMap.test';
+import './editorWrite.test';
 import './plainTextBody.test';
 import './paragraphStyle.test';
 import './editorChrome.test';

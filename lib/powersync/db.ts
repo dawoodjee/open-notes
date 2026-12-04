@@ -2,7 +2,8 @@ import { Note, parseNoteContent } from '@/types/note';
 import type { CommonPowerSyncDatabase } from '@powersync/common';
 import * as Crypto from 'expo-crypto';
 import { AppSchema } from './schema';
-import { connector } from './connector';
+import { connector, recordSyncIssue } from './connector';
+import { resolveEditorWrite, type EditorWrite, type KnownVersion } from '@/lib/notes/editorWrite';
 import { getCurrentUserId } from '@/lib/auth/currentUser';
 import { getDatabaseKey } from '@/lib/crypto/vault';
 import { encryptField, tryDecryptField } from '@/lib/crypto/noteCrypto';
@@ -547,29 +548,97 @@ export async function setNoteFolder(id: string, folderId: string | null): Promis
  *    plaintext -- not ciphertext -- is the only comparison that means
  *    anything here.
  */
-export async function updateNoteInDB(id: string, body: string): Promise<void> {
-  const existing = await getPowerSync().getOptional<{ body: string }>(
-    'SELECT body FROM notes WHERE id = ?',
-    [id]
-  );
+export async function updateNoteInDB(
+  id: string,
+  body: string,
+  known?: KnownVersion
+): Promise<EditorWrite['outcome']> {
+  // A holder, not a `let`: TypeScript cannot see an assignment made inside
+  // the transaction callback and would narrow a plain variable to 'plain'.
+  const result: { outcome: EditorWrite['outcome'] } = { outcome: 'plain' };
 
-  if (existing) {
-    const current = tryDecryptField(existing.body);
-    if (!current.ok) {
-      throw new Error(
-        `Refusing to overwrite note ${id}: its stored content could not be decrypted.`
+  await getPowerSync().writeTransaction(async (tx) => {
+    const existing = await tx.getOptional<{ body: string }>(
+      'SELECT body FROM notes WHERE id = ?',
+      [id]
+    );
+
+    let rowText: string | null = null;
+    if (existing) {
+      const current = tryDecryptField(existing.body);
+      if (!current.ok) {
+        throw new Error(
+          `Refusing to overwrite note ${id}: its stored content could not be decrypted.`
+        );
+      }
+      rowText = current.text;
+      if (rowText === body) return;
+    }
+
+    // 3. THE MERGE ANCESTOR IS SET HERE, ON THE FIRST LOCAL WRITE -- not
+    //    whenever a background refresh happens to run (refreshSyncBaseIfSettled
+    //    can miss a download, leaving an ancestor that is too old, and the next
+    //    upload then replays the other device's edit as ours: measured as
+    //    "zz zz"). A note with no pending upload is, by PowerSync's rules,
+    //    sitting on the server's version, so the row read above IS what this
+    //    write is built on. With an upload already pending, the ancestor was
+    //    set by the write that started it (or by the last upload) and stays.
+    //    Decisions Log, 2026-12-04, merge ancestor fix.
+    if (rowText !== null && !(await hasPendingNoteWrite(tx, id))) {
+      await tx.execute('DELETE FROM note_sync_base WHERE note_id = ?', [id]);
+      await tx.execute(
+        'INSERT INTO note_sync_base (id, note_id, body, updated_at) VALUES (?, ?, ?, ?)',
+        [Crypto.randomUUID(), id, rowText, new Date().toISOString()]
       );
     }
-    if (current.text === body) return;
+
+    // 4. The open editor may be behind the row (it holds remote edits back
+    //    while you type). Merge rather than overwrite -- see editorWrite.ts.
+    const write = resolveEditorWrite({ row: rowText, html: body, known });
+    result.outcome = write.outcome;
+    if (rowText === write.body) return;
+
+    const { title } = parseNoteContent(write.body);
+    const now = new Date().toISOString();
+    await tx.execute(`UPDATE notes SET body = ?, title = ?, updated_at = ? WHERE id = ?`, [
+      encryptField(write.body),
+      encryptField(title),
+      now,
+      id,
+    ]);
+  });
+
+  if (result.outcome === 'partial') {
+    await recordSyncIssue(
+      getPowerSync(),
+      id,
+      'Some of your typing could not be merged with an edit that arrived from another device at the same moment.'
+    );
   }
+  return result.outcome;
+}
 
-  const { title } = parseNoteContent(body);
-  const now = new Date().toISOString();
-
-  await getPowerSync().execute(
-    `UPDATE notes SET body = ?, title = ?, updated_at = ? WHERE id = ?`,
-    [encryptField(body), encryptField(title), now, id]
-  );
+/**
+ * Whether the upload queue already holds a write for this note. Parses the
+ * queue's JSON in JS, accepting `type` or `table` for the table name -- the
+ * same defence lib/auth/logout.ts documents, where trusting one key once made
+ * every lookup silently miss.
+ */
+async function hasPendingNoteWrite(
+  tx: { getAll: <T>(sql: string, params?: unknown[]) => Promise<T[]> },
+  noteId: string
+): Promise<boolean> {
+  const rows = await tx.getAll<{ data: string }>('SELECT data FROM ps_crud');
+  for (const row of rows) {
+    try {
+      const entry = JSON.parse(row.data);
+      if ((entry.type ?? entry.table) === 'notes' && entry.id === noteId) return true;
+    } catch {
+      // Unreadable entry: assume it might be ours, so the ancestor is kept.
+      return true;
+    }
+  }
+  return false;
 }
 
 /**

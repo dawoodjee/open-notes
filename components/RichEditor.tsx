@@ -130,6 +130,14 @@ export interface RichEditorProps {
   stylePanel?: 'desktop' | 'pad';
   /** Whether Undo and Redo have anything to do, whenever that changes. */
   onHistoryChange?: (state: { canUndo: boolean; canRedo: boolean }) => void;
+  /**
+   * The editor is now showing a stored version of the note (on opening, or
+   * after another device's edit was applied): `raw` as stored, `rendition` as
+   * this editor writes it. The save path merges against it so the editor's
+   * typing never overwrites an edit that reached the database while it was
+   * held back -- see lib/notes/editorWrite.ts.
+   */
+  onVersionAdopted?: (version: { raw: string; rendition: string }) => void;
   /** Which note this is: its undo history is kept per note until the app
    *  closes (lib/notes/undoStore.ts). */
   noteId?: string;
@@ -305,6 +313,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     onPlainTextChange,
     suppressFormatBar = false,
     onHistoryChange,
+    onVersionAdopted,
     noteId,
   },
   handle
@@ -488,6 +497,12 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
+  const onVersionAdoptedRef = useRef(onVersionAdopted);
+  useEffect(() => {
+    onVersionAdoptedRef.current = onVersionAdopted;
+  }, [onVersionAdopted]);
+  /** The stored body this editor was last handed (at mount, or by applyRemote). */
+  const handedRawRef = useRef(initialContent);
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -552,6 +567,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       // through the watch, and without this that echo reads as another remote
       // edit.
       rememberEcho(rawHtml);
+      handedRawRef.current = rawHtml;
       const next = toEnrichedHtml(rawHtml);
       rememberEcho(next);
       // Another device's edit, not this person's: what the editor emits for it
@@ -561,12 +577,10 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       userActedRef.current = false;
       renditionUntilRef.current = Date.now() + RENDITION_WINDOW_MS;
       ref.current?.setValue(next);
-      // iOS ONLY, by decision (Decisions Log, 2026-12-04, caret after a remote
-      // edit). On Android, restoring the caret while the keyboard still had an
-      // unfinished word made the keyboard type that word a second time
-      // ("Alpha remote" became "Alpha remote remote", and it synced). Android
-      // keeps the library's caret-to-the-end until that is understood.
-      if (Platform.OS === 'ios') {
+      // Both phones (Decisions Log, 2026-12-04: merge ancestor fix, and the
+      // caret on Android). It was briefly iOS-only on a wrong diagnosis -- the
+      // duplicated words blamed on it came from the merge ancestor.
+      if (!IS_WEB) {
         // Put the caret straight back -- same call order as undo's
         // applySnapshot, which lands before the view scrolls to the end. The
         // offsets are the old ones (the native side clamps them to the new
@@ -652,12 +666,14 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       // For undo, what the editor was handed is the floor: nothing before it.
       if (!isEdit({ armed: gateArmedRef.current, userActed: userActedRef.current })) {
         setHistory(resetTo(historyRef.current, html));
+        onVersionAdoptedRef.current?.({ raw: handedRawRef.current, rendition: html });
         return;
       }
       // Native has no armed gate, so without this every remote version the
       // editor displays was saved back as this device's own edit.
       if (isRemoteRendition({ now: Date.now(), renditionUntil: renditionUntilRef.current })) {
         setHistory(resetTo(historyRef.current, html));
+        onVersionAdoptedRef.current?.({ raw: handedRawRef.current, rendition: html });
         return;
       }
 

@@ -128,7 +128,7 @@ function isStructuralError(error: any): boolean {
 // bound and read as dozens of separate problems when it's really one. Delete
 // then insert rather than an upsert: PowerSync exposes its tables as SQLite
 // views over internal storage, and views have no ON CONFLICT.
-async function recordSyncIssue(database: AbstractPowerSyncDatabase, noteId: string, message: string) {
+export async function recordSyncIssue(database: AbstractPowerSyncDatabase, noteId: string, message: string) {
   await database.execute(`delete from sync_issues where note_id = ?`, [noteId]);
   await database.execute(
     `insert into sync_issues (id, note_id, message, occurred_at)

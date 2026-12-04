@@ -72,6 +72,8 @@ export interface NoteEditorPaneProps {
   onTrashNote: (id: string) => void;
   onSetHiddenFromApi: (id: string, hidden: boolean) => void;
   onNoteChange: (html: string) => void;
+  /** The editor is now showing a stored version of this note -- see RichEditor. */
+  onVersionAdopted?: (noteId: string, version: { raw: string; rendition: string }) => void;
   initialEditorScrollOffset?: number;
   onEditorScrollOffsetChange?: (offset: number) => void;
   /** For the overflow menu's Move Note. Stage 11's picker, not a second one. */
@@ -100,6 +102,7 @@ export default function NoteEditorPane({
   onTrashNote,
   onSetHiddenFromApi,
   onNoteChange,
+  onVersionAdopted,
   initialEditorScrollOffset,
   onEditorScrollOffsetChange,
   folders,
@@ -681,6 +684,7 @@ export default function NoteEditorPane({
               key={selectedNote.id}
               initialContent={selectedNote.body}
               onChange={onNoteChange}
+              onVersionAdopted={(version) => onVersionAdopted?.(selectedNote.id, version)}
               noteId={selectedNote.id}
               onHistoryChange={setHistory}
               autoFocus={!accountScreenShowing && (!selectedNote.body || selectedNote.body === '')}
