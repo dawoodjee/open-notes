@@ -583,6 +583,25 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
 - **The WIP editor merge duplicated iPhone's own typing** ("j1 j2 j2"). The per-save bookkeeping of "which version is the editor's text built on" is fragile enough to get wrong on the first try.
 - **Conclusion:** four interacting problems (the stale ancestor, the editor holding back a remote edit, the non-atomic server write, the non-atomic local write-back). Testing fixes one at a time on two devices isn't converging. Next: a deterministic two-device simulation in the unit tests that reproduces each failure, then a design that passes it, then devices.
 
+**Simulation-first fix (same day, `android-remote-ime`, still not merged):**
+- **`tests/syncSim.test.ts`:** two phones and a server. Downloads apply only with an empty queue. The model includes RichEditor's held snapshot, echo check and rendition timing.
+  - Rule: every word ends up exactly once, everywhere.
+  - Main's logic fails 4,802 of 5,000 random orderings, plus four named scripts, one per measured failure.
+  - The fix fails 0 of 5,000. Removing any one part of it brings failures back (each part is load-bearing). The background refresh is harmless with the fix, so it stays.
+- **Fixes in place:**
+  - The server write is conditional on `updated_at` and retried; no migration (`connector.ts`).
+  - The write-back replays typing done during the upload (`writeBackLocal`, `lib/sync/noteMerge.ts`).
+  - The ancestor is set on the first local write (`updateNoteInDB`).
+  - The editor merges on save (`editorWrite.ts`).
+  - RichEditor reports the version it shows **when it applies it**. Waiting for the rendition lost the report if the person typed first, which duplicated the other phone's words. The simulation reproduced this: 859/5,000 with the old timing.
+  - The caret restore is on for Android.
+- **Device run** (5 alternating rounds, iPhone + Android, dev stack):
+  - iPhone's words g1–g5: once each, on both phones.
+  - The conditional write was seen working on the real server: Android's log has `cas 0 → 0 rows`, then `cas 1 → 1 row`.
+  - **Not yet right:** Android duplicated some of its own words in the title ("f1 f2 f5 f4 f31 f2 f5 f4 f3"). Android's words also landed out of order, because the test's Ctrl+Home / End keys race the caret restore.
+  - Not reproduced in the simulation, even with typing at random positions and bare repetitive words (0/3,000).
+  - Remaining suspects: the editor's own serialisation differing from the stored HTML (the base for the editor merge), or that key/caret race. Open.
+
 
 ---
 

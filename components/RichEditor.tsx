@@ -503,6 +503,11 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   }, [onVersionAdopted]);
   /** The stored body this editor was last handed (at mount, or by applyRemote). */
   const handedRawRef = useRef(initialContent);
+  // The version shown at mount, reported immediately for the same reason
+  // applyRemote reports its own (see there). Mount-only by design.
+  useEffect(() => {
+    onVersionAdoptedRef.current?.({ raw: handedRawRef.current, rendition: seedRef.current });
+  }, []);
 
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -577,6 +582,13 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       userActedRef.current = false;
       renditionUntilRef.current = Date.now() + RENDITION_WINDOW_MS;
       ref.current?.setValue(next);
+      // Report the version shown NOW, not when its rendition arrives: a
+      // keystroke before the rendition turns it into an edit and the report
+      // never comes -- the save then merged from a stale base and replayed
+      // the other device's words ("e4 e5" twice on Android;
+      // typedBeforeRendition in tests/syncSim.test.ts). The rendition, if it
+      // is caught, refines `rendition` to the editor's exact serialisation.
+      onVersionAdoptedRef.current?.({ raw: rawHtml, rendition: next });
       // Both phones (Decisions Log, 2026-12-04: merge ancestor fix, and the
       // caret on Android). It was briefly iOS-only on a wrong diagnosis -- the
       // duplicated words blamed on it came from the merge ancestor.

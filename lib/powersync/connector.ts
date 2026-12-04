@@ -7,7 +7,7 @@ import {
 } from '@powersync/common';
 import { supabase } from '@/lib/supabase/client';
 import { getCurrentSession } from '@/lib/auth/currentUser';
-import { mergeBody } from './mergeBody';
+import { planUpload, writeBackLocal } from '@/lib/sync/noteMerge';
 import { encryptField, tryDecryptField } from '@/lib/crypto/noteCrypto';
 import { parseNoteContent } from '@/types/note';
 import * as Crypto from 'expo-crypto';
@@ -303,6 +303,45 @@ async function uploadSettingsEntry(database: AbstractPowerSyncDatabase, entry: C
   }
 }
 
+/** Conflicting writes in a row before an upload gives up and lets PowerSync retry. */
+const UPLOAD_CAS_ATTEMPTS = 4;
+
+/**
+ * Put an upload's merge into the local row -- without erasing what was typed
+ * while the upload was on the network. Read and written in one transaction;
+ * the decision is writeBackLocal's (lib/sync/noteMerge.ts). Before, the merge
+ * went straight over the row and the row "went backwards" on device.
+ */
+async function writeBackLocalRow(
+  database: AbstractPowerSyncDatabase,
+  noteId: string,
+  readAtStart: string,
+  merged: string
+): Promise<void> {
+  const result: { partial: boolean } = { partial: false };
+  await database.writeTransaction(async (tx) => {
+    const row = await tx.getOptional<{ body: string }>('SELECT body FROM notes WHERE id = ?', [noteId]);
+    if (!row) return;
+    const now = tryDecryptField(row.body);
+    if (!now.ok) return;
+    const wb = writeBackLocal({ readAtStart, rowNow: now.text, merged });
+    result.partial = wb.outcome === 'partial';
+    if (wb.body === null) return;
+    await tx.execute('UPDATE notes SET body = ?, title = ? WHERE id = ?', [
+      encryptField(wb.body),
+      encryptField(parseNoteContent(wb.body).title),
+      noteId,
+    ]);
+  });
+  if (result.partial) {
+    await recordSyncIssue(
+      database,
+      noteId,
+      'Some typing done during a sync could not be merged with changes from another device.'
+    );
+  }
+}
+
 async function uploadNoteEntry(database: AbstractPowerSyncDatabase, entry: CrudEntry) {
   const table = supabase.from(NOTES_TABLE);
 
@@ -339,109 +378,105 @@ async function uploadNoteEntry(database: AbstractPowerSyncDatabase, entry: CrudE
 
       const payload: Record<string, any> = { id: entry.id, ...pickNotesColumns(row) };
 
-      // The plaintext that will become this note's new sync ancestor. Held
-      // separately because payload.body is an envelope from here on, and
-      // note_sync_base must store plaintext for the next merge to be able to
-      // diff against it.
+      // Notes upload through a read -> merge -> CONDITIONAL write loop.
+      //
+      // The merge runs on PLAINTEXT, never ciphertext: diff-match-patch finds
+      // one side's edits by diffing against a common ancestor, and ciphertext
+      // has no such structure (a fresh nonce changes every byte). The whole
+      // local database file is encrypted, which is what makes keeping the
+      // ancestor in plaintext safe.
+      //
+      // The write is conditional on the server's updated_at still being the
+      // one we read. Before, it was an unconditional upsert: two phones that
+      // read the same server text both "merged cleanly" and the later write
+      // erased the earlier one -- measured on two devices, and the
+      // concurrentUploads case in tests/syncSim.test.ts. On a conflict
+      // nothing is written; read again and merge again.
+      // Decisions Log, 2026-12-04, merge ancestor fix.
+      if (typeof payload.body !== 'string') {
+        const { error } = await table.upsert(payload);
+        if (error) throw error;
+        break;
+      }
+      const localPlain = tryDecryptField(payload.body);
+      if (!localPlain.ok) {
+        // Retryable rather than dropped: a locked vault resolves itself, and
+        // a foreign key is not a reason to destroy an edit.
+        throw new Error(`Cannot upload note ${entry.id}: local content did not decrypt`);
+      }
+
       let ancestorPlaintext: string | null = null;
+      for (let attempt = 0; attempt < UPLOAD_CAS_ATTEMPTS && ancestorPlaintext === null; attempt++) {
+        const { data: remote, error: readError } = await table
+          .select('body, updated_at')
+          .eq('id', entry.id)
+          .maybeSingle();
+        if (readError) throw readError;
 
-      // Before overwriting the server's body, check whether it moved since we
-      // last agreed with it -- another device may have edited this same note
-      // while we were offline. mergeBody replays only *our* changes onto
-      // their current text, so edits in different paragraphs both survive
-      // instead of the later upload silently erasing the earlier one.
-      const { data: remote, error: readError } = await table
-        .select('body')
-        .eq('id', entry.id)
-        .maybeSingle();
-      if (readError) throw readError;
+        if (!remote) {
+          // No server row yet. upsert(), never a bare update(): a note that was
+          // blocked by RLS while unowned was never inserted server-side, so its
+          // first successful write is a PATCH against a row Postgres has never
+          // seen. Two devices cannot create the same note id, so there is
+          // nothing to race here.
+          const { error } = await table.upsert(payload);
+          if (error) throw error;
+          ancestorPlaintext = localPlain.text;
+          break;
+        }
 
-      // --- the merge now runs on PLAINTEXT, never on ciphertext -----------
-      //
-      // This is the collision Stage 6 had to resolve rather than bolt on.
-      // diff-match-patch finds the edits one side made by diffing against a
-      // common ancestor. Ciphertext has no such structure: a one-character
-      // edit changes every byte after it, and a fresh nonce changes them all
-      // anyway. Diffing envelopes would produce garbage that still "merges"
-      // cleanly -- the worst kind of failure.
-      //
-      // So: decrypt both sides, merge, re-encrypt. note_sync_base keeps its
-      // ancestor in plaintext, which is safe now only because Phase 1
-      // encrypted the whole local database file.
-      if (remote && typeof payload.body === 'string') {
-        const localPlain = tryDecryptField(payload.body);
         const remotePlain = tryDecryptField(remote.body ?? '');
-
-        if (!localPlain.ok || !remotePlain.ok) {
-          // Cannot merge what cannot be read. Retryable rather than dropped:
-          // a locked vault resolves itself, and a foreign key is Phase 3's
-          // problem -- neither is a reason to destroy an edit.
-          throw new Error(
-            `Cannot merge note ${entry.id}: ${!localPlain.ok ? 'local' : 'remote'} content did not decrypt`
-          );
+        if (!remotePlain.ok) {
+          throw new Error(`Cannot merge note ${entry.id}: remote content did not decrypt`);
         }
 
         const base = await getSyncBase(database, entry.id);
-        const result = mergeBody(base, localPlain.text, remotePlain.text);
+        const plan = planUpload({ ancestor: base, local: localPlain.text, server: remotePlain.text });
 
-        if (result.outcome === 'partial') {
-          // Not fatal -- the merge still happened and most of the edit
-          // survived -- but the user has provably lost some text, which is
-          // exactly the kind of thing that must not live only in a dev log.
+        const write: Record<string, any> = { ...payload };
+        if (plan.body !== localPlain.text) {
+          write.body = encryptField(plan.body);
+          // title is derived from body; ship them consistent.
+          write.title = encryptField(parseNoteContent(plan.body).title);
+        }
+        // Every write that changes the text must move the token, or a second
+        // writer holding the same token could also pass the condition.
+        if (plan.body !== remotePlain.text && write.updated_at === remote.updated_at) {
+          write.updated_at = new Date().toISOString();
+        }
+
+        let conditional = table.update(write).eq('id', entry.id);
+        conditional =
+          remote.updated_at === null
+            ? conditional.is('updated_at', null)
+            : conditional.eq('updated_at', remote.updated_at);
+        const { data: updated, error } = await conditional.select('id');
+        if (error) throw error;
+        if (!updated || updated.length === 0) continue; // someone wrote in between
+
+        if (plan.outcome === 'partial') {
+          // Not fatal -- most of the edit survived -- but the user has provably
+          // lost some text, which must not live only in a dev log.
           await recordSyncIssue(
             database,
             entry.id,
             'Some offline edits to this note could not be merged with changes from another device.'
           );
         }
-
-        // Compared as plaintext. Comparing the envelopes would be true every
-        // single time -- re-encrypting identical text yields different bytes
-        // -- so every upload would look like a merge and rewrite the row.
-        if (result.body !== localPlain.text) {
-          payload.body = encryptField(result.body);
-          // Keep title consistent with the merged body -- title is derived
-          // from body (parseNoteContent), so shipping a merged body with the
-          // pre-merge title would make the two disagree.
-          payload.title = encryptField(parseNoteContent(result.body).title);
-          // The merged text is also what this device should now show;
-          // otherwise the other device's changes stay invisible here until
-          // the next pull happens to overwrite them.
-          await database.execute('UPDATE notes SET body = ?, title = ? WHERE id = ?', [
-            payload.body,
-            payload.title,
-            entry.id,
-          ]);
-        }
-
-        // The ancestor is the plaintext both sides now agree on.
-        ancestorPlaintext = result.body;
-      } else if (typeof payload.body === 'string') {
-        // No server row yet -- nothing to merge against, so the ancestor is
-        // simply what we're about to upload.
-        const localPlain = tryDecryptField(payload.body);
-        if (!localPlain.ok) {
-          throw new Error(`Cannot upload note ${entry.id}: local content did not decrypt`);
-        }
-        ancestorPlaintext = localPlain.text;
+        // What this device should now show: the merge, plus anything typed
+        // while this upload was on the network (see writeBackLocal).
+        await writeBackLocalRow(database, entry.id, localPlain.text, plan.body);
+        ancestorPlaintext = plan.body;
       }
 
-      // upsert(), never a bare update(): a note that was blocked by RLS while
-      // unowned was never inserted server-side, so its first successful write
-      // is a PATCH against a row Postgres has never seen.
-      const { error } = await table.upsert(payload);
-      if (error) throw error;
-
-      // Record the new common ancestor only after the write is confirmed --
-      // claiming agreement we never actually reached would make the *next*
-      // merge diff against a version the server never had.
-      //
-      // Stored as PLAINTEXT. Storing the envelope would be useless: the next
-      // merge diffs against this value, and diffing ciphertext produces
-      // nonsense. Safe because the whole local database file is encrypted.
-      if (ancestorPlaintext !== null) {
-        await setSyncBase(database, entry.id, ancestorPlaintext);
+      if (ancestorPlaintext === null) {
+        // Retryable: PowerSync retries the whole transaction after its wait.
+        throw new Error(`Note ${entry.id} kept changing on the server during upload; will retry`);
       }
+      // Recorded only after the write is confirmed -- claiming agreement we
+      // never reached would make the next merge diff against a version the
+      // server never had.
+      await setSyncBase(database, entry.id, ancestorPlaintext);
       break;
     }
     case UpdateType.DELETE: {
