@@ -444,8 +444,8 @@ Adam reported this from iOS and web while typing. There were three causes, and o
     - calling `inputDelegate textWillChange/DidChange` after the handlers: no change.
   - **Open:** whether human typing speed on a real iPhone hits the window. Every reproduction so far used the simulator's injected typing.
   - The no-phone-dashed-button question is settled: Adam decided no button.
-- **Return on an empty list item, right after reopening a note and tapping into it, did nothing** (seen twice on iOS). A Return on an empty item that was just created leaves the list as expected. Not investigated.
-- **The cursor line can sit behind the format bar** once the note is longer than the space above the keyboard ("lime one two" was hidden under the bar). Not investigated.
+- **Return on an empty list item, right after reopening a note and tapping into it, did nothing** (seen twice on iOS). **Not reproduced (2026-12-04, `editor-polish`)** in 5 variants: an item just made; reopen then tap; restored by Undo; an item made on Android and synced; the on-screen keyboard. Return left the list every time. A tap made the instant a note opens can fail to focus the editor, and Return then does nothing, which matches the report. Closed unless it's seen again with the caret visibly in the item.
+- **The cursor line can sit behind the format bar** once the note is longer than the space above the keyboard ("lime one two" was hidden under the bar). **Fixed (2026-12-04, `editor-polish`):** the editor floats under the bar, and a text view only keeps the caret inside its own frame. A spacer as tall as the keyboard plus the bar now ends the editor at the bar's top edge (`RichEditor`, with `FormatBar` reporting its height). Checked on the iOS Simulator with the on-screen keyboard: Return Return x stays above the bar; with the bar expanded, typing brings the line above the panel; with the keyboard down, the editor is full height again. Android emulator (floating keyboard, which reports a height of 0 while counted as shown): Enter Enter m stays above the bar, and text is clipped at the bar's edge. That case first showed text running under the bar, because the inset subtraction keyed off the keyboard height; it now keys off `keyboardShown`, the signal NoteEditorPane pads by.
 
 **Not run:**
 - Markdown export and import from the app UI. It's covered by unit tests in both directions.
@@ -534,7 +534,7 @@ Measure two routes and escalate with a recommendation:
 **Known:**
 - iOS's own shake/⌘Z undo stays live alongside ours. It's safe (spike, part A), and its result is recorded as a normal edit.
 - On web, undo after a remote edit can still reach your own earlier steps, mapped through it; it can never remove the remote edit. Phones clear the history outright. Kept by decision (Decisions Log, 2026-12-04 follow-up).
-- A remote edit being applied scrolls iOS to the end (`setValue` places the cursor there). This predates Stage 21.
+- A remote edit being applied scrolls iOS to the end (`setValue` places the cursor there). This predates Stage 21. **Fixed on iPhone (2026-12-04, `editor-polish`):** the caret goes back where it was, and a typed letter lands there. The view scrolls only as far as needed to show the caret, so the caret line can end up at the top edge. Android is unchanged by decision; see the Decisions Log (caret after a remote edit).
 ---
 
 ## Out of scope for iteration 3
@@ -737,3 +737,11 @@ Listed so these don't evaporate:
 - **Follow-up (Adam, 2026-12-04, after Stage 21 merged):** web keeps Tiptap's built-in undo/redo as is. A remote edit does **not** clear web history, unlike phones.
   - **Why:** the bug that mattered (⌘Z undoing the other device's edit) is already fixed, since applying a remote edit stays out of the history. Matching phones exactly would mean fighting a history that already works.
   - **Consequence accepted:** on web, after another device edits a note, Undo can still reach your own earlier steps. They're replayed through the remote change, never removing it. Phones and web behave differently here.
+
+### 2026-12-04 — Caret after a remote edit: kept on iPhone only
+
+- **Found** (branch `editor-polish`): the editor library's `setValue` puts the caret at the end of the note on both platforms, so after another device's edit, the next keystroke landed at the bottom of the note and the view scrolled there.
+- **Fix:** after applying a remote edit, put the caret back where it was, mapped through the change (`lib/notes/caretMap.ts`).
+- **What Android did with the fix:** Android had an unfinished word ("remote", still underlined by the keyboard) when the edit arrived. Restoring the caret made the keyboard type the word again: "Alpha remote" became "Alpha remote remote", and that synced. It's unproven whether the old caret-to-the-end code avoids this, but the fix is the likely trigger.
+- **Decision (Adam):** iPhone only. Android keeps the library's caret-to-the-end behaviour.
+- **Consequence accepted:** on Android, after a remote edit lands while you're typing, your caret and scroll jump to the end of the note. The Android keyboard interaction is an open investigation; the fix would most likely clear its composing word before restoring the caret.

@@ -146,6 +146,9 @@ export interface FormatBarProps {
   onToggleExpanded: () => void;
   /** False before the editor has reported any state at all. */
   visible: boolean;
+  /** The bar's full height (expanded panel included), so the editor can end
+   *  above it rather than run underneath -- see RichEditor's spacer. */
+  onHeightChange?: (height: number) => void;
 }
 
 export function FormatBar({
@@ -159,6 +162,7 @@ export function FormatBar({
   expanded,
   onToggleExpanded,
   visible,
+  onHeightChange,
 }: FormatBarProps) {
   /**
    * The hue picker REPLACES the bar's buttons rather than popping over them,
@@ -263,6 +267,7 @@ export function FormatBar({
       // it must not swallow a tap meant for the note underneath it.
       pointerEvents={visible ? 'box-none' : 'none'}
       style={[{ position: 'absolute', left: 0, right: 0, bottom: 0 }, dock]}
+      onLayout={(e) => onHeightChange?.(e.nativeEvent.layout.height)}
     >
       {/* The expanded panel, above the bar and sharing its inset. */}
       <Animated.View

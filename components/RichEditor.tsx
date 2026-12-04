@@ -45,6 +45,9 @@ import {
   type UndoHistory,
 } from '@/lib/notes/undoHistory';
 import { getStoredHistory, storeHistory } from '@/lib/notes/undoStore';
+import { mapCaretThroughEdit } from '@/lib/notes/caretMap';
+import Animated, { useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   DEFAULT_HUE,
   highlightStyle,
@@ -515,6 +518,26 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   }, []);
 
   const lastTypedAtRef = useRef<number>(0);
+
+  /**
+   * Where the person's caret is, and the text it is counted in -- kept so a
+   * remote edit can put the caret back. The library's `setValue` moves it to
+   * the end of the note (and the view scrolls there), so without these an
+   * edit from another device would throw the person's next keystroke to the
+   * bottom of the note. See lib/notes/caretMap.ts.
+   */
+  const selectionRef = useRef({ start: 0, end: 0 });
+  const plainTextRef = useRef<string | null>(null);
+  /** Set by `applyRemote` until the editor reports the new text, when the
+   *  caret is placed precisely. While set, selection reports are the
+   *  library's, not the person's. */
+  const caretPendingRef = useRef<{
+    oldText: string;
+    start: number;
+    end: number;
+    until: number;
+  } | null>(null);
+
   const pendingRemoteRef = useRef<string | null>(null);
   const pendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -538,6 +561,27 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       userActedRef.current = false;
       renditionUntilRef.current = Date.now() + RENDITION_WINDOW_MS;
       ref.current?.setValue(next);
+      // iOS ONLY, by decision (Decisions Log, 2026-12-04, caret after a remote
+      // edit). On Android, restoring the caret while the keyboard still had an
+      // unfinished word made the keyboard type that word a second time
+      // ("Alpha remote" became "Alpha remote remote", and it synced). Android
+      // keeps the library's caret-to-the-end until that is understood.
+      if (Platform.OS === 'ios') {
+        // Put the caret straight back -- same call order as undo's
+        // applySnapshot, which lands before the view scrolls to the end. The
+        // offsets are the old ones (the native side clamps them to the new
+        // length); handleChangeText refines them once the new text is known.
+        const { start, end } = selectionRef.current;
+        ref.current?.setSelection(start, end);
+        if (plainTextRef.current !== null) {
+          caretPendingRef.current = {
+            oldText: plainTextRef.current,
+            start,
+            end,
+            until: Date.now() + RESTORE_ADOPT_MS,
+          };
+        }
+      }
     },
     [rememberEcho]
   );
@@ -759,6 +803,11 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     (event: { nativeEvent: { start: number; end: number } }) => {
       const { start, end } = event.nativeEvent;
       setHasSelection(end > start);
+      // After a remote apply the library reports the caret at the end of the
+      // new text before ours lands; that is not where the person is.
+      const pending = caretPendingRef.current;
+      if (pending && Date.now() < pending.until) return;
+      selectionRef.current = { start, end };
       // During a restore the editor reports the caret at the end of the new
       // text before our setSelection lands; that is not where the person is.
       if (Date.now() < restoringUntilRef.current) return;
@@ -874,12 +923,52 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     (event: { nativeEvent: { value: string } }) => {
       const value = event.nativeEvent.value;
       onPlainTextChange?.(value);
+      plainTextRef.current = value;
+
+      const pending = caretPendingRef.current;
+      if (pending) {
+        caretPendingRef.current = null;
+        if (Date.now() < pending.until) {
+          const mapped = mapCaretThroughEdit(pending.oldText, value, pending.start, pending.end);
+          selectionRef.current = mapped;
+          ref.current?.setSelection(mapped.start, mapped.end);
+        }
+      }
       const hasText = value.replace(/[\u200B\s]/g, '').length > 0;
       if (hadTextRef.current && !hasText) void ensureTitle();
       hadTextRef.current = hasText;
     },
     [onPlainTextChange, ensureTitle]
   );
+
+  /**
+   * THE EDITOR ENDS WHERE THE FORMAT BAR BEGINS.
+   *
+   * The bar floats over the bottom of the screen, riding the keyboard. A text
+   * view keeps the caret inside its OWN frame and knows nothing about views
+   * floating over it, so with the editor running full height a new line typed
+   * just above the bar went underneath it. This spacer takes the keyboard's
+   * height plus the bar's out of the column, so `flex: 1` shrinks the editor
+   * to end at the bar's top edge. It reads the same `useAnimatedKeyboard`
+   * value the bar rides, so the edge moves with the keyboard instead of
+   * snapping after it.
+   *
+   * With the keyboard down the bar sits on the home indicator, which
+   * NoteEditorPane already pads out -- hence subtracting the inset then. That
+   * is decided by `keyboardShown`, the same signal NoteEditorPane pads by,
+   * NOT by the keyboard's height: a floating Android keyboard is "shown" with
+   * a height of 0, and keying off the height left the editor running under
+   * the bar there.
+   */
+  const barVisible = !suppressFormatBar && styleState !== null && (keyboardShown || hasSelection);
+  const [barHeight, setBarHeight] = useState(0);
+  const keyboard = useAnimatedKeyboard();
+  const insets = useSafeAreaInsets();
+  const barSpacer = useAnimatedStyle(() => {
+    if (!barVisible) return { height: 0 };
+    const kb = keyboard.height.value;
+    return { height: Math.max(0, kb + barHeight - (keyboardShown ? 0 : insets.bottom)) };
+  });
 
   const isDark = scheme === 'dark';
   const text = isDark ? '#fafafa' : '#111111';
@@ -939,6 +1028,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           }}
         />
       </View>
+      <Animated.View style={barSpacer} pointerEvents="none" />
 
       {/* ON SCREEN ONLY WHEN THERE IS SOMETHING TO FORMAT, and it rides the
           keyboard the whole way (Adam, 2026-08-22).
@@ -987,7 +1077,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
         onPickHue={pickHue}
         expanded={barExpanded}
         onToggleExpanded={() => setBarExpanded((v) => !v)}
-        visible={!suppressFormatBar && styleState !== null && (keyboardShown || hasSelection)}
+        visible={barVisible}
+        onHeightChange={setBarHeight}
       />
     </Box>
   );
