@@ -31,6 +31,20 @@ import { PadStylePanel } from './PadStylePanel';
 import { BLOCK_STYLES, paragraphStyleToggles } from '@/lib/notes/paragraphStyle';
 import { LIST_SHORTCUTS, needsTitle } from '@/lib/notes/editingRules';
 import {
+  adoptRendition,
+  canRedo,
+  canUndo,
+  createHistory,
+  markBoundary,
+  recordEdit,
+  recordSelection,
+  redo as redoStep,
+  resetTo,
+  undo as undoStep,
+  type Snapshot,
+  type UndoHistory,
+} from '@/lib/notes/undoHistory';
+import {
   DEFAULT_HUE,
   highlightStyle,
   highlighterAction,
@@ -110,6 +124,8 @@ export interface RichEditorProps {
   textStyleTop?: number;
   /** Which shape of `Aa` panel this platform's chrome wants. */
   stylePanel?: 'desktop' | 'pad';
+  /** Whether Undo and Redo have anything to do, whenever that changes. */
+  onHistoryChange?: (state: { canUndo: boolean; canRedo: boolean }) => void;
 }
 
 /**
@@ -127,6 +143,16 @@ const MAX_ECHO_HISTORY = 50;
 
 /** Debounce before a keystroke becomes a save. */
 const CHANGE_DEBOUNCE_MS = 200;
+
+/** How long after an undo the editor's change events are its rendering of the
+ *  restored version, not new typing. Generous: a person cannot type that fast
+ *  after tapping Undo, and a miss here would silently clear Redo. */
+const RESTORE_ADOPT_MS = 400;
+
+function applySnapshot(editor: EnrichedTextInputInstance, snap: Snapshot) {
+  editor.setValue(snap.html);
+  editor.setSelection(snap.start, snap.end);
+}
 
 /**
  * Only the keys whose value is a {isActive} record. OnChangeStateEvent also
@@ -248,6 +274,9 @@ export interface RichEditorHandle {
   /** Replace the whole document. Used by Replace, which rewrites text nodes in
    *  the HTML and hands the result back. */
   setHtml: (html: string) => void;
+  /** Step back / forward through this session's edits. See lib/notes/undoHistory.ts. */
+  undo: () => void;
+  redo: () => void;
 }
 
 const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEditor(
@@ -262,10 +291,33 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     stylePanel = 'desktop',
     onPlainTextChange,
     suppressFormatBar = false,
+    onHistoryChange,
   },
   handle
 ) {
   const ref = useRef<EnrichedTextInputInstance>(null);
+
+  /**
+   * UNDO HISTORY (Stage 21 spike, route 2): whole-document snapshots.
+   *
+   * `restoringUntilRef` covers the change event(s) the editor emits after an
+   * undo's `setValue`: that output is the restored version in the editor's
+   * own serialisation, so it is adopted as current rather than recorded as a
+   * new step -- recording it would wipe the redo stack on every undo.
+   */
+  const historyRef = useRef<UndoHistory>(createHistory());
+  const restoringUntilRef = useRef(0);
+  const onHistoryChangeRef = useRef(onHistoryChange);
+  onHistoryChangeRef.current = onHistoryChange;
+  const lastHistoryFlagsRef = useRef('');
+  const setHistory = useCallback((next: UndoHistory) => {
+    historyRef.current = next;
+    const flags = { canUndo: canUndo(next), canRedo: canRedo(next) };
+    const key = `${flags.canUndo}|${flags.canRedo}`;
+    if (key === lastHistoryFlagsRef.current) return;
+    lastHistoryFlagsRef.current = key;
+    onHistoryChangeRef.current?.(flags);
+  }, []);
 
   /**
    * Has a PERSON done anything since content was last set? See
@@ -329,6 +381,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
         renditionUntilRef.current = 0;
         ref.current?.setValue(html);
       },
+      undo: () => applyHistoryStepRef.current('undo'),
+      redo: () => applyHistoryStepRef.current('redo'),
     }),
     []
   );
@@ -500,10 +554,25 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       // Not an edit: the editor showing what it was handed (at mount, or after
       // a remote edit was applied). Saving it rewrote every note just by
       // opening it -- see lib/notes/editGate.ts.
-      if (!isEdit({ armed: gateArmedRef.current, userActed: userActedRef.current })) return;
+      // For undo, what the editor was handed is the floor: nothing before it.
+      if (!isEdit({ armed: gateArmedRef.current, userActed: userActedRef.current })) {
+        setHistory(resetTo(historyRef.current, html));
+        return;
+      }
       // Native has no armed gate, so without this every remote version the
       // editor displays was saved back as this device's own edit.
-      if (isRemoteRendition({ now: Date.now(), renditionUntil: renditionUntilRef.current })) return;
+      if (isRemoteRendition({ now: Date.now(), renditionUntil: renditionUntilRef.current })) {
+        setHistory(resetTo(historyRef.current, html));
+        return;
+      }
+
+      // An undo/redo just replaced the document: adopt the editor's rendering
+      // of it, but still SAVE it below -- undoing is an edit to the note.
+      setHistory(
+        Date.now() < restoringUntilRef.current
+          ? adoptRendition(historyRef.current, html)
+          : recordEdit(historyRef.current, html, Date.now())
+      );
 
       lastTypedAtRef.current = Date.now();
 
@@ -512,8 +581,26 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
         onChangeRef.current?.(html);
       }, CHANGE_DEBOUNCE_MS);
     },
-    [rememberEcho]
+    [rememberEcho, setHistory]
   );
+
+  /**
+   * Undo / redo: put a stored version back with `setValue`, then the caret.
+   *
+   * Counts as the person editing (so the result is saved and syncs), and opens
+   * a short window in which the editor's re-emission of that version is
+   * adopted rather than recorded -- see `restoringUntilRef`.
+   */
+  const applyHistoryStepRef = useRef<(dir: 'undo' | 'redo') => void>(() => {});
+  applyHistoryStepRef.current = (dir) => {
+    const step = dir === 'undo' ? undoStep(historyRef.current) : redoStep(historyRef.current);
+    if (!step || !ref.current) return;
+    userActedRef.current = true;
+    renditionUntilRef.current = 0;
+    restoringUntilRef.current = Date.now() + RESTORE_ADOPT_MS;
+    setHistory(step.history);
+    applySnapshot(ref.current, step.apply);
+  };
 
   const handleKeyPress = useCallback(() => {
     renditionUntilRef.current = 0;
@@ -605,6 +692,10 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     (event: { nativeEvent: { start: number; end: number } }) => {
       const { start, end } = event.nativeEvent;
       setHasSelection(end > start);
+      // During a restore the editor reports the caret at the end of the new
+      // text before our setSelection lands; that is not where the person is.
+      if (Date.now() < restoringUntilRef.current) return;
+      historyRef.current = recordSelection(historyRef.current, start, end);
     },
     []
   );
@@ -620,6 +711,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       // outside the editor element where the listeners cannot see the press.
       userActedRef.current = true;
       renditionUntilRef.current = 0;
+      // One undo step per toolbar action, not merged into the typing before it.
+      historyRef.current = markBoundary(historyRef.current);
 
       /**
        * BODY IS NOT A FORMAT, it is the absence of one, and the editor has no

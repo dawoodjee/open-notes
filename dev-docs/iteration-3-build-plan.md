@@ -459,6 +459,46 @@ Measure two routes and escalate with a recommendation:
 2. a JS stack of (HTML, selection) snapshots, restored with `setValue` and
    `setSelection`.
 
+### Spike results (2026-12-04, branch `spike/undo`)
+
+**Prototype on the branch:**
+- `lib/notes/undoHistory.ts`, a pure snapshot stack with 8 tests.
+- `RichEditor.tsx`: change events record, toolbar actions mark steps, and the handle gains `undo`/`redo`.
+- `NoteEditorPane.tsx`: the phone's Undo is live, and Redo appears once something has been undone.
+
+**A. iOS system undo is already live** (⌘Z on a hardware keyboard, shake, three-finger swipe).
+- **Safe:** in 2 scenarios, no crash and no wrong text. UIKit empties its stack whenever the editor rewrites text itself, instead of keeping stale positions.
+- **Shallow:** it undoes only the last run of typing. It never goes past a `- ` shortcut, a Return the list code handles, or a toolbar action, and Redo came back empty.
+- Undoing *was* saved: it survived a relaunch.
+
+**B. Route 1 (a native undo command):** not built. A button would call the same `undoManager` that ⌘Z drove in A, so it would inherit the same shallowness. Android has no equivalent, so this route always needs route 2 as well.
+
+**C. Route 2 (snapshot stack), measured:**
+
+| Check | iOS sim | Android emu | Web |
+|---|---|---|---|
+| Undo text / bold / list shortcut, one step each | ✅ | ✅ (text) | not wired, see D |
+| Caret or selection restored | ✅ (the "item" selection came back exactly) | ✅ | — |
+| Redo, and Redo hidden until needed | ✅ | ✅ | — |
+| Undone or redone state saved (relaunch) | ✅ | not checked | — |
+| 40-line note: no scroll jump, no visible delay | ✅ | not checked | — |
+| Undo dimmed at the first version | ✅ | ❌ one phantom step: the editor's opening emission is recorded as an edit (native has no gate); undoing it re-applies the opening version | — |
+
+**D. Web:** Tiptap's History extension already gives ⌘Z/⇧⌘Z there.
+- Measured in the page: `setContent`, which our `setValue` uses, **is recorded in Tiptap's history**.
+- **Bug that exists today:** on web, ⌘Z right after a remote edit is applied undoes the other device's edit, and the result is saved.
+- A snapshot stack on web would also fight Tiptap's history.
+
+**Not measured:**
+- a held remote edit arriving during an undo;
+- timing beyond "no visible delay";
+- iPad, desktop, and Android persistence.
+
+**Recommendation (escalated to Adam):**
+- the snapshot stack on iOS and Android;
+- Tiptap's own history on web, with the library's web handle exposing `undo`/`redo` for the buttons and `setValue` marked "not undoable";
+- history per open note, cleared when a remote edit is applied.
+
 ---
 
 ## Out of scope for iteration 3
