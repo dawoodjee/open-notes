@@ -547,6 +547,24 @@ Listed so these don't evaporate:
 - notes.casa hosting, paused on the server question. Branch
   `notes-casa-subdomains` stays unmerged until the site is live.
 
+### Investigation (2026-12-04, branch `android-remote-ime`): duplicated and lost words between two devices
+
+**Started as:** "Android types a word twice after a remote edit" (Decisions Log, 2026-12-04, caret after a remote edit). **The cause is not Android's keyboard or the caret fix.** It's the three-way merge's ancestor (`note_sync_base`) falling out of step with the open editor, and it affects both platforms.
+
+**Measured** (iOS Simulator + `notes_b` emulator, dev stack, note "Undo test"; temporary `console.log`s in `uploadNoteEntry` and `refreshSyncBaseIfSettled`, since removed):
+- **With the Android caret restore OFF** (today's main): Android typed " zz", iOS typed elsewhere, and the result was "zz zz". The duplicate happens without the caret fix.
+- **With fresh app processes on both devices:** three runs of remote edit then local edit merged cleanly. Every upload logged `clean`, with the ancestor equal to the server.
+- **Alternating edits 1–2 s apart:** iOS uploaded `{"base":"…xx ww","local":"…xx","server":"…xx ww"}`, outcome `clean`. iOS's text didn't contain Android's " ww"; because base equalled server, `mergeBody` returned local, and **Android's edit was overwritten**. A later Android keystroke happened to restore it.
+
+**Mechanism:** `refreshSyncBaseIfSettled` (`lib/powersync/db.ts`) sets the ancestor to the note's database row whenever the upload queue is empty. The open editor can be on a different version from that row: `RichEditor` holds remote edits back while you type (`pendingRemoteRef`), and it saves its own in-memory text.
+- **Ancestor newer than the editor's text** (the hold case): the editor's next save reverts the other device's edit silently, because base equals server, so the merge is "clean".
+- **Ancestor older than the editor's text** (a refresh skipped because the queue wasn't empty when the remote edit arrived): the diff from base to local contains the other device's edit, and it's replayed onto a server that already has it, duplicating the text. This is exactly the risk the comment on `refreshSyncBaseIfSettled` describes.
+
+**Consequence for the Android caret decision:** its stated reason (the caret restore made the keyboard type a word twice) is not supported. The duplicate reproduced with the restore off. Whether to turn the caret restore on for Android is reopened.
+
+**Not fixed.** The fix changes sync and conflict behaviour, so it's Adam's call.
+
+
 ---
 
 ### Stage 18 checkpoint (2026-12-02)
@@ -744,4 +762,5 @@ Listed so these don't evaporate:
 - **Fix:** after applying a remote edit, put the caret back where it was, mapped through the change (`lib/notes/caretMap.ts`).
 - **What Android did with the fix:** Android had an unfinished word ("remote", still underlined by the keyboard) when the edit arrived. Restoring the caret made the keyboard type the word again: "Alpha remote" became "Alpha remote remote", and that synced. It's unproven whether the old caret-to-the-end code avoids this, but the fix is the likely trigger.
 - **Decision (Adam):** iPhone only. Android keeps the library's caret-to-the-end behaviour.
+- **Correction (same day):** the duplicate reproduced with the restore OFF on Android, so the stated reason doesn't hold. The cause is the three-way merge's ancestor (see "Investigation: duplicated and lost words between two devices"). The iPhone-only scope stands until Adam decides again.
 - **Consequence accepted:** on Android, after a remote edit lands while you're typing, your caret and scroll jump to the end of the note. The Android keyboard interaction is an open investigation; the fix would most likely clear its composing word before restoring the caret.
