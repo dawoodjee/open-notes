@@ -647,6 +647,14 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
 - **Still open:**
   - The merge can place a hunk on a similar-looking line in repetitive text. This predates today; the re-save loop only made it frequent.
   - A redraw that arrives after the 600 ms window is saved as an edit. It is harmless once (same words), but it uploads.
+- **Android re-run, typing inside the window (2026-12-05, Gboard's full keyboard switched on for the test, then back off):**
+  - **The window path was still not exercised on device.** Gboard's emoji panel closes when a remote edit is applied. Timing letter taps from the host missed the 600 ms window: three applies, and no change event inside a window in Android's log. That path stays covered by the simulation (5,000 orderings with no key presses reported) and the scripted test.
+  - **New bug found: a remote edit applied while Gboard is composing a word garbles it.** Gboard keeps the word being typed as an open composition until a space or punctuation.
+    - Android tapped q w e r t y u i, 1.7 s apart, while three iPhone edits were applied. Only "Sr" (on another line) and "IY" (before "red") survived, and an "S" was never typed.
+    - Both phones show the same text, so sync agreed: the letters were lost or changed in Android's editor, before saving.
+    - The same keyboard with no incoming edits: x z c v all appeared and saved, four saves.
+    - The new window rule never ran (no `window` log line), so this does not come from it. `applyRemote` (`setValue`, then the caret restore) runs after 1.5 s without a saved edit. A paused, half-typed word is still an open composition, which `setValue` replaces under the keyboard.
+    - Every earlier device run typed through `adb` (key events, no composition), so none of them could see it. Likely on main too. Not yet fixed or simulated.
 
 
 ---
