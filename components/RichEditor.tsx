@@ -25,6 +25,7 @@ import {
   isEdit,
   isOpeningRendition,
   isRemoteRendition,
+  sameWords,
 } from '@/lib/notes/editGate';
 import { FormatBar } from './FormatBar';
 import { TextStylePanel } from './TextStylePanel';
@@ -687,7 +688,16 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       }
       // Native has no armed gate, so without this every remote version the
       // editor displays was saved back as this device's own edit.
-      if (isRemoteRendition({ now: Date.now(), renditionUntil: renditionUntilRef.current })) {
+      // The words are compared only while the window is open: toPlainText on
+      // every keystroke of a long note would be wasted work.
+      const inRemoteWindow = Date.now() < renditionUntilRef.current;
+      if (
+        isRemoteRendition({
+          now: Date.now(),
+          renditionUntil: renditionUntilRef.current,
+          sameText: inRemoteWindow && sameWords(html, handedRawRef.current),
+        })
+      ) {
         setHistory(resetTo(historyRef.current, html));
         onVersionAdoptedRef.current?.({ raw: handedRawRef.current, rendition: html });
         return;
@@ -698,10 +708,9 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       if (
         !IS_WEB &&
         isOpeningRendition({
-          now: Date.now(),
-          openedAt: openedAtRef.current,
           personActed: personActedRef.current,
           eventsSoFar,
+          sameText: eventsSoFar === 0 && sameWords(html, handedRawRef.current),
         })
       ) {
         setHistory(resetTo(historyRef.current, html));

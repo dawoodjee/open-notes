@@ -619,6 +619,43 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
 - **Not explained:** the one earlier run where Android duplicated some of its own words ("f1 f2 f5 f4 f31 f2 f5 f4 f3"). Its logs weren't kept. It hasn't recurred in 3 runs, and the simulation shows 0 failures in 5,000 runs (plus 3,000 with bare repetitive words at random positions). It happened in the only run with server-write conflicts and mid-line insertions into very repetitive text. The remaining theory is diff-match-patch's fuzzy matching placing a hunk at a similar-looking spot. If it is seen again, the next step is to log the full merge inputs on that path.
 - `npx tsc --noEmit` clean; `npm test` 424/424; lint 0 errors on the changed files. No server or schema change, so the live stack is untouched; `docs/two-stacks.md` needs no change.
 
+**Android duplicate explained in the simulation (2026-12-05, branch `sim-char-typing`, tests only):**
+- **The merge that produced it.** The run's logs survived in the session transcript. Feeding every typing state into `mergeBody` gives the observed title (`… d4 f1 f2 f5 f4 f31 f2 f5 f4 f3`) from one input shape only: a base holding round 1 **half-typed** (`… d4 f`), with both other sides already having all five rounds. The old model typed whole words in one step, so it could never produce that base.
+- **Three behaviours added to `tests/syncSim.test.ts`**, each behind a switch:
+  - typing a character per step;
+  - key presses the keyboard doesn't report (typing inside the 600 ms rendition window is then adopted, not saved);
+  - `refreshSyncBaseIfSettled` as it really runs: it reads the queue and the rows, then writes the ancestor in a **later** transaction with no re-check.
+- **Results, 5,000 orderings each:**
+  - character typing with an atomic refresh: 0 failures (now a test);
+  - adding the split refresh: 1,270 failures, including duplicated words and fragments;
+  - adding unreported key presses: 2,167, all lost typing, none duplicated.
+- **Cause of the duplicates:** the refresh's late write puts the ancestor back to a row read before a local upload or a download. The next upload then replays the words in between. Pinned as `refreshRaceOwnWords` (a phone duplicates its own word: the Android shape) and `refreshRaceOtherWords`.
+- **Second defect found:** a key press Android doesn't report, inside the window after a remote edit is applied, is never saved (`unreportedKeyPress`). Whether Android's keyboard reports key presses to `onKeyPress` is not yet measured on device. The 2026-12-05 save-on-open fix relies on the same signal.
+- The known-bug tests assert that the bugs exist, and flip when the fixes land. `npm test` 437/437.
+- **Fix (same branch):** the refresh is removed (Decisions Log, 2026-12-05). The race scripts stay as proof of the cause. The shipped model, with no refresh, passes 5,000 character-level orderings.
+- **Measured on the Android emulator (Gboard, temporary logging, removed afterwards):**
+  - `adb shell input text` / `keyevent`: `onKeyPress` fires ~5 ms before each change event.
+  - Gboard inserting text (an emoticon, committed by the keyboard app): a change event with **no** `onKeyPress`.
+  - Gboard's own backspace key: `onKeyPress` fires.
+
+  So on Android, text typed on the on-screen keyboard closes neither the rendition window nor sets `personActed`. `unreportedKeyPress` is a real path: typing within 600 ms of a remote edit being applied is adopted and not saved. Gboard's letter keys weren't tested directly: the emulator's Gboard shows only its toolbar while a hardware keyboard is attached, and they would use the same text-insertion path as the emoticon. Every earlier two-phone run typed through `adb`, so none of them could see this.
+- **Fix (same branch): redraws judged by their words** (Decisions Log, 2026-12-05). `sameWords` in `lib/notes/editGate.ts` decides both the remote-edit window and the opening rule. The simulation with no key presses reported passes 5,000 character-level orderings. With the window that ignored words, the scripted case loses the typing.
+- **Two-phone check (dev stack, temporary logging removed afterwards):**
+  - **Opening an iPhone-written note on Android, cold start:** the first save happened. The mount emission came 4,084 ms after opening on one cold start and 2,552 ms on another (872 ms warm), outside the 1 s opening window. With the words compared, the time limit had no job left, so it was removed. Re-checked: a cold restore at 2,552 ms made no save.
+  - **First rounds in "Undo test": a regression of mine, found and fixed.** Android writes some characters as numeric references (`&#128512;` for 😀, `&#160;`) where iPhone writes the characters, and `sameWords` first decoded only `&#160;`. Every redraw of the other phone's edit then looked like typing, so both phones re-saved each other's versions. The constant concurrent writes made many merges, and the merge placed hunks on look-alike lines ("line 04 of filler text" for "line 06 …"). The result was duplicated words spread over lines 02–06. **"Undo test" on the dev stack is scrambled**; it is test data. Fixed by decoding every character reference, with tests for the measured cases. After the fix, both directions: the typing phone saved once, and the other logged only redraws.
+  - **Five rounds in "Fix check" after the fix:** iPhone typed v1–v5 and Android inserted 😀 from Gboard. Both phones end with "plain😀 / red three a v1 v2 v3 v4 v5", each token once. Android's later emoji taps missed, because the panel closed after the first insert, so only one Android insert was exercised. No re-save loop. One Android save with no input of its own (17:26:56), probably a redraw arriving after its 600 ms window, was saved as an edit. It did not bounce back.
+- **Still open:**
+  - The merge can place a hunk on a similar-looking line in repetitive text. This predates today; the re-save loop only made it frequent.
+  - A redraw that arrives after the 600 ms window is saved as an edit. It is harmless once (same words), but it uploads.
+- **Android re-run, typing inside the window (2026-12-05, Gboard's full keyboard switched on for the test, then back off):**
+  - **The window path was still not exercised on device.** Gboard's emoji panel closes when a remote edit is applied. Timing letter taps from the host missed the 600 ms window: three applies, and no change event inside a window in Android's log. That path stays covered by the simulation (5,000 orderings with no key presses reported) and the scripted test.
+  - **New bug found: a remote edit applied while Gboard is composing a word garbles it.** Gboard keeps the word being typed as an open composition until a space or punctuation.
+    - Android tapped q w e r t y u i, 1.7 s apart, while three iPhone edits were applied. Only "Sr" (on another line) and "IY" (before "red") survived, and an "S" was never typed.
+    - Both phones show the same text, so sync agreed: the letters were lost or changed in Android's editor, before saving.
+    - The same keyboard with no incoming edits: x z c v all appeared and saved, four saves.
+    - The new window rule never ran (no `window` log line), so this does not come from it. `applyRemote` (`setValue`, then the caret restore) runs after 1.5 s without a saved edit. A paused, half-typed word is still an open composition, which `setValue` replaces under the keyboard.
+    - Every earlier device run typed through `adb` (key events, no composition), so none of them could see it. Likely on main too. Not yet fixed or simulated.
+
 
 ---
 
@@ -826,3 +863,18 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
 - **Decision (Adam):** plan and build the fix now, on branch `android-remote-ime`. Merges should replay only what this device actually typed, measured from the version its editor was showing.
 - **Decision (Adam):** a remote edit keeps the caret where it was on **Android too**, reversing the iPhone-only scope above. Re-checked with the two-device test after the merge fix.
 - **Consequence accepted:** sync and conflict behaviour changes; that is the point of the fix. It needs its own tests, plus two-device checks for both failure shapes before merging.
+
+### 2026-12-05 — Background ancestor refresh removed
+
+- **Context:** "Android duplicate explained in the simulation" (above). `refreshSyncBaseIfSettled` read the rows, then wrote the merge ancestor in a later transaction without re-checking. A save and upload, or a download, in that gap put the ancestor back in time, and the next upload replayed the words in between.
+- **Options:** (A) remove the refresh; (B) make its read and write one transaction. The simulation passes 5,000 character-level orderings either way.
+- **Decision (Adam):** A. The ancestor is already set by every confirmed upload and by the first local write while the note has nothing queued (`updateNoteInDB`), so the refresh added nothing but the race.
+- **Consequence accepted:** a note deleted on another device leaves its one ancestor row on this device (the refresh used to sweep those). It is plaintext inside the encrypted database, and is cleared if the note id is ever written again.
+
+### 2026-12-05 — A redraw is judged by its text, not by a key press
+
+- **Context:** measured on the Android emulator, text typed on the on-screen keyboard fires no `onKeyPress`. So typing within 600 ms of a remote edit being applied was taken as the editor redrawing that edit: adopted as the shown version and **not saved**. The save-on-open rule (`isOpeningRendition`) leaned on the same signal.
+- **Options:** (A) inside the window, a change is a redraw only if its plain text matches the version just handed to the editor, and anything else saves; (B) drop the window on Android.
+- **Decision (Adam):** A, for both the remote-edit window and the opening rule.
+- **Consequence accepted:** a redraw whose plain text differs from what was handed over is saved as an edit, re-uploading the note in this platform's serialisation.
+- **Whitespace (decided while building it):** compared strictly, except that a non-breaking space counts as a space. A first version compared loosely, and the simulation showed a typed space passing as a redraw, then being erased by a remote edit applied before anything saved it.

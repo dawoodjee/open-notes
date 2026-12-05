@@ -28,6 +28,7 @@ import { describe, it, expect } from './harness';
 import { mergeBody } from '../lib/powersync/mergeBody';
 import { planUpload, writeBackLocal } from '../lib/sync/noteMerge';
 import { resolveEditorWrite, type KnownVersion } from '../lib/notes/editorWrite';
+import { sameWords } from '../lib/notes/editGate';
 
 // ---------------------------------------------------------------- the world
 
@@ -68,6 +69,14 @@ interface Device {
   adoptPending: string | null;
   upload: { local: string; server: Server | null } | null;
   typed: string[];
+  /** A word being typed one character at a time (character-level runs). */
+  word: { token: string; i: number } | null;
+  /** RichEditor's rendition window: open from applyRemote until a noticed
+   *  key press or ~600 ms. Holds the raw version that was handed over. */
+  window: string | null;
+  /** The REMOVED refreshSyncBaseIfSettled read the row outside its write
+   *  transaction; what it read, waiting to be written as the ancestor. */
+  refreshSnap: string | null;
 }
 
 interface Policy {
@@ -98,6 +107,9 @@ function device(name: 'A' | 'B'): Device {
     adoptPending: null,
     upload: null,
     typed: [],
+    word: null,
+    window: null,
+    refreshSnap: null,
   };
 }
 
@@ -121,6 +133,7 @@ function apply(d: Device, version: string, policy: Policy) {
   d.pendingRemote = null;
   d.editor = version;
   d.echo.add(version);
+  d.window = version;
   if (policy.syncAdopt) policy.adopt(d, version);
   else d.adoptPending = version;
 }
@@ -132,6 +145,7 @@ function type(d: Device, token: string) {
   // A keystroke before the rendition arrived: that emission counts as an
   // edit, and the adoption it would have reported never happens.
   d.adoptPending = null;
+  d.window = null;
   d.typing = true;
   d.editor = typeInto(d.editor, d.name, `[${token}]`);
   d.echo.add(d.editor);
@@ -229,6 +243,8 @@ const AFTER: Policy = {
 function drain(ds: Device[], server: Server, policy: Policy) {
   for (let i = 0; i < 400; i++) {
     for (const d of ds) {
+      d.window = null; // ~600 ms have passed
+      refreshWrite(d);
       flush(d, policy);
       if (d.upload) policy.uploadFinish(d, server);
       else if (d.queue > 0) {
@@ -306,6 +322,128 @@ function runRandom(seed: number, policy: Policy, steps = 60): string | null {
   }
   drain(ds, server, policy);
   return violation(ds, server);
+}
+
+// ------------------------------------------- what the phones do that the above doesn't
+
+/**
+ * Three behaviours of the real app the model above leaves out, each behind its
+ * own switch (Android's duplicated "f1 f2 f5 f4 f31 f2 f5 f4 f3", plan doc).
+ * That title is reproduced by exactly one merge: a base holding a HALF-TYPED
+ * word from round 1 ("...d4 f"), applied when both other sides already had all
+ * five rounds. The model above can't produce a half-typed base at all.
+ *
+ *   charLevel     -- a word is typed one character per step, so a save, an
+ *                    upload or an ancestor refresh can land mid-word.
+ *   unnoticedKeys -- the keyboard reports no key press (Android's soft
+ *                    keyboard, adb input), so typing inside the rendition
+ *                    window after a remote apply is taken as the editor
+ *                    redrawing: recorded as the version shown, NOT saved
+ *                    (RichEditor: isRemoteRendition, onVersionAdopted).
+ *   splitRefresh  -- the background ancestor refresh as it ran until
+ *                    2026-12-05 (refreshSyncBaseIfSettled): it read the queue
+ *                    and the row, then wrote the ancestor in a later
+ *                    transaction; other work could run in between. It caused
+ *                    the duplicate and was removed (Decisions Log, 2026-12-05).
+ *                    Off: no refresh, as shipped.
+ */
+interface Real {
+  charLevel: boolean;
+  unnoticedKeys: boolean;
+  splitRefresh: boolean;
+  /** The rendition window as it was until 2026-12-05: anything inside it was
+   *  a redraw, whatever the words. Off: the shipped `sameWords` rule. */
+  windowIgnoresWords?: boolean;
+}
+
+/** The real app: AFTER's functions and bookkeeping, with no background refresh. */
+const REAL: Policy = { ...AFTER, name: 'real' };
+
+function appendToLine(text: string, line: 'A' | 'B', chunk: string): string {
+  const at = text.indexOf(`<p>${line}:`);
+  if (at < 0) return text + chunk;
+  const end = text.indexOf('</p>', at);
+  return text.slice(0, end) + chunk + text.slice(end);
+}
+
+/** One keystroke. Words are " [token]", typed a character at a time. */
+function typeChar(d: Device, real: Real, nextToken: () => string) {
+  if (!d.word) d.word = { token: nextToken(), i: 0 };
+  const text = real.charLevel ? ` [${d.word.token}]` : null;
+  const chunk = text ? text[d.word.i] : ` [${d.word.token}]`;
+  d.editor = appendToLine(d.editor, d.name, chunk);
+  d.echo.add(d.editor);
+  if (real.unnoticedKeys && d.window !== null && (real.windowIgnoresWords || sameWords(d.editor, d.window))) {
+    // Taken as the editor displaying the applied version: adopted, not saved,
+    // and not counted as typing (lastTypedAt is set after the gates). Shipped
+    // rule: only when the words are unchanged (a typed space alone).
+    d.known = { raw: d.window, base: d.editor };
+  } else {
+    d.window = null;
+    d.adoptPending = null;
+    d.typing = true;
+    d.pending = { html: d.editor, known: d.known };
+  }
+  d.word.i = text ? d.word.i + 1 : 1;
+  if (!text || d.word.i === text.length) {
+    d.typed.push(d.word.token);
+    d.word = null;
+  }
+}
+
+function refreshRead(d: Device) {
+  if (d.queue === 0 && !d.upload) d.refreshSnap = d.row;
+}
+
+/** The write half: no re-check, exactly like the real transaction. */
+function refreshWrite(d: Device) {
+  if (d.refreshSnap === null) return;
+  d.ancestor = d.refreshSnap;
+  d.refreshSnap = null;
+}
+
+/**
+ * Stricter than `violation`: with words typed a character at a time, a
+ * duplicated FRAGMENT ("[a1]1]") would pass a whole-word count. Removing each
+ * typed word once must give back exactly the starting text.
+ */
+function exactViolation(ds: Device[], server: Server): string | null {
+  const plain = violation(ds, server);
+  if (plain) return plain;
+  let rest = server.body;
+  for (const d of ds) for (const t of d.typed) rest = rest.replace(` [${t}]`, '');
+  return rest === START ? null : `leftover text: ${JSON.stringify(rest)}`;
+}
+
+function runReal(seed: number, real: Real, steps = 160): string | null {
+  const policy = REAL;
+  const r = rng(seed);
+  const server: Server = { body: START, version: 0 };
+  const ds = [device('A'), device('B')];
+  const count = { A: 0, B: 0 };
+  const next = (d: Device) => () => `${d.name.toLowerCase()}${++count[d.name]}`;
+  for (let i = 0; i < steps; i++) {
+    const d = ds[r() < 0.5 ? 0 : 1];
+    const x = r();
+    if (x < 0.3) typeChar(d, real, next(d));
+    else if (x < 0.42) flush(d, policy);
+    else if (x < 0.54) {
+      if (!d.upload && d.queue > 0) uploadStart(d, server);
+    } else if (x < 0.66) {
+      if (d.upload) policy.uploadFinish(d, server);
+    } else if (x < 0.74) {
+      if (d.queue === 0 && !d.upload && d.row !== server.body) download(d, server, policy);
+    } else if (x < 0.8) idle(d, policy);
+    else if (x < 0.86) d.window = null;
+    else if (real.splitRefresh) {
+      if (x < 0.93) refreshRead(d);
+      else refreshWrite(d);
+    }
+  }
+  // Finish any half-typed word (the person keeps typing to the end of it).
+  for (const d of ds) while (d.word) typeChar(d, real, next(d));
+  drain(ds, server, policy);
+  return exactViolation(ds, server);
 }
 
 /** A scripted run: a list of steps against a fresh world. */
@@ -441,6 +579,115 @@ describe('syncSim — every word once, everywhere (AFTER)', () => {
     const failing: string[] = [];
     for (let seed = 1; seed <= 5000; seed++) {
       const problem = runRandom(seed, AFTER, 80);
+      if (problem) failing.push(`seed ${seed}: ${problem}`);
+    }
+    expect(failing.slice(0, 5)).toEqual([]);
+  });
+});
+
+// ---------------------------------- the refresh race and unnoticed key presses
+
+/** The refresh reads before this phone types, and writes after its upload:
+ *  the ancestor goes back in time and the next upload replays the phone's
+ *  OWN word -- the shape of Android's "f1 f2 f5 f4 f31 f2 f5 f4 f3". */
+function refreshRaceOwnWords(policy: Policy) {
+  return script(policy, ({ A, server }) => {
+    refreshRead(A); // queue empty: reads the row as it is now
+    type(A, 'a1');
+    flush(A, policy);
+    uploadStart(A, server);
+    policy.uploadFinish(A, server); // ancestor: with a1
+    type(A, 'a2');
+    flush(A, policy); // an upload is pending, so the ancestor is kept...
+    refreshWrite(A); // ...until the late write puts the old row back
+  });
+}
+
+/** The refresh reads, a download lands, then it writes: the other phone's
+ *  word is replayed as this phone's. */
+function refreshRaceOtherWords(policy: Policy) {
+  return script(policy, ({ A, B, server }) => {
+    type(A, 'a1');
+    flush(A, policy);
+    uploadStart(A, server);
+    policy.uploadFinish(A, server);
+    refreshRead(B);
+    download(B, server, policy);
+    type(B, 'b1');
+    flush(B, policy); // first local write: ancestor = the downloaded row
+    refreshWrite(B); // back to the row from before the download
+  });
+}
+
+/** A key press the keyboard doesn't report, inside the rendition window after
+ *  a remote apply: taken as the editor redrawing, so it is never saved. */
+function unreportedKeyPress(policy: Policy, windowIgnoresWords = false) {
+  return script(policy, ({ A, B, server }) => {
+    type(A, 'a1');
+    flush(A, policy);
+    uploadStart(A, server);
+    policy.uploadFinish(A, server);
+    download(B, server, policy); // applied: the window opens
+    typeChar(B, { charLevel: false, unnoticedKeys: true, splitRefresh: false, windowIgnoresWords }, () => 'b1');
+  });
+}
+
+const countFailures = (real: Real, seeds: number) => {
+  let failures = 0;
+  for (let seed = 1; seed <= seeds; seed++) if (runReal(seed, real)) failures++;
+  return failures;
+};
+
+describe('syncSim — typing a character at a time (the shipped code)', () => {
+  it('5,000 random orderings keep every word and every character exactly once', () => {
+    const failing: string[] = [];
+    for (let seed = 1; seed <= 5000; seed++) {
+      const problem = runReal(seed, { charLevel: true, unnoticedKeys: false, splitRefresh: false });
+      if (problem) failing.push(`seed ${seed}: ${problem}`);
+    }
+    expect(failing.slice(0, 5)).toEqual([]);
+  });
+});
+
+/**
+ * The cause of Android's duplicated title, kept as proof: the removed refresh
+ * (refreshRead/refreshWrite model it) breaks the rule; the shipped code, which
+ * never calls them, passes the random run above.
+ */
+describe('syncSim — the removed ancestor refresh duplicated words', () => {
+  it("its late write duplicates the phone's own word", () => {
+    expect(refreshRaceOwnWords(REAL).problem).toBe('a1 appears 2 times');
+  });
+
+  it("its late write duplicates the other phone's word", () => {
+    expect(refreshRaceOtherWords(REAL).problem).toBe('a1 appears 2 times');
+  });
+
+  it('with it, random orderings break the rule', () => {
+    expect(countFailures({ charLevel: true, unnoticedKeys: false, splitRefresh: true }, 500) > 0).toBe(true);
+  });
+});
+
+/**
+ * Android's on-screen keyboard reports no key press (measured 2026-12-05), so
+ * the rendition window used to swallow typing. The shipped rule lets only an
+ * unchanged-words change through as a redraw.
+ */
+describe('syncSim — typing the keyboard does not report as a key press', () => {
+  it('the old window (words ignored) lost it', () => {
+    const run = unreportedKeyPress(REAL, true);
+    expect(run.problem).toBe("B's editor differs from the server");
+    expect(run.body.includes('[b1]')).toBe(false);
+  });
+
+  it('the shipped rule saves it', () => {
+    expect(unreportedKeyPress(REAL).problem).toBe(null);
+  });
+
+  it('5,000 random orderings, typing a character at a time, no key presses reported', () => {
+    const failing: string[] = [];
+    for (let seed = 1; seed <= 5000; seed++) {
+      const problem = runReal(seed, { charLevel: true, unnoticedKeys: true, splitRefresh: false });
       if (problem) failing.push(`seed ${seed}: ${problem}`);
     }
     expect(failing.slice(0, 5)).toEqual([]);
