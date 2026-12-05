@@ -619,6 +619,20 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
 - **Not explained:** the one earlier run where Android duplicated some of its own words ("f1 f2 f5 f4 f31 f2 f5 f4 f3"). Its logs weren't kept. It hasn't recurred in 3 runs, and the simulation shows 0 failures in 5,000 runs (plus 3,000 with bare repetitive words at random positions). It happened in the only run with server-write conflicts and mid-line insertions into very repetitive text. The remaining theory is diff-match-patch's fuzzy matching placing a hunk at a similar-looking spot. If it is seen again, the next step is to log the full merge inputs on that path.
 - `npx tsc --noEmit` clean; `npm test` 424/424; lint 0 errors on the changed files. No server or schema change, so the live stack is untouched; `docs/two-stacks.md` needs no change.
 
+**Android duplicate explained in the simulation (2026-12-05, branch `sim-char-typing`, tests only):**
+- **The merge that produced it.** The run's logs survived in the session transcript. Feeding every typing state into `mergeBody` gives the observed title (`… d4 f1 f2 f5 f4 f31 f2 f5 f4 f3`) from one input shape only: a base holding round 1 **half-typed** (`… d4 f`), with both other sides already having all five rounds. The old model typed whole words in one step, so it could never produce that base.
+- **Three behaviours added to `tests/syncSim.test.ts`**, each behind a switch:
+  - typing a character per step;
+  - key presses the keyboard doesn't report (typing inside the 600 ms rendition window is then adopted, not saved);
+  - `refreshSyncBaseIfSettled` as it really runs: it reads the queue and the rows, then writes the ancestor in a **later** transaction with no re-check.
+- **Results, 5,000 orderings each:**
+  - character typing with an atomic refresh: 0 failures (now a test);
+  - adding the split refresh: 1,270 failures, including duplicated words and fragments;
+  - adding unreported key presses: 2,167, all lost typing, none duplicated.
+- **Cause of the duplicates:** the refresh's late write puts the ancestor back to a row read before a local upload or a download. The next upload then replays the words in between. Pinned as `refreshRaceOwnWords` (a phone duplicates its own word: the Android shape) and `refreshRaceOtherWords`.
+- **Second defect found:** a key press Android doesn't report, inside the window after a remote edit is applied, is never saved (`unreportedKeyPress`). Whether Android's keyboard reports key presses to `onKeyPress` is not yet measured on device. The 2026-12-05 save-on-open fix relies on the same signal.
+- The known-bug tests assert that the bugs exist, and flip when the fixes land. `npm test` 437/437.
+
 
 ---
 
