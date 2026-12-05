@@ -403,6 +403,26 @@ export const EnrichedTextInput = ({
             )
           )
         ),
+      // Web's editor runs in the same JS thread as the caller, so nothing can
+      // be typed between a check and the replace: answer first (as native
+      // does, so bookkeeping precedes the change events), then replace.
+      setValueIfText: (
+        value: string,
+        _expected: string,
+        onResult: (applied: boolean) => void
+      ) => {
+        onResult(true);
+        runSafelyInEditor(editor, (e) =>
+          setContentOutsideHistory(
+            e,
+            prepareHtmlForTiptap(
+              value,
+              useHtmlNormalizerRef.current,
+              sanitizationConfigRef.current
+            )
+          )
+        );
+      },
       // Tiptap's own history: ProseMirror steps, so it is exact and keeps the
       // selection. Grouping is the History extension's (typing within its
       // newGroupDelay is one step).

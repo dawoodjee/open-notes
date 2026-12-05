@@ -264,6 +264,16 @@ payload.setProperty(runtime, "html", jsi::valueFromDynamic(runtime, event.html))
 }
 
 
+void EnrichedTextInputViewEventEmitter::onSetValueResult(OnSetValueResult event) const {
+  dispatchEvent("setValueResult", [event=std::move(event)](jsi::Runtime &runtime) {
+    auto payload = jsi::Object(runtime);
+    payload.setProperty(runtime, "requestId", event.requestId);
+payload.setProperty(runtime, "applied", event.applied);
+    return payload;
+  });
+}
+
+
 void EnrichedTextInputViewEventEmitter::onInputKeyPress(OnInputKeyPress event) const {
   dispatchEvent("inputKeyPress", [event=std::move(event)](jsi::Runtime &runtime) {
     auto payload = jsi::Object(runtime);

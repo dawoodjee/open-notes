@@ -77,6 +77,17 @@ interface Device {
   /** The REMOVED refreshSyncBaseIfSettled read the row outside its write
    *  transaction; what it read, waiting to be written as the ancestor. */
   refreshSnap: string | null;
+  /**
+   * How RichEditor's applyRemote reaches the native editor:
+   *   sync    -- instantly (the model before 2026-12-05);
+   *   async   -- the JS decides, the native setValue lands later and replaces
+   *              the text unconditionally (shipped until 2026-12-05);
+   *   checked -- setValueIfText: on landing, replace only if the editor still
+   *              holds the text JS expected; otherwise hold the edit again.
+   */
+  applyMode: 'sync' | 'async' | 'checked';
+  /** A setValue sent but not yet landed (async / checked). */
+  inFlight: { version: string; expected: string } | null;
 }
 
 interface Policy {
@@ -110,6 +121,8 @@ function device(name: 'A' | 'B'): Device {
     word: null,
     window: null,
     refreshSnap: null,
+    applyMode: 'sync',
+    inFlight: null,
   };
 }
 
@@ -128,14 +141,47 @@ function setRow(d: Device, text: string, queued: boolean, policy: Policy) {
   else apply(d, d.row, policy);
 }
 
-/** RichEditor.applyRemote: the editor shows `version`, replacing its text. */
-function apply(d: Device, version: string, policy: Policy) {
-  d.pendingRemote = null;
+/** The editor now shows `version`, with RichEditor's bookkeeping for it. */
+function land(d: Device, version: string, policy: Policy) {
   d.editor = version;
   d.echo.add(version);
   d.window = version;
   if (policy.syncAdopt) policy.adopt(d, version);
   else d.adoptPending = version;
+}
+
+/** RichEditor.applyRemote: the editor is told to show `version`. */
+function apply(d: Device, version: string, policy: Policy) {
+  d.pendingRemote = null;
+  if (d.applyMode === 'sync') {
+    land(d, version, policy);
+    return;
+  }
+  if (d.inFlight) {
+    d.pendingRemote = version; // one replace at a time; this one waits
+    return;
+  }
+  d.inFlight = { version, expected: d.editor };
+  if (d.applyMode === 'async') {
+    // The shipped order: bookkeeping at the decision, text replaced later.
+    d.echo.add(version);
+    d.window = version;
+    if (policy.syncAdopt) policy.adopt(d, version);
+    else d.adoptPending = version;
+  }
+}
+
+/** The native side runs the setValue sent earlier. */
+function nativeLand(d: Device, policy: Policy) {
+  const f = d.inFlight;
+  if (!f) return;
+  d.inFlight = null;
+  if (d.applyMode === 'async') {
+    d.editor = f.version; // unconditional: typing since the decision is gone
+    return;
+  }
+  if (d.editor === f.expected) land(d, f.version, policy);
+  else d.pendingRemote = d.row; // refused: hold the latest row, retry at the next pause
 }
 
 // --------------------------------------------------------------- the steps
@@ -169,9 +215,19 @@ function download(d: Device, server: Server, policy: Policy) {
 
 /** Typing paused long enough (saves have flushed): apply what was held. */
 function idle(d: Device, policy: Policy) {
-  if (d.pending) return;
+  if (d.pending || d.inFlight) return;
   d.typing = false;
-  if (d.pendingRemote !== null) apply(d, d.pendingRemote, policy);
+  if (d.pendingRemote === null) return;
+  if (d.applyMode !== 'checked') {
+    apply(d, d.pendingRemote, policy);
+    return;
+  }
+  // Shipped since 2026-12-05: apply the note as it is NOW, not the copy held
+  // when the edit arrived -- that copy predates this phone's own later saves,
+  // and applying it reverted them until the next apply. The row already
+  // merges both (resolveEditorWrite). A row this editor produced is not news.
+  d.pendingRemote = null;
+  if (!d.echo.has(d.row)) apply(d, d.row, policy);
 }
 
 /** The editor's rendition of an applied version arrives and is adopted. */
@@ -245,6 +301,7 @@ function drain(ds: Device[], server: Server, policy: Policy) {
     for (const d of ds) {
       d.window = null; // ~600 ms have passed
       refreshWrite(d);
+      nativeLand(d, policy);
       flush(d, policy);
       if (d.upload) policy.uploadFinish(d, server);
       else if (d.queue > 0) {
@@ -262,6 +319,7 @@ function drain(ds: Device[], server: Server, policy: Policy) {
         !d.upload &&
         d.queue === 0 &&
         d.pendingRemote === null &&
+        d.inFlight === null &&
         d.row === server.body &&
         d.editor === d.row
     );
@@ -354,6 +412,8 @@ interface Real {
   /** The rendition window as it was until 2026-12-05: anything inside it was
    *  a redraw, whatever the words. Off: the shipped `sameWords` rule. */
   windowIgnoresWords?: boolean;
+  /** How applyRemote reaches the native editor (Device.applyMode). */
+  applyMode?: Device['applyMode'];
 }
 
 /** The real app: AFTER's functions and bookkeeping, with no background refresh. */
@@ -420,6 +480,7 @@ function runReal(seed: number, real: Real, steps = 160): string | null {
   const r = rng(seed);
   const server: Server = { body: START, version: 0 };
   const ds = [device('A'), device('B')];
+  for (const d of ds) d.applyMode = real.applyMode ?? 'sync';
   const count = { A: 0, B: 0 };
   const next = (d: Device) => () => `${d.name.toLowerCase()}${++count[d.name]}`;
   for (let i = 0; i < steps; i++) {
@@ -434,7 +495,8 @@ function runReal(seed: number, real: Real, steps = 160): string | null {
     } else if (x < 0.74) {
       if (d.queue === 0 && !d.upload && d.row !== server.body) download(d, server, policy);
     } else if (x < 0.8) idle(d, policy);
-    else if (x < 0.86) d.window = null;
+    else if (x < 0.83) d.window = null;
+    else if (x < 0.86) nativeLand(d, policy);
     else if (real.splitRefresh) {
       if (x < 0.93) refreshRead(d);
       else refreshWrite(d);
@@ -691,5 +753,50 @@ describe('syncSim — typing the keyboard does not report as a key press', () =>
       if (problem) failing.push(`seed ${seed}: ${problem}`);
     }
     expect(failing.slice(0, 5)).toEqual([]);
+  });
+});
+
+// ------------------------------------------ the native setValue lands later
+
+/** B decides to show A's word; B types before the native replace lands. */
+function typedDuringNativeApply(policy: Policy, mode: Device['applyMode']) {
+  return script(policy, ({ A, B, server }) => {
+    A.applyMode = mode;
+    B.applyMode = mode;
+    type(A, 'a1');
+    flush(A, policy);
+    uploadStart(A, server);
+    policy.uploadFinish(A, server);
+    download(B, server, policy); // B idle: applyRemote sends the replace
+    type(B, 'b1'); // ...and B types before it lands
+    nativeLand(B, policy);
+  });
+}
+
+/**
+ * Measured on Android (2026-12-05): the replace landed 0.86 s after the
+ * decision and overwrote a typed space. Decisions Log, 2026-12-05:
+ * check-then-replace.
+ */
+describe('syncSim — the native replace lands after the decision', () => {
+  it('an unconditional replace (shipped until 2026-12-05) loses the typing', () => {
+    expect(typedDuringNativeApply(REAL, 'async').problem !== null).toBe(true);
+  });
+
+  it('check-then-replace keeps it', () => {
+    expect(typedDuringNativeApply(REAL, 'checked').problem).toBe(null);
+  });
+
+  it('5,000 random orderings with in-flight replaces keep every character once', () => {
+    const failing: string[] = [];
+    for (let seed = 1; seed <= 5000; seed++) {
+      const problem = runReal(seed, { charLevel: true, unnoticedKeys: true, splitRefresh: false, applyMode: 'checked' });
+      if (problem) failing.push(`seed ${seed}: ${problem}`);
+    }
+    expect(failing.slice(0, 5)).toEqual([]);
+  });
+
+  it('the same orderings break the rule with the unconditional replace', () => {
+    expect(countFailures({ charLevel: true, unnoticedKeys: false, splitRefresh: false, applyMode: 'async' }, 500) > 0).toBe(true);
   });
 });

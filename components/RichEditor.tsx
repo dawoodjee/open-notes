@@ -565,56 +565,102 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   const pendingRemoteRef = useRef<string | null>(null);
   const pendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const applyRemote = useCallback(
-    (rawHtml: string) => {
-      pendingRemoteRef.current = null;
-      if (pendingTimerRef.current) {
-        clearTimeout(pendingTimerRef.current);
-        pendingTimerRef.current = null;
-      }
-      // Applied content counts as ours too: the save it triggers will come back
-      // through the watch, and without this that echo reads as another remote
-      // edit.
-      rememberEcho(rawHtml);
-      handedRawRef.current = rawHtml;
-      const next = toEnrichedHtml(rawHtml);
-      rememberEcho(next);
-      // Another device's edit, not this person's: what the editor emits for it
-      // is a rendition, and saving that back would re-upload their note in this
-      // platform's serialisation. The next key press re-opens the gate before
-      // its own change event (capture-phase listener).
-      userActedRef.current = false;
-      renditionUntilRef.current = Date.now() + RENDITION_WINDOW_MS;
-      ref.current?.setValue(next);
-      // Report the version shown NOW, not when its rendition arrives: a
-      // keystroke before the rendition turns it into an edit and the report
-      // never comes -- the save then merged from a stale base and replayed
-      // the other device's words ("e4 e5" twice on Android;
-      // typedBeforeRendition in tests/syncSim.test.ts). The rendition, if it
-      // is caught, refines `rendition` to the editor's exact serialisation.
-      onVersionAdoptedRef.current?.({ raw: rawHtml, rendition: next });
-      // Both phones (Decisions Log, 2026-12-04: merge ancestor fix, and the
-      // caret on Android). It was briefly iOS-only on a wrong diagnosis -- the
-      // duplicated words blamed on it came from the merge ancestor.
-      if (!IS_WEB) {
-        // Put the caret straight back -- same call order as undo's
-        // applySnapshot, which lands before the view scrolls to the end. The
-        // offsets are the old ones (the native side clamps them to the new
-        // length); handleChangeText refines them once the new text is known.
-        const { start, end } = selectionRef.current;
-        ref.current?.setSelection(start, end);
-        if (plainTextRef.current !== null) {
-          caretPendingRef.current = {
-            oldText: plainTextRef.current,
-            start,
-            end,
-            until: Date.now() + RESTORE_ADOPT_MS,
-          };
-        }
-      }
-    },
-    [rememberEcho]
+  /** The live body of the open note, for re-queuing a refused apply. */
+  const latestContentRef = useRef(initialContent);
+  latestContentRef.current = initialContent;
+  /** applyPendingRemote, reachable from applyRemote (defined after it). */
+  const applyPendingRemoteRef = useRef<() => void>(() => {});
+  /** adoptApplied (below), current every render -- applyRemote is memoised once. */
+  const adoptAppliedRef = useRef<(rawHtml: string, next: string, replace?: () => void) => void>(
+    () => {}
   );
+
+  const applyRemote = useCallback((rawHtml: string) => {
+    pendingRemoteRef.current = null;
+    if (pendingTimerRef.current) {
+      clearTimeout(pendingTimerRef.current);
+      pendingTimerRef.current = null;
+    }
+    const next = toEnrichedHtml(rawHtml);
+
+    // CHECK-THEN-REPLACE on phones (Decisions Log, 2026-12-05). A plain
+    // setValue reaches the native editor asynchronously -- measured 0.86 s
+    // later on Android -- and overwrote anything typed meanwhile. Here the
+    // native side replaces only if its text is still what we last saw, in one
+    // step on the UI thread. Refused means the person typed: hold the note's
+    // latest version and try again at the next pause; their typing saves and
+    // merges with it (resolveEditorWrite) in the meantime. Bookkeeping runs
+    // only once the replace is certain -- the answer arrives before the
+    // replace's change events, so it is in place for them.
+    const expected = plainTextRef.current;
+    if (!IS_WEB && expected !== null && ref.current) {
+      ref.current.setValueIfText(next, expected, (applied) => {
+        if (applied) {
+          adoptAppliedRef.current(rawHtml, next);
+          return;
+        }
+        const latest = latestContentRef.current;
+        // Our own write already contains the remote edit (merged at save).
+        if (echoesRef.current.has(latest)) return;
+        pendingRemoteRef.current = latest;
+        if (pendingTimerRef.current) clearTimeout(pendingTimerRef.current);
+        pendingTimerRef.current = setTimeout(
+          () => applyPendingRemoteRef.current(),
+          REMOTE_APPLY_IDLE_MS
+        );
+      });
+      return;
+    }
+    adoptAppliedRef.current(rawHtml, next, () => ref.current?.setValue(next));
+  }, []);
+
+  /**
+   * The bookkeeping for a version the editor now shows (or is about to, via
+   * `replace`). Order matters: the window and echoes must be in place before
+   * the editor's change events for it are handled.
+   */
+  function adoptApplied(rawHtml: string, next: string, replace?: () => void) {
+    // Applied content counts as ours too: the save it triggers will come back
+    // through the watch, and without this that echo reads as another remote
+    // edit.
+    rememberEcho(rawHtml);
+    handedRawRef.current = rawHtml;
+    rememberEcho(next);
+    // Another device's edit, not this person's: what the editor emits for it
+    // is a rendition, and saving that back would re-upload their note in this
+    // platform's serialisation. The next key press re-opens the gate before
+    // its own change event (capture-phase listener).
+    userActedRef.current = false;
+    renditionUntilRef.current = Date.now() + RENDITION_WINDOW_MS;
+    replace?.();
+    // Report the version shown NOW, not when its rendition arrives: a
+    // keystroke before the rendition turns it into an edit and the report
+    // never comes -- the save then merged from a stale base and replayed
+    // the other device's words ("e4 e5" twice on Android;
+    // typedBeforeRendition in tests/syncSim.test.ts). The rendition, if it
+    // is caught, refines `rendition` to the editor's exact serialisation.
+    onVersionAdoptedRef.current?.({ raw: rawHtml, rendition: next });
+    // Both phones (Decisions Log, 2026-12-04: merge ancestor fix, and the
+    // caret on Android). It was briefly iOS-only on a wrong diagnosis -- the
+    // duplicated words blamed on it came from the merge ancestor.
+    if (!IS_WEB) {
+      // Put the caret straight back -- same call order as undo's
+      // applySnapshot, which lands before the view scrolls to the end. The
+      // offsets are the old ones (the native side clamps them to the new
+      // length); handleChangeText refines them once the new text is known.
+      const { start, end } = selectionRef.current;
+      ref.current?.setSelection(start, end);
+      if (plainTextRef.current !== null) {
+        caretPendingRef.current = {
+          oldText: plainTextRef.current,
+          start,
+          end,
+          until: Date.now() + RESTORE_ADOPT_MS,
+        };
+      }
+    }
+  }
+  adoptAppliedRef.current = adoptApplied;
 
   /**
    * Apply a held remote edit once typing has actually stopped.
@@ -629,11 +675,25 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
 
     const sinceTyping = Date.now() - lastTypedAtRef.current;
     if (sinceTyping >= REMOTE_APPLY_IDLE_MS) {
-      applyRemote(pending);
+      if (IS_WEB) {
+        applyRemote(pending);
+        return;
+      }
+      // Phones: apply the note as it is NOW, not `pending` -- the copy held
+      // when the other device's edit arrived. That copy predates this
+      // person's own saves since, so applying it reverted their last letters
+      // until the next apply, and the caret restore, diffing old against
+      // new, then jumped to the other device's insert (measured on Android,
+      // 2026-12-05). The live row already merges both (resolveEditorWrite at
+      // each save). One this editor produced itself is not news.
+      pendingRemoteRef.current = null;
+      const latest = latestContentRef.current;
+      if (!echoesRef.current.has(latest)) applyRemote(latest);
       return;
     }
     pendingTimerRef.current = setTimeout(applyPendingRemote, REMOTE_APPLY_IDLE_MS - sinceTyping);
   }, [applyRemote]);
+  applyPendingRemoteRef.current = applyPendingRemote;
 
   /**
    * React to a changed `initialContent` -- which, despite the name, is the live

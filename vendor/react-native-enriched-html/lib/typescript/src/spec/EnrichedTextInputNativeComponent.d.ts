@@ -155,6 +155,10 @@ export interface OnRequestHtmlResultEvent {
     requestId: CodegenTypes.Int32;
     html: CodegenTypes.UnsafeMixed;
 }
+export interface OnSetValueResultEvent {
+    requestId: CodegenTypes.Int32;
+    applied: boolean;
+}
 export interface OnSubmitEditing {
     text: string;
 }
@@ -391,6 +395,7 @@ export interface NativeProps extends ViewProps {
     onMention?: CodegenTypes.DirectEventHandler<OnMentionEvent>;
     onChangeSelection?: CodegenTypes.DirectEventHandler<OnChangeSelectionEvent>;
     onRequestHtmlResult?: CodegenTypes.DirectEventHandler<OnRequestHtmlResultEvent>;
+    onSetValueResult?: CodegenTypes.DirectEventHandler<OnSetValueResultEvent>;
     onInputKeyPress?: CodegenTypes.DirectEventHandler<OnKeyPressEvent>;
     onInputScroll?: CodegenTypes.DirectEventHandler<OnScrollEvent>;
     onPasteImages?: CodegenTypes.DirectEventHandler<OnPasteImagesEvent>;
@@ -413,6 +418,7 @@ interface NativeCommands {
     focus: (viewRef: React.ElementRef<ComponentType>) => void;
     blur: (viewRef: React.ElementRef<ComponentType>) => void;
     setValue: (viewRef: React.ElementRef<ComponentType>, text: string) => void;
+    setValueIfText: (viewRef: React.ElementRef<ComponentType>, text: string, expected: string, requestId: CodegenTypes.Int32) => void;
     setSelection: (viewRef: React.ElementRef<ComponentType>, start: CodegenTypes.Int32, end: CodegenTypes.Int32) => void;
     toggleBold: (viewRef: React.ElementRef<ComponentType>) => void;
     toggleItalic: (viewRef: React.ElementRef<ComponentType>) => void;

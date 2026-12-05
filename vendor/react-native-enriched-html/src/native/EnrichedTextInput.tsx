@@ -13,6 +13,7 @@ import EnrichedTextInputNativeComponent, {
   type OnMentionEvent,
   type OnMentionDetectedInternal,
   type OnRequestHtmlResultEvent,
+  type OnSetValueResultEvent,
 } from '../spec/EnrichedTextInputNativeComponent';
 import {
   processColor,
@@ -106,6 +107,12 @@ export const EnrichedTextInput = ({
 
   const nextHtmlRequestId = useRef(1);
   const pendingHtmlRequests = useRef(new Map<number, HtmlRequest>());
+  // setValueIfText answers, by request id. Dropped on unmount: the view is
+  // gone, so nothing will be applied and the caller must not act on it.
+  const nextSetValueRequestId = useRef(1);
+  const pendingSetValueRequests = useRef(
+    new Map<number, (applied: boolean) => void>()
+  );
 
   // Store onPress callbacks in a ref so native only receives serializable data
   const contextMenuCallbacksRef = useRef<
@@ -153,7 +160,9 @@ export const EnrichedTextInput = ({
 
   useEffect(() => {
     const pendingRequests = pendingHtmlRequests.current;
+    const pendingSetValues = pendingSetValueRequests.current;
     return () => {
+      pendingSetValues.clear();
       pendingRequests.forEach(({ reject }) => {
         reject(new Error('Component unmounted'));
       });
@@ -200,6 +209,20 @@ export const EnrichedTextInput = ({
     },
     setValue: (value: string) => {
       Commands.setValue(nullthrows(nativeRef.current), value);
+    },
+    setValueIfText: (
+      value: string,
+      expected: string,
+      onResult: (applied: boolean) => void
+    ) => {
+      const requestId = nextSetValueRequestId.current++;
+      pendingSetValueRequests.current.set(requestId, onResult);
+      Commands.setValueIfText(
+        nullthrows(nativeRef.current),
+        value,
+        expected,
+        requestId
+      );
     },
     // Web only (see types.ts); native keeps no history here.
     undo: () => {},
@@ -369,6 +392,18 @@ export const EnrichedTextInput = ({
     } satisfies OnMentionDetected);
   };
 
+  // Called synchronously from the native answer (not via a Promise): it must
+  // run before the replace's change events, which follow it in order.
+  const handleSetValueResult = (
+    e: NativeSyntheticEvent<OnSetValueResultEvent>
+  ) => {
+    const { requestId, applied } = e.nativeEvent;
+    const onResult = pendingSetValueRequests.current.get(requestId);
+    if (!onResult) return;
+    pendingSetValueRequests.current.delete(requestId);
+    onResult(applied);
+  };
+
   const handleRequestHtmlResult = (
     e: NativeSyntheticEvent<OnRequestHtmlResultEvent>
   ) => {
@@ -416,6 +451,7 @@ export const EnrichedTextInput = ({
       onMention={handleMentionEvent}
       onChangeSelection={onChangeSelection}
       onRequestHtmlResult={handleRequestHtmlResult}
+      onSetValueResult={handleSetValueResult}
       onInputKeyPress={onKeyPress}
       contextMenuItems={nativeContextMenuItems}
       textShortcuts={textShortcuts}

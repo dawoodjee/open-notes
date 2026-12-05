@@ -50,6 +50,7 @@ public interface EnrichedTextInputViewManagerInterface<T extends View> extends V
   void focus(T view);
   void blur(T view);
   void setValue(T view, String text);
+  void setValueIfText(T view, String text, String expected, int requestId);
   void setSelection(T view, int start, int end);
   void toggleBold(T view);
   void toggleItalic(T view);

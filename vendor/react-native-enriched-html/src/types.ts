@@ -483,6 +483,22 @@ export interface EnrichedTextInputInstance {
   /** Replaces the entire editor content with the supplied HTML/plain-text `value`. */
   setValue: (value: string) => void;
 
+  /**
+   * Replaces the content with `value` ONLY if the editor's plain text (as
+   * `onChangeText` reports it) still equals `expected`. The check and the
+   * replace run as one step on the UI thread, so nothing typed in between can
+   * be overwritten -- unlike `setValue`, which lands asynchronously.
+   *
+   * `onResult(applied)` is called from the native answer, which arrives
+   * BEFORE the change events of the replace, so bookkeeping done there is in
+   * place when they are handled. Web applies synchronously and answers true.
+   */
+  setValueIfText: (
+    value: string,
+    expected: string,
+    onResult: (applied: boolean) => void
+  ) => void;
+
   /** Moves the text cursor (or extends the selection) to the range `[start, end)`. */
   setSelection: (start: number, end: number) => void;
 

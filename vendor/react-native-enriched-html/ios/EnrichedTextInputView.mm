@@ -1338,6 +1338,11 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   } else if ([commandName isEqualToString:@"setValue"]) {
     NSString *value = (NSString *)args[0];
     [self setValue:value];
+  } else if ([commandName isEqualToString:@"setValueIfText"]) {
+    NSString *value = (NSString *)args[0];
+    NSString *expected = (NSString *)args[1];
+    NSInteger requestId = [((NSNumber *)args[2]) integerValue];
+    [self setValueIfText:value expected:expected requestId:requestId];
   } else if ([commandName isEqualToString:@"toggleBold"]) {
     [self toggleRegularStyle:[BoldStyle getType]];
   } else if ([commandName isEqualToString:@"toggleItalic"]) {
@@ -1444,6 +1449,32 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 
 - (void)focus {
   [textView reactFocus];
+}
+
+// Replace the content with `value` only if the plain text (as onChangeText
+// reports it, zero-width spaces removed) still equals `expected`. Commands and
+// keystrokes both run on the main thread, one at a time, so the check and the
+// replace cannot be interleaved with typing -- a plain setValue from JS lands
+// asynchronously and overwrote what was typed meanwhile (measured on Android).
+// The answer is emitted BEFORE the replace, so it reaches JS ahead of the
+// replace's change events. Marked (composing) text is ended first.
+- (void)setValueIfText:(NSString *)value
+              expected:(NSString *)expected
+             requestId:(NSInteger)requestId {
+  NSString *current = [ZeroWidthSpaceUtils
+      stringByRemovingZeroWidthSpaces:textView.textStorage.string];
+  BOOL applied = [current isEqualToString:expected];
+
+  auto emitter = [self getEventEmitter];
+  if (emitter != nullptr) {
+    emitter->onSetValueResult({.requestId = static_cast<int>(requestId),
+                               .applied = static_cast<bool>(applied)});
+  }
+  if (!applied) {
+    return;
+  }
+  [textView unmarkText];
+  [self setValue:value];
 }
 
 - (void)setValue:(NSString *)value {

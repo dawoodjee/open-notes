@@ -24,6 +24,7 @@ import android.view.KeyEvent
 import android.view.Menu
 import android.view.MenuItem
 import android.view.MotionEvent
+import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
@@ -53,6 +54,7 @@ import com.swmansion.enriched.textinput.events.OnInputBlurEvent
 import com.swmansion.enriched.textinput.events.OnInputFocusEvent
 import com.swmansion.enriched.textinput.events.OnInputScrollEvent
 import com.swmansion.enriched.textinput.events.OnRequestHtmlResultEvent
+import com.swmansion.enriched.textinput.events.OnSetValueResultEvent
 import com.swmansion.enriched.textinput.events.OnSubmitEditingEvent
 import com.swmansion.enriched.textinput.spans.EnrichedInputH1Span
 import com.swmansion.enriched.textinput.spans.EnrichedInputH2Span
@@ -1170,6 +1172,39 @@ class EnrichedTextInputView :
       customStyles?.setStyle(styleJSON)
     }
     layoutManager.invalidateLayout()
+  }
+
+  /**
+   * Replace the content with `value` only if the plain text -- as onChangeText
+   * reports it, zero-width spaces removed -- still equals `expected`.
+   *
+   * WHY: a JS `setValue` lands here asynchronously (measured 0.86 s after the
+   * app decided), and overwrote whatever the person typed in between. Commands
+   * and keystrokes both run on this UI thread, one at a time, so a check and
+   * a replace inside one command cannot be interleaved with typing.
+   *
+   * The answer is dispatched BEFORE the replace, so it reaches JS ahead of the
+   * replace's change events. Before replacing, the keyboard's open
+   * composition is dropped and the IME restarted: Gboard would otherwise keep
+   * a stale composing word and re-apply it over the new text.
+   */
+  fun setValueIfText(
+    value: String,
+    expected: String,
+    requestId: Int,
+  ) {
+    val current = text?.toString()?.replace(Regex(EnrichedConstants.ZWS_STRING), "") ?: ""
+    val applied = current == expected
+
+    val reactContext = context as ReactContext
+    val surfaceId = UIManagerHelper.getSurfaceId(reactContext)
+    val dispatcher = UIManagerHelper.getEventDispatcherForReactTag(reactContext, id)
+    dispatcher?.dispatchEvent(OnSetValueResultEvent(surfaceId, id, requestId, applied, experimentalSynchronousEvents))
+    if (!applied) return
+
+    (text as? Spannable)?.let { BaseInputConnection.removeComposingSpans(it) }
+    setValue(value)
+    inputMethodManager?.restartInput(this)
   }
 
   fun requestHTML(requestId: Int) {

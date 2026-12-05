@@ -218,6 +218,11 @@ class EnrichedTextInputViewEventEmitter : public ViewEventEmitter {
     folly::dynamic html;
     };
 
+  struct OnSetValueResult {
+      int requestId;
+    bool applied;
+    };
+
   struct OnInputKeyPress {
       std::string key;
     };
@@ -428,6 +433,8 @@ class EnrichedTextInputViewEventEmitter : public ViewEventEmitter {
   void onChangeSelection(OnChangeSelection value) const;
 
   void onRequestHtmlResult(OnRequestHtmlResult value) const;
+
+  void onSetValueResult(OnSetValueResult value) const;
 
   void onInputKeyPress(OnInputKeyPress value) const;
 

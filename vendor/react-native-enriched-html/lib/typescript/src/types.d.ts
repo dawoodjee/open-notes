@@ -411,6 +411,13 @@ export interface EnrichedTextInputInstance {
     blur: () => void;
     /** Replaces the entire editor content with the supplied HTML/plain-text `value`. */
     setValue: (value: string) => void;
+    /**
+     * Replaces the content with `value` ONLY if the editor's plain text (as
+     * `onChangeText` reports it) still equals `expected`; checked and applied
+     * in one step on the UI thread. `onResult(applied)` is called from the
+     * native answer, ahead of the replace's change events.
+     */
+    setValueIfText: (value: string, expected: string, onResult: (applied: boolean) => void) => void;
     /** Moves the text cursor (or extends the selection) to the range `[start, end)`. */
     setSelection: (start: number, end: number) => void;
     /**
