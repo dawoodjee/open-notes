@@ -71,3 +71,34 @@ export function isRemoteRendition({
 }): boolean {
   return now < renditionUntil;
 }
+
+/**
+ * Is this change event Android rendering the note it was just opened with?
+ *
+ * Android's editor emits the note once as it mounts, in ITS serialisation. For
+ * a note last written on iPhone (or web) that differs from what is stored, so
+ * saving it rewrote the note -- new "last edited" time, an upload, and the
+ * other device then re-rendered it -- merely by opening it. Measured: an
+ * iPhone-written "Undo test" moved from 11:03 to 11:04 on an untouched Android
+ * open. iOS emits nothing at mount, so this never matches there.
+ *
+ * Only the FIRST event, only inside the opening window, and only before a key
+ * press. Bounded on purpose: Android's soft keyboard does not reliably report
+ * key presses, so if this ever caught real typing, the next change event
+ * (which carries the whole document) saves it anyway.
+ */
+export const OPENING_RENDITION_MS = 1000;
+
+export function isOpeningRendition({
+  now,
+  openedAt,
+  personActed,
+  eventsSoFar,
+}: {
+  now: number;
+  openedAt: number;
+  personActed: boolean;
+  eventsSoFar: number;
+}): boolean {
+  return !personActed && eventsSoFar === 0 && now - openedAt < OPENING_RENDITION_MS;
+}

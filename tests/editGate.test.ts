@@ -1,5 +1,12 @@
 import { describe, it, expect } from './harness';
-import { INTERACTION_EVENTS, RENDITION_WINDOW_MS, isEdit, isRemoteRendition } from '../lib/notes/editGate';
+import {
+  INTERACTION_EVENTS,
+  OPENING_RENDITION_MS,
+  RENDITION_WINDOW_MS,
+  isEdit,
+  isOpeningRendition,
+  isRemoteRendition,
+} from '../lib/notes/editGate';
 
 describe('isEdit — did a person cause this change event?', () => {
   it('armed, nobody has acted: a rendition, not an edit', () => {
@@ -44,5 +51,25 @@ describe('isRemoteRendition — the editor displaying another device\'s version'
     // RichEditor holds a remote edit until 1.5 s after the last keystroke, so
     // a window this short cannot swallow typing that was already under way.
     expect(RENDITION_WINDOW_MS < 1500).toBe(true);
+  });
+});
+
+describe('isOpeningRendition — Android rendering the note it was opened with', () => {
+  const base = { openedAt: 1000, personActed: false, eventsSoFar: 0 };
+
+  it('the first event right after opening, untouched: not saved', () => {
+    expect(isOpeningRendition({ ...base, now: 1200 })).toBe(true);
+  });
+
+  it('a second event is saved: only the mount emission is skipped', () => {
+    expect(isOpeningRendition({ ...base, now: 1200, eventsSoFar: 1 })).toBe(false);
+  });
+
+  it('after a key press it is typing, however soon', () => {
+    expect(isOpeningRendition({ ...base, now: 1100, personActed: true })).toBe(false);
+  });
+
+  it('after the window it is an edit', () => {
+    expect(isOpeningRendition({ ...base, now: 1000 + OPENING_RENDITION_MS })).toBe(false);
   });
 });
