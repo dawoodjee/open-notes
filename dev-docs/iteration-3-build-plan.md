@@ -639,6 +639,14 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
   - Gboard's own backspace key: `onKeyPress` fires.
 
   So on Android, text typed on the on-screen keyboard closes neither the rendition window nor sets `personActed`. `unreportedKeyPress` is a real path: typing within 600 ms of a remote edit being applied is adopted and not saved. Gboard's letter keys weren't tested directly: the emulator's Gboard shows only its toolbar while a hardware keyboard is attached, and they would use the same text-insertion path as the emoticon. Every earlier two-phone run typed through `adb`, so none of them could see this.
+- **Fix (same branch): redraws judged by their words** (Decisions Log, 2026-12-05). `sameWords` in `lib/notes/editGate.ts` decides both the remote-edit window and the opening rule. The simulation with no key presses reported passes 5,000 character-level orderings. With the window that ignored words, the scripted case loses the typing.
+- **Two-phone check (dev stack, temporary logging removed afterwards):**
+  - **Opening an iPhone-written note on Android, cold start:** the first save happened. The mount emission came 4,084 ms after opening on one cold start and 2,552 ms on another (872 ms warm), outside the 1 s opening window. With the words compared, the time limit had no job left, so it was removed. Re-checked: a cold restore at 2,552 ms made no save.
+  - **First rounds in "Undo test": a regression of mine, found and fixed.** Android writes some characters as numeric references (`&#128512;` for 😀, `&#160;`) where iPhone writes the characters, and `sameWords` first decoded only `&#160;`. Every redraw of the other phone's edit then looked like typing, so both phones re-saved each other's versions. The constant concurrent writes made many merges, and the merge placed hunks on look-alike lines ("line 04 of filler text" for "line 06 …"). The result was duplicated words spread over lines 02–06. **"Undo test" on the dev stack is scrambled**; it is test data. Fixed by decoding every character reference, with tests for the measured cases. After the fix, both directions: the typing phone saved once, and the other logged only redraws.
+  - **Five rounds in "Fix check" after the fix:** iPhone typed v1–v5 and Android inserted 😀 from Gboard. Both phones end with "plain😀 / red three a v1 v2 v3 v4 v5", each token once. Android's later emoji taps missed, because the panel closed after the first insert, so only one Android insert was exercised. No re-save loop. One Android save with no input of its own (17:26:56), probably a redraw arriving after its 600 ms window, was saved as an edit. It did not bounce back.
+- **Still open:**
+  - The merge can place a hunk on a similar-looking line in repetitive text. This predates today; the re-save loop only made it frequent.
+  - A redraw that arrives after the 600 ms window is saved as an edit. It is harmless once (same words), but it uploads.
 
 
 ---
@@ -854,3 +862,11 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
 - **Options:** (A) remove the refresh; (B) make its read and write one transaction. The simulation passes 5,000 character-level orderings either way.
 - **Decision (Adam):** A. The ancestor is already set by every confirmed upload and by the first local write while the note has nothing queued (`updateNoteInDB`), so the refresh added nothing but the race.
 - **Consequence accepted:** a note deleted on another device leaves its one ancestor row on this device (the refresh used to sweep those). It is plaintext inside the encrypted database, and is cleared if the note id is ever written again.
+
+### 2026-12-05 — A redraw is judged by its text, not by a key press
+
+- **Context:** measured on the Android emulator, text typed on the on-screen keyboard fires no `onKeyPress`. So typing within 600 ms of a remote edit being applied was taken as the editor redrawing that edit: adopted as the shown version and **not saved**. The save-on-open rule (`isOpeningRendition`) leaned on the same signal.
+- **Options:** (A) inside the window, a change is a redraw only if its plain text matches the version just handed to the editor, and anything else saves; (B) drop the window on Android.
+- **Decision (Adam):** A, for both the remote-edit window and the opening rule.
+- **Consequence accepted:** a redraw whose plain text differs from what was handed over is saved as an edit, re-uploading the note in this platform's serialisation.
+- **Whitespace (decided while building it):** compared strictly, except that a non-breaking space counts as a space. A first version compared loosely, and the simulation showed a typed space passing as a redraw, then being erased by a remote edit applied before anything saved it.

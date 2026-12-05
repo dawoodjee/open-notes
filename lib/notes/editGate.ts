@@ -1,3 +1,5 @@
+import { toPlainText } from './plainTextBody';
+
 /**
  * Is this change event an EDIT, or just the editor showing what it was given?
  *
@@ -65,11 +67,54 @@ export const RENDITION_WINDOW_MS = 600;
 export function isRemoteRendition({
   now,
   renditionUntil,
+  sameText,
 }: {
   now: number;
   renditionUntil: number;
+  /** `sameWords(emitted, handed)`: a redraw never changes the words. */
+  sameText: boolean;
 }): boolean {
-  return now < renditionUntil;
+  return now < renditionUntil && sameText;
+}
+
+/**
+ * Do two bodies say the same thing, ignoring how they are marked up?
+ *
+ * THE TEST FOR "REDRAW, NOT TYPING". Android's on-screen keyboard reports no
+ * key press when it inserts text (measured on the emulator: Gboard text, no
+ * onKeyPress; Gboard's backspace and adb key events, yes). So a key press can't
+ * tell typing from the editor redrawing what it was handed -- typing inside the
+ * window was adopted and never saved. A redraw changes markup, not words, so
+ * the words decide. Decisions Log, 2026-12-05: a redraw is judged by its text.
+ *
+ * Whitespace is compared STRICTLY, except that a non-breaking space (however
+ * written: `&nbsp;`, `&#160;`, `&#xA0;`, the character) is a space -- that is
+ * where the platforms differ; formatting newlines between blocks are already
+ * dropped by toPlainText. Strict on purpose: comparing loosely let a typed
+ * space pass as a redraw, and a remote edit applied next erased it before
+ * anything saved it (tests/syncSim.test.ts, 5,000 orderings). The price: a
+ * redraw that changes other whitespace is saved as an edit.
+ */
+export function sameWords(a: string, b: string): boolean {
+  return wordsOf(a) === wordsOf(b);
+}
+
+/**
+ * The text `sameWords` compares: every character reference decoded. Android's
+ * editor writes some characters as numeric references and iPhone's writes the
+ * characters themselves -- measured: `&#128512;` vs 😀, `&#160;` vs a
+ * non-breaking space. Decoding only some of them made every redraw of the
+ * other phone's edit look like typing, and both phones re-saved each other's
+ * versions back and forth (two-phone run, 2026-12-05).
+ */
+export function wordsOf(html: string): string {
+  const fromCode = (m: string, code: number) =>
+    Number.isInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : m;
+  return toPlainText(html)
+    .replace(/&#(\d+);/g, (m, n) => fromCode(m, Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (m, n) => fromCode(m, parseInt(n, 16)))
+    .replace(/&apos;/g, "'")
+    .replace(/\u00a0/g, ' ');
 }
 
 /**
@@ -82,23 +127,25 @@ export function isRemoteRendition({
  * iPhone-written "Undo test" moved from 11:03 to 11:04 on an untouched Android
  * open. iOS emits nothing at mount, so this never matches there.
  *
- * Only the FIRST event, only inside the opening window, and only before a key
- * press. Bounded on purpose: Android's soft keyboard does not reliably report
- * key presses, so if this ever caught real typing, the next change event
- * (which carries the whole document) saves it anyway.
+ * Only the FIRST event, only before a key press, and only if its words are
+ * the ones the editor was handed (`sameWords`) -- the key press alone is not
+ * enough, because Android's on-screen keyboard does not report one when it
+ * inserts text.
+ *
+ * NO TIME LIMIT. It had one (1 s) while a key press was the only guard; on a
+ * cold start Android emitted 4,084 ms after opening (measured), so the note
+ * was saved. With the words compared, a first event that changes nothing the
+ * person can read loses nothing by not being saved, however late it comes.
  */
-export const OPENING_RENDITION_MS = 1000;
-
 export function isOpeningRendition({
-  now,
-  openedAt,
   personActed,
   eventsSoFar,
+  sameText,
 }: {
-  now: number;
-  openedAt: number;
   personActed: boolean;
   eventsSoFar: number;
+  /** `sameWords(emitted, handed)`. */
+  sameText: boolean;
 }): boolean {
-  return !personActed && eventsSoFar === 0 && now - openedAt < OPENING_RENDITION_MS;
+  return !personActed && eventsSoFar === 0 && sameText;
 }

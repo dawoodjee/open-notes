@@ -1,11 +1,11 @@
 import { describe, it, expect } from './harness';
 import {
   INTERACTION_EVENTS,
-  OPENING_RENDITION_MS,
   RENDITION_WINDOW_MS,
   isEdit,
   isOpeningRendition,
   isRemoteRendition,
+  sameWords,
 } from '../lib/notes/editGate';
 
 describe('isEdit — did a person cause this change event?', () => {
@@ -36,15 +36,21 @@ describe('INTERACTION_EVENTS', () => {
 
 describe('isRemoteRendition — the editor displaying another device\'s version', () => {
   it('inside the window after a remote apply: a rendition, not saved', () => {
-    expect(isRemoteRendition({ now: 1000, renditionUntil: 1000 + RENDITION_WINDOW_MS })).toBe(true);
+    expect(isRemoteRendition({ now: 1000, renditionUntil: 1000 + RENDITION_WINDOW_MS, sameText: true })).toBe(true);
   });
 
   it('once the window has passed: an edit again', () => {
-    expect(isRemoteRendition({ now: 1000 + RENDITION_WINDOW_MS, renditionUntil: 1000 + RENDITION_WINDOW_MS })).toBe(false);
+    expect(isRemoteRendition({ now: 1000 + RENDITION_WINDOW_MS, renditionUntil: 1000 + RENDITION_WINDOW_MS, sameText: true })).toBe(false);
   });
 
   it('no remote apply yet (window 0): never a rendition', () => {
-    expect(isRemoteRendition({ now: 5, renditionUntil: 0 })).toBe(false);
+    expect(isRemoteRendition({ now: 5, renditionUntil: 0, sameText: true })).toBe(false);
+  });
+
+  it('inside the window, changed words are typing and are saved', () => {
+    // Android's on-screen keyboard reports no key press, so this is the only
+    // thing that tells its typing from a redraw.
+    expect(isRemoteRendition({ now: 1000, renditionUntil: 1000 + RENDITION_WINDOW_MS, sameText: false })).toBe(false);
   });
 
   it('the window is shorter than the idle a remote apply waits for', () => {
@@ -55,21 +61,54 @@ describe('isRemoteRendition — the editor displaying another device\'s version'
 });
 
 describe('isOpeningRendition — Android rendering the note it was opened with', () => {
-  const base = { openedAt: 1000, personActed: false, eventsSoFar: 0 };
+  const base = { personActed: false, eventsSoFar: 0, sameText: true };
 
-  it('the first event right after opening, untouched: not saved', () => {
-    expect(isOpeningRendition({ ...base, now: 1200 })).toBe(true);
+  it('the first event, untouched, same words: not saved -- however late (4 s on a cold start)', () => {
+    expect(isOpeningRendition(base)).toBe(true);
   });
 
   it('a second event is saved: only the mount emission is skipped', () => {
-    expect(isOpeningRendition({ ...base, now: 1200, eventsSoFar: 1 })).toBe(false);
+    expect(isOpeningRendition({ ...base, eventsSoFar: 1 })).toBe(false);
   });
 
-  it('after a key press it is typing, however soon', () => {
-    expect(isOpeningRendition({ ...base, now: 1100, personActed: true })).toBe(false);
+  it('after a key press it is typing', () => {
+    expect(isOpeningRendition({ ...base, personActed: true })).toBe(false);
   });
 
-  it('after the window it is an edit', () => {
-    expect(isOpeningRendition({ ...base, now: 1000 + OPENING_RENDITION_MS })).toBe(false);
+  it('changed words are typing, with no key press reported (Android keyboard)', () => {
+    expect(isOpeningRendition({ ...base, sameText: false })).toBe(false);
+  });
+});
+
+describe('sameWords — a redraw changes markup, not words', () => {
+  it('Android and iPhone serialisations of the same note match', () => {
+    expect(
+      sameWords(
+        '<html>\n<h1>Undo test</h1>\n<p>a&#160; b</p>\n</html>',
+        '<html><h1>Undo test</h1><p>a\u00a0 b</p></html>'
+      )
+    ).toBe(true);
+  });
+
+  it('a character written as a numeric reference matches the character (Android vs iPhone, measured)', () => {
+    expect(sameWords('<p>text&#128512; i4</p>', '<p>text\u{1F600} i4</p>')).toBe(true);
+    expect(sameWords('<p>a5&#160; b1</p>', '<p>a5\u00a0 b1</p>')).toBe(true);
+    expect(sameWords('<p>&#x1F600;</p>', '<p>\u{1F600}</p>')).toBe(true);
+  });
+
+  it('markup alone (lists, emphasis) does not count', () => {
+    expect(sameWords('<ul><li>one</li><li>two</li></ul>', '<ol><li><b>one</b></li><li>two</li></ol>')).toBe(true);
+  });
+
+  it('a typed character does count', () => {
+    expect(sameWords('<p>red three a</p>', '<p>red three aq</p>')).toBe(false);
+  });
+
+  it('an emptied line is a change', () => {
+    expect(sameWords('<p>one</p><p>two</p>', '<p>one</p><p></p>')).toBe(false);
+  });
+
+  it('a typed space does count (a remote edit applied next would erase it unsaved)', () => {
+    expect(sameWords('<p>red three a</p>', '<p>red three a </p>')).toBe(false);
   });
 });

@@ -28,6 +28,7 @@ import { describe, it, expect } from './harness';
 import { mergeBody } from '../lib/powersync/mergeBody';
 import { planUpload, writeBackLocal } from '../lib/sync/noteMerge';
 import { resolveEditorWrite, type KnownVersion } from '../lib/notes/editorWrite';
+import { sameWords } from '../lib/notes/editGate';
 
 // ---------------------------------------------------------------- the world
 
@@ -350,6 +351,9 @@ interface Real {
   charLevel: boolean;
   unnoticedKeys: boolean;
   splitRefresh: boolean;
+  /** The rendition window as it was until 2026-12-05: anything inside it was
+   *  a redraw, whatever the words. Off: the shipped `sameWords` rule. */
+  windowIgnoresWords?: boolean;
 }
 
 /** The real app: AFTER's functions and bookkeeping, with no background refresh. */
@@ -369,9 +373,10 @@ function typeChar(d: Device, real: Real, nextToken: () => string) {
   const chunk = text ? text[d.word.i] : ` [${d.word.token}]`;
   d.editor = appendToLine(d.editor, d.name, chunk);
   d.echo.add(d.editor);
-  if (real.unnoticedKeys && d.window !== null) {
+  if (real.unnoticedKeys && d.window !== null && (real.windowIgnoresWords || sameWords(d.editor, d.window))) {
     // Taken as the editor displaying the applied version: adopted, not saved,
-    // and not counted as typing (lastTypedAt is set after the gates).
+    // and not counted as typing (lastTypedAt is set after the gates). Shipped
+    // rule: only when the words are unchanged (a typed space alone).
     d.known = { raw: d.window, base: d.editor };
   } else {
     d.window = null;
@@ -616,14 +621,14 @@ function refreshRaceOtherWords(policy: Policy) {
 
 /** A key press the keyboard doesn't report, inside the rendition window after
  *  a remote apply: taken as the editor redrawing, so it is never saved. */
-function unreportedKeyPress(policy: Policy) {
+function unreportedKeyPress(policy: Policy, windowIgnoresWords = false) {
   return script(policy, ({ A, B, server }) => {
     type(A, 'a1');
     flush(A, policy);
     uploadStart(A, server);
     policy.uploadFinish(A, server);
     download(B, server, policy); // applied: the window opens
-    typeChar(B, { charLevel: false, unnoticedKeys: true, splitRefresh: false }, () => 'b1');
+    typeChar(B, { charLevel: false, unnoticedKeys: true, splitRefresh: false, windowIgnoresWords }, () => 'b1');
   });
 }
 
@@ -663,11 +668,28 @@ describe('syncSim — the removed ancestor refresh duplicated words', () => {
   });
 });
 
-/** KNOWN BUG, pinned so the simulation is proven to see it; flips when fixed. */
-describe('syncSim — known bug (shipped code)', () => {
-  it('a key press the keyboard does not report is never saved', () => {
-    const run = unreportedKeyPress(REAL);
+/**
+ * Android's on-screen keyboard reports no key press (measured 2026-12-05), so
+ * the rendition window used to swallow typing. The shipped rule lets only an
+ * unchanged-words change through as a redraw.
+ */
+describe('syncSim — typing the keyboard does not report as a key press', () => {
+  it('the old window (words ignored) lost it', () => {
+    const run = unreportedKeyPress(REAL, true);
     expect(run.problem).toBe("B's editor differs from the server");
     expect(run.body.includes('[b1]')).toBe(false);
+  });
+
+  it('the shipped rule saves it', () => {
+    expect(unreportedKeyPress(REAL).problem).toBe(null);
+  });
+
+  it('5,000 random orderings, typing a character at a time, no key presses reported', () => {
+    const failing: string[] = [];
+    for (let seed = 1; seed <= 5000; seed++) {
+      const problem = runReal(seed, { charLevel: true, unnoticedKeys: true, splitRefresh: false });
+      if (problem) failing.push(`seed ${seed}: ${problem}`);
+    }
+    expect(failing.slice(0, 5)).toEqual([]);
   });
 });
