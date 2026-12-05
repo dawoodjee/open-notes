@@ -136,6 +136,9 @@ public class EnrichedTextInputViewManagerDelegate<T extends View, U extends Base
       case "setValue":
         mViewManager.setValue(view, args.getString(0));
         break;
+      case "setValueIfText":
+        mViewManager.setValueIfText(view, args.getString(0), args.getString(1), args.getInt(2));
+        break;
       case "setSelection":
         mViewManager.setSelection(view, args.getInt(0), args.getInt(1));
         break;

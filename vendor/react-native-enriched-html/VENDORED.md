@@ -35,6 +35,11 @@ Ours, in order:
   - **Android:** `EnrichedDashedListSpan` and its Input/Text variants. It is deliberately not a subclass of the unordered span, because `getSpans(clazz)` returns subclasses.
   - **Web:** `EnrichedDashedList` and its CSS marker.
   - **C normaliser:** keeps `data-type="dash"`.
+- `0007`: **`setValueIfText`**, check-then-replace (app Decisions Log, 2026-12-05). `setValue` from JS lands on the native side asynchronously and overwrote anything typed in between (measured 0.86 s on Android). The new command replaces only if the editor's plain text, as `onChangeText` reports it, still equals the text the caller expected. The check and the replace run as one step on the UI thread.
+  - **The answer:** `onSetValueResult { requestId, applied }`, sent before the replace's change events. The JS wrapper calls the caller's `onResult` directly from that event, not through a Promise, so the caller's bookkeeping is in place when the change events are handled.
+  - **Android:** drops the IME's composing spans before replacing, and restarts input after, so Gboard doesn't re-apply a stale word.
+  - **iOS:** `unmarkText` first.
+  - **Web:** answers `true`, then replaces. Tiptap runs on the caller's thread, so there's no race.
 
 **Stored form, on every platform:** `<ul><li>a<ul><li>b</li></ul></li></ul>`. It's standard HTML, and the form both PRs write. Checklists nest as `<ul data-type="checkbox">`.
 
@@ -60,7 +65,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`.
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply ../react-native-enriched-html.patches/0007-set-value-if-text.patch` (a plain diff, not `git am` format).
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm

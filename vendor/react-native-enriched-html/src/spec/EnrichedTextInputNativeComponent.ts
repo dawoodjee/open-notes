@@ -174,6 +174,11 @@ export interface OnRequestHtmlResultEvent {
   html: CodegenTypes.UnsafeMixed;
 }
 
+export interface OnSetValueResultEvent {
+  requestId: CodegenTypes.Int32;
+  applied: boolean;
+}
+
 export interface OnSubmitEditing {
   text: string;
 }
@@ -426,6 +431,7 @@ export interface NativeProps extends ViewProps {
   onMention?: CodegenTypes.DirectEventHandler<OnMentionEvent>;
   onChangeSelection?: CodegenTypes.DirectEventHandler<OnChangeSelectionEvent>;
   onRequestHtmlResult?: CodegenTypes.DirectEventHandler<OnRequestHtmlResultEvent>;
+  onSetValueResult?: CodegenTypes.DirectEventHandler<OnSetValueResultEvent>;
   onInputKeyPress?: CodegenTypes.DirectEventHandler<OnKeyPressEvent>;
   onInputScroll?: CodegenTypes.DirectEventHandler<OnScrollEvent>;
   onPasteImages?: CodegenTypes.DirectEventHandler<OnPasteImagesEvent>;
@@ -460,6 +466,15 @@ interface NativeCommands {
   focus: (viewRef: React.ElementRef<ComponentType>) => void;
   blur: (viewRef: React.ElementRef<ComponentType>) => void;
   setValue: (viewRef: React.ElementRef<ComponentType>, text: string) => void;
+  // Replace only if the editor's plain text (zero-width spaces removed) still
+  // equals `expected`, checked and applied in one step on the UI thread.
+  // Answers with onSetValueResult, sent BEFORE the replace's change events.
+  setValueIfText: (
+    viewRef: React.ElementRef<ComponentType>,
+    text: string,
+    expected: string,
+    requestId: CodegenTypes.Int32
+  ) => void;
   setSelection: (
     viewRef: React.ElementRef<ComponentType>,
     start: CodegenTypes.Int32,
@@ -537,6 +552,7 @@ export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
     'focus',
     'blur',
     'setValue',
+    'setValueIfText',
     'setSelection',
 
     // Text formatting commands

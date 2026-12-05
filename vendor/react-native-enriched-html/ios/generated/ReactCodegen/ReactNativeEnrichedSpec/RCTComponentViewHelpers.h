@@ -17,6 +17,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)focus;
 - (void)blur;
 - (void)setValue:(NSString *)text;
+- (void)setValueIfText:(NSString *)text expected:(NSString *)expected requestId:(NSInteger)requestId;
 - (void)setSelection:(NSInteger)start end:(NSInteger)end;
 - (void)toggleBold;
 - (void)toggleItalic;
@@ -97,6 +98,42 @@ if ([commandName isEqualToString:@"setValue"]) {
   NSString * text = (NSString *)arg0;
 
   [componentView setValue:text];
+  return;
+}
+
+if ([commandName isEqualToString:@"setValueIfText"]) {
+#if RCT_DEBUG
+  if ([args count] != 3) {
+    RCTLogError(@"%@ command %@ received %d arguments, expected %d.", @"EnrichedTextInputView", commandName, (int)[args count], 3);
+    return;
+  }
+#endif
+
+  NSObject *arg0 = args[0];
+#if RCT_DEBUG
+  if (!RCTValidateTypeOfViewCommandArgument(arg0, [NSString class], @"string", @"EnrichedTextInputView", commandName, @"1st")) {
+    return;
+  }
+#endif
+  NSString * text = (NSString *)arg0;
+
+NSObject *arg1 = args[1];
+#if RCT_DEBUG
+  if (!RCTValidateTypeOfViewCommandArgument(arg1, [NSString class], @"string", @"EnrichedTextInputView", commandName, @"2nd")) {
+    return;
+  }
+#endif
+  NSString * expected = (NSString *)arg1;
+
+NSObject *arg2 = args[2];
+#if RCT_DEBUG
+  if (!RCTValidateTypeOfViewCommandArgument(arg2, [NSNumber class], @"number", @"EnrichedTextInputView", commandName, @"3rd")) {
+    return;
+  }
+#endif
+  NSInteger requestId = [(NSNumber *)arg2 intValue];
+
+  [componentView setValueIfText:text expected:expected requestId:requestId];
   return;
 }
 

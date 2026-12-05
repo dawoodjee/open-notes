@@ -1,0 +1,369 @@
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+index 14f6ee6..c4e2628 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+@@ -24,6 +24,7 @@ import android.view.KeyEvent
+ import android.view.Menu
+ import android.view.MenuItem
+ import android.view.MotionEvent
++import android.view.inputmethod.BaseInputConnection
+ import android.view.inputmethod.EditorInfo
+ import android.view.inputmethod.InputConnection
+ import android.view.inputmethod.InputMethodManager
+@@ -53,6 +54,7 @@ import com.swmansion.enriched.textinput.events.OnInputBlurEvent
+ import com.swmansion.enriched.textinput.events.OnInputFocusEvent
+ import com.swmansion.enriched.textinput.events.OnInputScrollEvent
+ import com.swmansion.enriched.textinput.events.OnRequestHtmlResultEvent
++import com.swmansion.enriched.textinput.events.OnSetValueResultEvent
+ import com.swmansion.enriched.textinput.events.OnSubmitEditingEvent
+ import com.swmansion.enriched.textinput.spans.EnrichedInputH1Span
+ import com.swmansion.enriched.textinput.spans.EnrichedInputH2Span
+@@ -1172,6 +1174,39 @@ class EnrichedTextInputView :
+     layoutManager.invalidateLayout()
+   }
+ 
++  /**
++   * Replace the content with `value` only if the plain text -- as onChangeText
++   * reports it, zero-width spaces removed -- still equals `expected`.
++   *
++   * WHY: a JS `setValue` lands here asynchronously (measured 0.86 s after the
++   * app decided), and overwrote whatever the person typed in between. Commands
++   * and keystrokes both run on this UI thread, one at a time, so a check and
++   * a replace inside one command cannot be interleaved with typing.
++   *
++   * The answer is dispatched BEFORE the replace, so it reaches JS ahead of the
++   * replace's change events. Before replacing, the keyboard's open
++   * composition is dropped and the IME restarted: Gboard would otherwise keep
++   * a stale composing word and re-apply it over the new text.
++   */
++  fun setValueIfText(
++    value: String,
++    expected: String,
++    requestId: Int,
++  ) {
++    val current = text?.toString()?.replace(Regex(EnrichedConstants.ZWS_STRING), "") ?: ""
++    val applied = current == expected
++
++    val reactContext = context as ReactContext
++    val surfaceId = UIManagerHelper.getSurfaceId(reactContext)
++    val dispatcher = UIManagerHelper.getEventDispatcherForReactTag(reactContext, id)
++    dispatcher?.dispatchEvent(OnSetValueResultEvent(surfaceId, id, requestId, applied, experimentalSynchronousEvents))
++    if (!applied) return
++
++    (text as? Spannable)?.let { BaseInputConnection.removeComposingSpans(it) }
++    setValue(value)
++    inputMethodManager?.restartInput(this)
++  }
++
+   fun requestHTML(requestId: Int) {
+     val html =
+       try {
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
+index efe0883..76dec3c 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
+@@ -29,6 +29,7 @@ import com.swmansion.enriched.textinput.events.OnMentionDetectedEvent
+ import com.swmansion.enriched.textinput.events.OnMentionEvent
+ import com.swmansion.enriched.textinput.events.OnPasteImagesEvent
+ import com.swmansion.enriched.textinput.events.OnRequestHtmlResultEvent
++import com.swmansion.enriched.textinput.events.OnSetValueResultEvent
+ import com.swmansion.enriched.textinput.events.OnSubmitEditingEvent
+ import com.swmansion.enriched.textinput.spans.EnrichedSpans
+ import com.swmansion.enriched.textinput.styles.HtmlStyle
+@@ -74,6 +75,7 @@ class EnrichedTextInputViewManager :
+     map.put(OnMentionEvent.EVENT_NAME, mapOf("registrationName" to OnMentionEvent.EVENT_NAME))
+     map.put(OnChangeSelectionEvent.EVENT_NAME, mapOf("registrationName" to OnChangeSelectionEvent.EVENT_NAME))
+     map.put(OnRequestHtmlResultEvent.EVENT_NAME, mapOf("registrationName" to OnRequestHtmlResultEvent.EVENT_NAME))
++    map.put(OnSetValueResultEvent.EVENT_NAME, mapOf("registrationName" to OnSetValueResultEvent.EVENT_NAME))
+     map.put(OnInputKeyPressEvent.EVENT_NAME, mapOf("registrationName" to OnInputKeyPressEvent.EVENT_NAME))
+     map.put(OnPasteImagesEvent.EVENT_NAME, mapOf("registrationName" to OnPasteImagesEvent.EVENT_NAME))
+     map.put(OnContextMenuItemPressEvent.EVENT_NAME, mapOf("registrationName" to OnContextMenuItemPressEvent.EVENT_NAME))
+@@ -509,6 +511,15 @@ class EnrichedTextInputViewManager :
+     view?.requestHTML(requestId)
+   }
+ 
++  override fun setValueIfText(
++    view: EnrichedTextInputView?,
++    text: String,
++    expected: String,
++    requestId: Int,
++  ) {
++    view?.setValueIfText(text, expected, requestId)
++  }
++
+   override fun setTextAlignment(
+     view: EnrichedTextInputView?,
+     alignment: String,
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/events/OnSetValueResultEvent.kt b/android/src/main/java/com/swmansion/enriched/textinput/events/OnSetValueResultEvent.kt
+new file mode 100644
+index 0000000..9ca24e0
+--- /dev/null
++++ b/android/src/main/java/com/swmansion/enriched/textinput/events/OnSetValueResultEvent.kt
+@@ -0,0 +1,29 @@
++package com.swmansion.enriched.textinput.events
++
++import com.facebook.react.bridge.Arguments
++import com.facebook.react.bridge.WritableMap
++import com.facebook.react.uimanager.events.Event
++
++/** The answer to setValueIfText: whether the replace was applied. */
++class OnSetValueResultEvent(
++  surfaceId: Int,
++  viewId: Int,
++  private val requestId: Int,
++  private val applied: Boolean,
++  private val experimentalSynchronousEvents: Boolean,
++) : Event<OnSetValueResultEvent>(surfaceId, viewId) {
++  override fun getEventName(): String = EVENT_NAME
++
++  override fun getEventData(): WritableMap {
++    val eventData: WritableMap = Arguments.createMap()
++    eventData.putInt("requestId", requestId)
++    eventData.putBoolean("applied", applied)
++    return eventData
++  }
++
++  override fun experimental_isSynchronous(): Boolean = experimentalSynchronousEvents
++
++  companion object {
++    const val EVENT_NAME: String = "onSetValueResult"
++  }
++}
+diff --git a/ios/EnrichedTextInputView.mm b/ios/EnrichedTextInputView.mm
+index e258f89..35db3ec 100644
+--- a/ios/EnrichedTextInputView.mm
++++ b/ios/EnrichedTextInputView.mm
+@@ -1338,6 +1338,11 @@ - (void)handleCommand:(const NSString *)commandName args:(const NSArray *)args {
+   } else if ([commandName isEqualToString:@"setValue"]) {
+     NSString *value = (NSString *)args[0];
+     [self setValue:value];
++  } else if ([commandName isEqualToString:@"setValueIfText"]) {
++    NSString *value = (NSString *)args[0];
++    NSString *expected = (NSString *)args[1];
++    NSInteger requestId = [((NSNumber *)args[2]) integerValue];
++    [self setValueIfText:value expected:expected requestId:requestId];
+   } else if ([commandName isEqualToString:@"toggleBold"]) {
+     [self toggleRegularStyle:[BoldStyle getType]];
+   } else if ([commandName isEqualToString:@"toggleItalic"]) {
+@@ -1446,6 +1451,32 @@ - (void)focus {
+   [textView reactFocus];
+ }
+ 
++// Replace the content with `value` only if the plain text (as onChangeText
++// reports it, zero-width spaces removed) still equals `expected`. Commands and
++// keystrokes both run on the main thread, one at a time, so the check and the
++// replace cannot be interleaved with typing -- a plain setValue from JS lands
++// asynchronously and overwrote what was typed meanwhile (measured on Android).
++// The answer is emitted BEFORE the replace, so it reaches JS ahead of the
++// replace's change events. Marked (composing) text is ended first.
++- (void)setValueIfText:(NSString *)value
++              expected:(NSString *)expected
++             requestId:(NSInteger)requestId {
++  NSString *current = [ZeroWidthSpaceUtils
++      stringByRemovingZeroWidthSpaces:textView.textStorage.string];
++  BOOL applied = [current isEqualToString:expected];
++
++  auto emitter = [self getEventEmitter];
++  if (emitter != nullptr) {
++    emitter->onSetValueResult({.requestId = static_cast<int>(requestId),
++                               .applied = static_cast<bool>(applied)});
++  }
++  if (!applied) {
++    return;
++  }
++  [textView unmarkText];
++  [self setValue:value];
++}
++
+ - (void)setValue:(NSString *)value {
+   NSString *initiallyProcessedHtml = [parser initiallyProcessHtml:value];
+   if (initiallyProcessedHtml == nullptr) {
+diff --git a/src/native/EnrichedTextInput.tsx b/src/native/EnrichedTextInput.tsx
+index 4cd93c2..f26e567 100644
+--- a/src/native/EnrichedTextInput.tsx
++++ b/src/native/EnrichedTextInput.tsx
+@@ -13,6 +13,7 @@ import EnrichedTextInputNativeComponent, {
+   type OnMentionEvent,
+   type OnMentionDetectedInternal,
+   type OnRequestHtmlResultEvent,
++  type OnSetValueResultEvent,
+ } from '../spec/EnrichedTextInputNativeComponent';
+ import {
+   processColor,
+@@ -106,6 +107,12 @@ export const EnrichedTextInput = ({
+ 
+   const nextHtmlRequestId = useRef(1);
+   const pendingHtmlRequests = useRef(new Map<number, HtmlRequest>());
++  // setValueIfText answers, by request id. Dropped on unmount: the view is
++  // gone, so nothing will be applied and the caller must not act on it.
++  const nextSetValueRequestId = useRef(1);
++  const pendingSetValueRequests = useRef(
++    new Map<number, (applied: boolean) => void>()
++  );
+ 
+   // Store onPress callbacks in a ref so native only receives serializable data
+   const contextMenuCallbacksRef = useRef<
+@@ -153,7 +160,9 @@ export const EnrichedTextInput = ({
+ 
+   useEffect(() => {
+     const pendingRequests = pendingHtmlRequests.current;
++    const pendingSetValues = pendingSetValueRequests.current;
+     return () => {
++      pendingSetValues.clear();
+       pendingRequests.forEach(({ reject }) => {
+         reject(new Error('Component unmounted'));
+       });
+@@ -201,6 +210,20 @@ export const EnrichedTextInput = ({
+     setValue: (value: string) => {
+       Commands.setValue(nullthrows(nativeRef.current), value);
+     },
++    setValueIfText: (
++      value: string,
++      expected: string,
++      onResult: (applied: boolean) => void
++    ) => {
++      const requestId = nextSetValueRequestId.current++;
++      pendingSetValueRequests.current.set(requestId, onResult);
++      Commands.setValueIfText(
++        nullthrows(nativeRef.current),
++        value,
++        expected,
++        requestId
++      );
++    },
+     // Web only (see types.ts); native keeps no history here.
+     undo: () => {},
+     redo: () => {},
+@@ -369,6 +392,18 @@ export const EnrichedTextInput = ({
+     } satisfies OnMentionDetected);
+   };
+ 
++  // Called synchronously from the native answer (not via a Promise): it must
++  // run before the replace's change events, which follow it in order.
++  const handleSetValueResult = (
++    e: NativeSyntheticEvent<OnSetValueResultEvent>
++  ) => {
++    const { requestId, applied } = e.nativeEvent;
++    const onResult = pendingSetValueRequests.current.get(requestId);
++    if (!onResult) return;
++    pendingSetValueRequests.current.delete(requestId);
++    onResult(applied);
++  };
++
+   const handleRequestHtmlResult = (
+     e: NativeSyntheticEvent<OnRequestHtmlResultEvent>
+   ) => {
+@@ -416,6 +451,7 @@ export const EnrichedTextInput = ({
+       onMention={handleMentionEvent}
+       onChangeSelection={onChangeSelection}
+       onRequestHtmlResult={handleRequestHtmlResult}
++      onSetValueResult={handleSetValueResult}
+       onInputKeyPress={onKeyPress}
+       contextMenuItems={nativeContextMenuItems}
+       textShortcuts={textShortcuts}
+diff --git a/src/spec/EnrichedTextInputNativeComponent.ts b/src/spec/EnrichedTextInputNativeComponent.ts
+index 90c8d29..36c9921 100644
+--- a/src/spec/EnrichedTextInputNativeComponent.ts
++++ b/src/spec/EnrichedTextInputNativeComponent.ts
+@@ -174,6 +174,11 @@ export interface OnRequestHtmlResultEvent {
+   html: CodegenTypes.UnsafeMixed;
+ }
+ 
++export interface OnSetValueResultEvent {
++  requestId: CodegenTypes.Int32;
++  applied: boolean;
++}
++
+ export interface OnSubmitEditing {
+   text: string;
+ }
+@@ -426,6 +431,7 @@ export interface NativeProps extends ViewProps {
+   onMention?: CodegenTypes.DirectEventHandler<OnMentionEvent>;
+   onChangeSelection?: CodegenTypes.DirectEventHandler<OnChangeSelectionEvent>;
+   onRequestHtmlResult?: CodegenTypes.DirectEventHandler<OnRequestHtmlResultEvent>;
++  onSetValueResult?: CodegenTypes.DirectEventHandler<OnSetValueResultEvent>;
+   onInputKeyPress?: CodegenTypes.DirectEventHandler<OnKeyPressEvent>;
+   onInputScroll?: CodegenTypes.DirectEventHandler<OnScrollEvent>;
+   onPasteImages?: CodegenTypes.DirectEventHandler<OnPasteImagesEvent>;
+@@ -460,6 +466,15 @@ interface NativeCommands {
+   focus: (viewRef: React.ElementRef<ComponentType>) => void;
+   blur: (viewRef: React.ElementRef<ComponentType>) => void;
+   setValue: (viewRef: React.ElementRef<ComponentType>, text: string) => void;
++  // Replace only if the editor's plain text (zero-width spaces removed) still
++  // equals `expected`, checked and applied in one step on the UI thread.
++  // Answers with onSetValueResult, sent BEFORE the replace's change events.
++  setValueIfText: (
++    viewRef: React.ElementRef<ComponentType>,
++    text: string,
++    expected: string,
++    requestId: CodegenTypes.Int32
++  ) => void;
+   setSelection: (
+     viewRef: React.ElementRef<ComponentType>,
+     start: CodegenTypes.Int32,
+@@ -537,6 +552,7 @@ export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
+     'focus',
+     'blur',
+     'setValue',
++    'setValueIfText',
+     'setSelection',
+ 
+     // Text formatting commands
+diff --git a/src/types.ts b/src/types.ts
+index 505180c..568ac08 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -483,6 +483,22 @@ export interface EnrichedTextInputInstance {
+   /** Replaces the entire editor content with the supplied HTML/plain-text `value`. */
+   setValue: (value: string) => void;
+ 
++  /**
++   * Replaces the content with `value` ONLY if the editor's plain text (as
++   * `onChangeText` reports it) still equals `expected`. The check and the
++   * replace run as one step on the UI thread, so nothing typed in between can
++   * be overwritten -- unlike `setValue`, which lands asynchronously.
++   *
++   * `onResult(applied)` is called from the native answer, which arrives
++   * BEFORE the change events of the replace, so bookkeeping done there is in
++   * place when they are handled. Web applies synchronously and answers true.
++   */
++  setValueIfText: (
++    value: string,
++    expected: string,
++    onResult: (applied: boolean) => void
++  ) => void;
++
+   /** Moves the text cursor (or extends the selection) to the range `[start, end)`. */
+   setSelection: (start: number, end: number) => void;
+ 
+diff --git a/src/web/EnrichedTextInput.tsx b/src/web/EnrichedTextInput.tsx
+index 63d347a..41221fb 100644
+--- a/src/web/EnrichedTextInput.tsx
++++ b/src/web/EnrichedTextInput.tsx
+@@ -403,6 +403,26 @@ export const EnrichedTextInput = ({
+             )
+           )
+         ),
++      // Web's editor runs in the same JS thread as the caller, so nothing can
++      // be typed between a check and the replace: answer first (as native
++      // does, so bookkeeping precedes the change events), then replace.
++      setValueIfText: (
++        value: string,
++        _expected: string,
++        onResult: (applied: boolean) => void
++      ) => {
++        onResult(true);
++        runSafelyInEditor(editor, (e) =>
++          setContentOutsideHistory(
++            e,
++            prepareHtmlForTiptap(
++              value,
++              useHtmlNormalizerRef.current,
++              sanitizationConfigRef.current
++            )
++          )
++        );
++      },
+       // Tiptap's own history: ProseMirror steps, so it is exact and keeps the
+       // selection. Grouping is the History extension's (typing within its
+       // newGroupDelay is one step).

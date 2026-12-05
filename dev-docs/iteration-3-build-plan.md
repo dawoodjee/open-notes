@@ -656,6 +656,32 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
     - The new window rule never ran (no `window` log line), so this does not come from it. `applyRemote` (`setValue`, then the caret restore) runs after 1.5 s without a saved edit. A paused, half-typed word is still an open composition, which `setValue` replaces under the keyboard.
     - Every earlier device run typed through `adb` (key events, no composition), so none of them could see it. Likely on main too. Not yet fixed or simulated.
 
+**Investigation: typing lost when a remote edit is applied (2026-12-05, branch `android-composition`, temporary logging removed afterwards)**
+- **Correction to the keyboard measurement above.** The vendored editor's `EnrichedTextInputConnectionWrapper` reports a key press for every `setComposingText`, and for a `commitText` of up to 2 characters. Gboard's letter keys therefore DO fire `onKeyPress`. The earlier test inserted `:-)` (3 characters), which is why none fired. Multi-character inserts still report nothing: swipe-typed words, autocorrect, voice, emoticons, paste. So the words-based redraw rule stays needed; its stated reason was too broad.
+- **Traced on the emulator with Gboard's full keyboard.** Android typed "g h", paused while the iPhone typed " y1", then typed "j f" and a space.
+  - The iPhone's edit was held while Android typed. The app applied it 1.7 s after "f" (`apply`).
+  - 64 ms later the space arrived: the editor showed the OLD text + " " ("…ghjf ").
+  - About 860 ms after `apply`, the native `setValue` landed with the iPhone's version ("…ghjf" + " y1"). **The space was overwritten and is lost on both phones.**
+- **Cause.** `applyRemote` replaces the whole document (`setValue` → `setText`) with a version built before the person's latest keystroke. JS → native is asynchronous, so anything typed between the decision to apply and the native replace is wiped (here a 0.86 s gap). The 1.5 s idle check only makes that gap less likely; it cannot close it. The earlier garbling ("S", letters on the wrong line) fits the same race plus Gboard re-reading the replaced text. A full-text replace also drops Gboard's composition and closes its panels.
+- **Not done:** a fix (this changes how remote edits reach an open editor), and the same check on iPhone, where `setValue` is also asynchronous.
+
+**Fix: check-then-replace (2026-12-05, branch `android-composition`; Decisions Log, 2026-12-05)**
+- **Built:**
+  - vendored editor: `setValueIfText(value, expected, onResult)` on Android, iOS and web, plus the `onSetValueResult` event (patch `0007`, `VENDORED.md`);
+  - `RichEditor.applyRemote` sends it on phones and does its bookkeeping only on `applied`. On refusal it holds the note's latest version and retries at the next pause.
+- **Simulation:**
+  - an unconditional late replace loses typing (scripted and random runs);
+  - check-then-replace keeps every character in 5,000 orderings, with no key presses reported.
+- **Found during device verification, and fixed:** a held edit was applied as the copy taken when it arrived. That copy predates the person's own later saves, so applying it briefly reverted their last letter ("zxcv" → "zxc", for about 2 s). The caret restore, diffing old against new, then jumped to the other device's insert (42 → 97). Phones now apply the note's live version when a held edit falls due; it already merges both sides.
+- **Device runs:** Gboard's full keyboard on the emulator (setting switched on for the test, then back off), Android typing mid-word while the iPhone's edits arrive.
+  - Round 1: every letter survived, with the brief revert above (before the live-version fix).
+  - Round 2: invalid as a test; the keyboard had moved and my taps hit other keys. Even so, all five taps and the iPhone's word landed once.
+  - Round 3: traced the stale held copy (above).
+  - Round 4, with the fix: the first replace was **REFUSED**, because a space was typed between send and landing. The retry applied the live note ("uiop " plus the iPhone's "z4"), and the caret stayed put (48 → 48).
+- **iPhone:** applied Android's " n9" by check-then-replace while typing "z5 z6 z7". The caret moved by exactly the inserted length (117 → 120). Both phones end identical, every token once.
+- **Web:** typing saves ("Dash test" moved to Today); no new console errors.
+- **Builds:** `pod install` and `xcodebuild` BUILD SUCCEEDED; `gradlew :app:assembleDebug` exits 0 with Homebrew's OpenJDK 17. Both installed over the existing apps; no wipe. `npx tsc --noEmit` clean, `npm test` 450/450, lint 0 errors on the changed files.
+
 
 ---
 
@@ -878,3 +904,10 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
 - **Decision (Adam):** A, for both the remote-edit window and the opening rule.
 - **Consequence accepted:** a redraw whose plain text differs from what was handed over is saved as an edit, re-uploading the note in this platform's serialisation.
 - **Whitespace (decided while building it):** compared strictly, except that a non-breaking space counts as a space. A first version compared loosely, and the simulation showed a typed space passing as a redraw, then being erased by a remote edit applied before anything saved it.
+
+### 2026-12-05 — Remote edits reach an open editor by check-then-replace
+
+- **Context:** "Investigation: typing lost when a remote edit is applied" (above). A full-text `setValue` from JS lands on the native side up to ~0.9 s later and overwrites anything typed in between.
+- **Options:** (A) check-then-replace in the editor's native code; the replace happens only if the editor still holds the text JS expected, otherwise it is refused and JS merges and retries; (B) apply only the changed range natively; (C) hold remote edits while the keyboard is open.
+- **Decision (Adam):** A.
+- **Consequence accepted:** changes to the vendored editor on Android and iOS, and a native rebuild of both apps. While the person types, an incoming edit may appear a beat later, because a refused replace waits for a merge and a retry.
