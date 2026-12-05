@@ -23,6 +23,7 @@ import {
   INTERACTION_EVENTS,
   RENDITION_WINDOW_MS,
   isEdit,
+  isOpeningRendition,
   isRemoteRendition,
 } from '@/lib/notes/editGate';
 import { FormatBar } from './FormatBar';
@@ -347,6 +348,8 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
    */
   const openedAtRef = useRef(Date.now());
   const personActedRef = useRef(false);
+  /** Change events seen so far -- the opening rendition is only ever the first. */
+  const changeEventsRef = useRef(0);
   const onHistoryChangeRef = useRef(onHistoryChange);
   onHistoryChangeRef.current = onHistoryChange;
   const noteIdRef = useRef(noteId);
@@ -667,6 +670,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   const handleChangeHtml = useCallback(
     (event: { nativeEvent: { value: string } }) => {
       const html = event.nativeEvent.value;
+      const eventsSoFar = changeEventsRef.current++;
       reportWebFlags();
       // Remembered either way: a rendition is still a version this editor
       // produced, and must not later be mistaken for a remote edit.
@@ -684,6 +688,22 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       // Native has no armed gate, so without this every remote version the
       // editor displays was saved back as this device's own edit.
       if (isRemoteRendition({ now: Date.now(), renditionUntil: renditionUntilRef.current })) {
+        setHistory(resetTo(historyRef.current, html));
+        onVersionAdoptedRef.current?.({ raw: handedRawRef.current, rendition: html });
+        return;
+      }
+
+      // Android rendering the note it was opened with: not an edit. Saving it
+      // rewrote iPhone-written notes on every open -- see isOpeningRendition.
+      if (
+        !IS_WEB &&
+        isOpeningRendition({
+          now: Date.now(),
+          openedAt: openedAtRef.current,
+          personActed: personActedRef.current,
+          eventsSoFar,
+        })
+      ) {
         setHistory(resetTo(historyRef.current, html));
         onVersionAdoptedRef.current?.({ raw: handedRawRef.current, rendition: html });
         return;
