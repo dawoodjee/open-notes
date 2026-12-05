@@ -83,6 +83,23 @@ describe('noteToPlainText', () => {
 });
 
 describe('parseNoteContent', () => {
+  it('decodes entities in the preview (a non-breaking space is not shown as "&#160;")', () => {
+    const r = parseNoteContent('<p>Title</p><p>one&#160;two &amp; three &#xA0;four</p>');
+    expect(r.preview).toBe('one\u00a0two & three \u00a0four');
+  });
+
+  it('skips a paragraph that is only a non-breaking space', () => {
+    expect(parseNoteContent('<p>Title</p><p>&#160;</p><p>Real text</p>').preview).toBe('Real text');
+  });
+
+  it('leaves the stored title undecoded', () => {
+    expect(parseNoteContent('<p>Eggs &amp; bread</p>').title).toBe('Eggs &amp; bread');
+  });
+
+  it('an out-of-range numeric entity is left as written, not a crash', () => {
+    expect(parseNoteContent('<p>T</p><p>a &#99999999; b</p>').preview).toBe('a &#99999999; b');
+  });
+
   it('takes the title from the first line', () => {
     expect(parseNoteContent('<h1>Meeting notes</h1><p>Body</p>').title).toBe('Meeting notes');
   });

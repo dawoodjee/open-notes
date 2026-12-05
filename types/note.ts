@@ -151,8 +151,12 @@ function decodeEntities(text: string): string {
     const named = ENTITIES[name.toLowerCase()];
     if (named !== undefined) return named;
 
-    const numeric = /^#(\d+)$/.exec(name);
-    if (numeric) return String.fromCodePoint(Number(numeric[1]));
+    const numeric = /^#(\d+)$/.exec(name) ?? /^#x([0-9a-f]+)$/i.exec(name);
+    if (numeric) {
+      const code = name[1] === 'x' || name[1] === 'X' ? parseInt(numeric[1], 16) : Number(numeric[1]);
+      // fromCodePoint throws above U+10FFFF -- one bad entity must not crash the list.
+      if (code > 0 && code <= 0x10ffff) return String.fromCodePoint(code);
+    }
 
     // Unknown entity: leave it exactly as written rather than guessing. A
     // stray "&foo;" in the text is someone's literal typing far more often
@@ -248,7 +252,11 @@ export function parseNoteContent(body: string, titleLimit: number = 120) {
     // strip ("Milk Eggs Bread Coffee beans") that kept going until the line
     // ran out of room. The row shows one clamped line either way, so the join
     // never bought more information, only a worse-looking version of it.
-    preview = paragraphs[1];
+    //
+    // Decoded here, because a non-breaking space the editor stores as
+    // "&#160;" would otherwise show literally. A line that decodes to nothing
+    // ("<p>&#160;</p>") is skipped so the next paragraph with text is used.
+    preview = paragraphs.slice(1).map((line) => decodeEntities(line).trim()).find(Boolean) ?? '';
   } else {
     // Only one paragraph, so the preview has to come out of the title's own
     // line -- "the rest of the title", in effect.
@@ -270,6 +278,10 @@ export function parseNoteContent(body: string, titleLimit: number = 120) {
       preview = firstLine.slice(titleLimit).trim();
     }
   }
+
+  // The title is NOT decoded: it is what gets stored (see noteToPlainText).
+  // The preview is display-only, so decoding it moves no stored data.
+  preview = decodeEntities(preview).trim();
 
   return {
     title,
