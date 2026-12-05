@@ -656,6 +656,15 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
     - The new window rule never ran (no `window` log line), so this does not come from it. `applyRemote` (`setValue`, then the caret restore) runs after 1.5 s without a saved edit. A paused, half-typed word is still an open composition, which `setValue` replaces under the keyboard.
     - Every earlier device run typed through `adb` (key events, no composition), so none of them could see it. Likely on main too. Not yet fixed or simulated.
 
+**Investigation: typing lost when a remote edit is applied (2026-12-05, branch `android-composition`, temporary logging removed afterwards)**
+- **Correction to the keyboard measurement above.** The vendored editor's `EnrichedTextInputConnectionWrapper` reports a key press for every `setComposingText`, and for a `commitText` of up to 2 characters. Gboard's letter keys therefore DO fire `onKeyPress`. The earlier test inserted `:-)` (3 characters), which is why none fired. Multi-character inserts still report nothing: swipe-typed words, autocorrect, voice, emoticons, paste. So the words-based redraw rule stays needed; its stated reason was too broad.
+- **Traced on the emulator with Gboard's full keyboard.** Android typed "g h", paused while the iPhone typed " y1", then typed "j f" and a space.
+  - The iPhone's edit was held while Android typed. The app applied it 1.7 s after "f" (`apply`).
+  - 64 ms later the space arrived: the editor showed the OLD text + " " ("…ghjf ").
+  - About 860 ms after `apply`, the native `setValue` landed with the iPhone's version ("…ghjf" + " y1"). **The space was overwritten and is lost on both phones.**
+- **Cause.** `applyRemote` replaces the whole document (`setValue` → `setText`) with a version built before the person's latest keystroke. JS → native is asynchronous, so anything typed between the decision to apply and the native replace is wiped (here a 0.86 s gap). The 1.5 s idle check only makes that gap less likely; it cannot close it. The earlier garbling ("S", letters on the wrong line) fits the same race plus Gboard re-reading the replaced text. A full-text replace also drops Gboard's composition and closes its panels.
+- **Not done:** a fix (this changes how remote edits reach an open editor), and the same check on iPhone, where `setValue` is also asynchronous.
+
 
 ---
 
