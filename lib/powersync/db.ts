@@ -113,7 +113,6 @@ export async function initPowerSync(): Promise<void> {
 export async function closePowerSync(): Promise<void> {
   const open = instance;
   instance = null;
-  syncBaseTrackingStarted = false;
   // Forget any init still in flight, so the NEXT initPowerSync() genuinely
   // starts over instead of awaiting a promise that may never settle.
   //
@@ -148,7 +147,6 @@ export async function connectPowerSync(): Promise<void> {
   // network: the device knows it is suspended before it could ask anyone.
   if (await readPendingDeletion()) return;
   await getPowerSync().connect(connector);
-  startSyncBaseTracking();
 }
 
 /**
@@ -173,90 +171,6 @@ export async function readPersistedPending(): Promise<Pending | null> {
     return parsed?.purgeAfter ? parsed : null;
   } catch {
     return null;
-  }
-}
-
-let syncBaseTrackingStarted = false;
-
-/**
- * Keeps note_sync_base (the 3-way merge's common ancestor) fresh after data
- * arrives FROM the server. The connector already updates it after every
- * successful push; this covers the other direction.
- *
- * It matters because the ancestor is supposed to mean "the last body this
- * device and the server agreed on". After a pull, local content includes
- * another device's edits -- if the ancestor still pointed at our last push,
- * the next merge would diff against it, decide the other device's changes
- * were ours, and replay them onto a server that already has them. Duplicated
- * paragraphs, from a merge that was trying to be careful.
- *
- * The rule used here is deliberately narrow so it's provable rather than
- * approximately right: only refresh when the upload queue is completely
- * empty. An empty queue means this device has no unpushed changes, so local
- * content IS server content, so local body is exactly the right ancestor. Any
- * note with a pending write is skipped entirely -- for those, the connector's
- * post-push update is the correct source, and guessing here would corrupt the
- * very state the merge depends on.
- */
-function startSyncBaseTracking(): void {
-  if (syncBaseTrackingStarted) return;
-  syncBaseTrackingStarted = true;
-
-  getPowerSync().registerListener({
-    statusChanged: (status) => {
-      if (!status.connected || status.dataFlowStatus?.uploading) return;
-      void refreshSyncBaseIfSettled();
-    },
-  });
-}
-
-let refreshInFlight = false;
-
-async function refreshSyncBaseIfSettled(): Promise<void> {
-  if (refreshInFlight) return;
-  refreshInFlight = true;
-  try {
-    const pending = await getPowerSync().get<{ count: number }>(
-      'SELECT count(*) as count FROM ps_crud'
-    );
-    if (pending.count > 0) return;
-
-    const notes = await getPowerSync().getAll<{ id: string; body: string }>(
-      'SELECT id, body FROM notes'
-    );
-
-    await getPowerSync().writeTransaction(async (tx) => {
-      for (const note of notes) {
-        // note.body is an envelope; the ancestor must be plaintext, because
-        // the next 3-way merge diffs against it and diffing ciphertext is
-        // meaningless. Skip anything that won't decrypt rather than writing
-        // a corrupt ancestor -- a missing ancestor degrades to overwrite,
-        // which is recoverable; a wrong one silently mangles future merges.
-        const plain = tryDecryptField(note.body);
-        if (!plain.ok) continue;
-
-        const existing = await tx.getOptional<{ body: string }>(
-          'SELECT body FROM note_sync_base WHERE note_id = ?',
-          [note.id]
-        );
-        if (existing?.body === plain.text) continue;
-
-        await tx.execute('DELETE FROM note_sync_base WHERE note_id = ?', [note.id]);
-        await tx.execute(
-          'INSERT INTO note_sync_base (id, note_id, body, updated_at) VALUES (?, ?, ?, ?)',
-          [Crypto.randomUUID(), note.id, plain.text, new Date().toISOString()]
-        );
-      }
-      // Notes deleted server-side leave no ancestor to keep.
-      await tx.execute(
-        'DELETE FROM note_sync_base WHERE note_id NOT IN (SELECT id FROM notes)'
-      );
-    });
-  } catch {
-    // Best-effort: a stale ancestor degrades merge quality, it doesn't break
-    // syncing, so this must never take the sync loop down with it.
-  } finally {
-    refreshInFlight = false;
   }
 }
 
@@ -575,11 +489,11 @@ export async function updateNoteInDB(
       if (rowText === body) return;
     }
 
-    // 3. THE MERGE ANCESTOR IS SET HERE, ON THE FIRST LOCAL WRITE -- not
-    //    whenever a background refresh happens to run (refreshSyncBaseIfSettled
-    //    can miss a download, leaving an ancestor that is too old, and the next
-    //    upload then replays the other device's edit as ours: measured as
-    //    "zz zz"). A note with no pending upload is, by PowerSync's rules,
+    // 3. THE MERGE ANCESTOR IS SET HERE, ON THE FIRST LOCAL WRITE, and by
+    //    each confirmed upload (connector.ts) -- nowhere else. A background
+    //    refresh used to set it too; it missed downloads ("zz zz") and its
+    //    late write could put the ancestor back in time, replaying this
+    //    device's own words (Decisions Log, 2026-12-05: refresh removed). A note with no pending upload is, by PowerSync's rules,
     //    sitting on the server's version, so the row read above IS what this
     //    write is built on. With an upload already pending, the ancestor was
     //    set by the write that started it (or by the last upload) and stays.

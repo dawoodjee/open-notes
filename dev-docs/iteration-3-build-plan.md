@@ -632,6 +632,13 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
 - **Cause of the duplicates:** the refresh's late write puts the ancestor back to a row read before a local upload or a download. The next upload then replays the words in between. Pinned as `refreshRaceOwnWords` (a phone duplicates its own word: the Android shape) and `refreshRaceOtherWords`.
 - **Second defect found:** a key press Android doesn't report, inside the window after a remote edit is applied, is never saved (`unreportedKeyPress`). Whether Android's keyboard reports key presses to `onKeyPress` is not yet measured on device. The 2026-12-05 save-on-open fix relies on the same signal.
 - The known-bug tests assert that the bugs exist, and flip when the fixes land. `npm test` 437/437.
+- **Fix (same branch):** the refresh is removed (Decisions Log, 2026-12-05). The race scripts stay as proof of the cause. The shipped model, with no refresh, passes 5,000 character-level orderings.
+- **Measured on the Android emulator (Gboard, temporary logging, removed afterwards):**
+  - `adb shell input text` / `keyevent`: `onKeyPress` fires ~5 ms before each change event.
+  - Gboard inserting text (an emoticon, committed by the keyboard app): a change event with **no** `onKeyPress`.
+  - Gboard's own backspace key: `onKeyPress` fires.
+
+  So on Android, text typed on the on-screen keyboard closes neither the rendition window nor sets `personActed`. `unreportedKeyPress` is a real path: typing within 600 ms of a remote edit being applied is adopted and not saved. Gboard's letter keys weren't tested directly: the emulator's Gboard shows only its toolbar while a hardware keyboard is attached, and they would use the same text-insertion path as the emoticon. Every earlier two-phone run typed through `adb`, so none of them could see this.
 
 
 ---
@@ -840,3 +847,10 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
 - **Decision (Adam):** plan and build the fix now, on branch `android-remote-ime`. Merges should replay only what this device actually typed, measured from the version its editor was showing.
 - **Decision (Adam):** a remote edit keeps the caret where it was on **Android too**, reversing the iPhone-only scope above. Re-checked with the two-device test after the merge fix.
 - **Consequence accepted:** sync and conflict behaviour changes; that is the point of the fix. It needs its own tests, plus two-device checks for both failure shapes before merging.
+
+### 2026-12-05 — Background ancestor refresh removed
+
+- **Context:** "Android duplicate explained in the simulation" (above). `refreshSyncBaseIfSettled` read the rows, then wrote the merge ancestor in a later transaction without re-checking. A save and upload, or a download, in that gap put the ancestor back in time, and the next upload replayed the words in between.
+- **Options:** (A) remove the refresh; (B) make its read and write one transaction. The simulation passes 5,000 character-level orderings either way.
+- **Decision (Adam):** A. The ancestor is already set by every confirmed upload and by the first local write while the note has nothing queued (`updateNoteInDB`), so the refresh added nothing but the race.
+- **Consequence accepted:** a note deleted on another device leaves its one ancestor row on this device (the refresh used to sweep those). It is plaintext inside the encrypted database, and is cleared if the note id is ever written again.

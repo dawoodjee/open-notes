@@ -73,8 +73,8 @@ interface Device {
   /** RichEditor's rendition window: open from applyRemote until a noticed
    *  key press or ~600 ms. Holds the raw version that was handed over. */
   window: string | null;
-  /** refreshSyncBaseIfSettled reads the row OUTSIDE its write transaction;
-   *  what it read, waiting to be written as the ancestor. */
+  /** The REMOVED refreshSyncBaseIfSettled read the row outside its write
+   *  transaction; what it read, waiting to be written as the ancestor. */
   refreshSnap: string | null;
 }
 
@@ -339,9 +339,12 @@ function runRandom(seed: number, policy: Policy, steps = 60): string | null {
  *                    window after a remote apply is taken as the editor
  *                    redrawing: recorded as the version shown, NOT saved
  *                    (RichEditor: isRemoteRendition, onVersionAdopted).
- *   splitRefresh  -- refreshSyncBaseIfSettled reads the queue and the row,
- *                    then writes the ancestor in a later transaction; other
- *                    work can run in between. Off: the refresh runs, atomically.
+ *   splitRefresh  -- the background ancestor refresh as it ran until
+ *                    2026-12-05 (refreshSyncBaseIfSettled): it read the queue
+ *                    and the row, then wrote the ancestor in a later
+ *                    transaction; other work could run in between. It caused
+ *                    the duplicate and was removed (Decisions Log, 2026-12-05).
+ *                    Off: no refresh, as shipped.
  */
 interface Real {
   charLevel: boolean;
@@ -349,14 +352,8 @@ interface Real {
   splitRefresh: boolean;
 }
 
-/** The real app: AFTER plus the background ancestor refresh it still runs. */
-const REAL: Policy = {
-  ...AFTER,
-  name: 'real',
-  refresh(d) {
-    if (d.queue === 0 && !d.upload) d.ancestor = d.row;
-  },
-};
+/** The real app: AFTER's functions and bookkeeping, with no background refresh. */
+const REAL: Policy = { ...AFTER, name: 'real' };
 
 function appendToLine(text: string, line: 'A' | 'B', chunk: string): string {
   const at = text.indexOf(`<p>${line}:`);
@@ -436,7 +433,7 @@ function runReal(seed: number, real: Real, steps = 160): string | null {
     else if (real.splitRefresh) {
       if (x < 0.93) refreshRead(d);
       else refreshWrite(d);
-    } else policy.refresh!(d);
+    }
   }
   // Finish any half-typed word (the person keeps typing to the end of it).
   for (const d of ds) while (d.word) typeChar(d, real, next(d));
@@ -636,7 +633,7 @@ const countFailures = (real: Real, seeds: number) => {
   return failures;
 };
 
-describe('syncSim — typing a character at a time (the real app, atomic refresh)', () => {
+describe('syncSim — typing a character at a time (the shipped code)', () => {
   it('5,000 random orderings keep every word and every character exactly once', () => {
     const failing: string[] = [];
     for (let seed = 1; seed <= 5000; seed++) {
@@ -648,22 +645,26 @@ describe('syncSim — typing a character at a time (the real app, atomic refresh
 });
 
 /**
- * KNOWN BUGS in the shipped code, pinned so the simulation is proven to see
- * them. Each assertion flips when its fix lands.
+ * The cause of Android's duplicated title, kept as proof: the removed refresh
+ * (refreshRead/refreshWrite model it) breaks the rule; the shipped code, which
+ * never calls them, passes the random run above.
  */
-describe('syncSim — known bugs the simulation reproduces (shipped code)', () => {
-  it("refreshSyncBaseIfSettled's late write duplicates the phone's own word", () => {
+describe('syncSim — the removed ancestor refresh duplicated words', () => {
+  it("its late write duplicates the phone's own word", () => {
     expect(refreshRaceOwnWords(REAL).problem).toBe('a1 appears 2 times');
   });
 
-  it("refreshSyncBaseIfSettled's late write duplicates the other phone's word", () => {
+  it("its late write duplicates the other phone's word", () => {
     expect(refreshRaceOtherWords(REAL).problem).toBe('a1 appears 2 times');
   });
 
-  it('with the refresh split, random orderings break the rule', () => {
+  it('with it, random orderings break the rule', () => {
     expect(countFailures({ charLevel: true, unnoticedKeys: false, splitRefresh: true }, 500) > 0).toBe(true);
   });
+});
 
+/** KNOWN BUG, pinned so the simulation is proven to see it; flips when fixed. */
+describe('syncSim — known bug (shipped code)', () => {
   it('a key press the keyboard does not report is never saved', () => {
     const run = unreportedKeyPress(REAL);
     expect(run.problem).toBe("B's editor differs from the server");
