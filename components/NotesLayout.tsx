@@ -38,6 +38,7 @@ import {
   saveUiState,
   isPowerSyncReady,
 } from '@/lib/powersync/db';
+import type { KnownVersion } from '@/lib/notes/editorWrite';
 import {
   createFolderInDB,
   deleteFolderInDB,
@@ -479,7 +480,23 @@ export default function NotesLayout() {
   // have performed. Keeping the payload lets a blur flush it immediately
   // instead of racing it -- see flushPendingWrite.
   const updateTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const pendingWriteRef = useRef<{ id: string; html: string } | null>(null);
+  const pendingWriteRef = useRef<{ id: string; html: string; known?: KnownVersion } | null>(null);
+
+  /**
+   * Per note: the stored version the editor's text is built on -- the version
+   * it was last shown (RichEditor's onVersionAdopted) or the text this layout
+   * last wrote for it, whichever came later. Snapshotted into each pending
+   * write at the moment of typing, so a write always carries the base it was
+   * actually built on, even if a remote edit is adopted before it flushes.
+   * Decisions Log, 2026-12-04, merge ancestor fix.
+   */
+  const knownVersionRef = useRef(new Map<string, KnownVersion>());
+  const handleVersionAdopted = useCallback(
+    (noteId: string, version: { raw: string; rendition: string }) => {
+      knownVersionRef.current.set(noteId, { raw: version.raw, base: version.rendition });
+    },
+    []
+  );
 
   /**
    * Commit whatever the debounce is still holding, right now.
@@ -500,9 +517,21 @@ export default function NotesLayout() {
     pendingWriteRef.current = null;
     if (!pending) return;
 
+    // Advanced BEFORE the write is awaited, not after: a keystroke saved while
+    // this write is in flight must already count it as its base, or the next
+    // merge would replay this write's typing a second time. Skipped if a newer
+    // version was adopted since this write was queued.
+    const advanced = { raw: pending.html, base: pending.html };
+    const stillCurrent = knownVersionRef.current.get(pending.id) === pending.known;
+    if (stillCurrent) knownVersionRef.current.set(pending.id, advanced);
     try {
-      await updateNoteInDB(pending.id, pending.html);
+      await updateNoteInDB(pending.id, pending.html, pending.known);
     } catch (err) {
+      // Nothing was written, so the editor's text is still built on the old base.
+      if (stillCurrent && knownVersionRef.current.get(pending.id) === advanced) {
+        if (pending.known) knownVersionRef.current.set(pending.id, pending.known);
+        else knownVersionRef.current.delete(pending.id);
+      }
       console.error('Failed to update note in local SQLite:', err);
     }
   }, []);
@@ -515,7 +544,11 @@ export default function NotesLayout() {
       if (updateTimeoutRef.current) {
         clearTimeout(updateTimeoutRef.current);
       }
-      pendingWriteRef.current = { id: selectedNote.id, html };
+      pendingWriteRef.current = {
+        id: selectedNote.id,
+        html,
+        known: knownVersionRef.current.get(selectedNote.id),
+      };
 
       updateTimeoutRef.current = setTimeout(() => {
         void flushPendingWrite();
@@ -1196,6 +1229,7 @@ export default function NotesLayout() {
           onTrashNote={handleTrashNote}
           onSetHiddenFromApi={handleSetHiddenFromApi}
           onNoteChange={handleNoteChange}
+          onVersionAdopted={handleVersionAdopted}
           initialEditorScrollOffset={restoredEditorScrollRef.current}
           onEditorScrollOffsetChange={handleEditorScrollChange}
           folders={folders}

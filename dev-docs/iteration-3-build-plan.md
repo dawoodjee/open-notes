@@ -547,6 +547,79 @@ Listed so these don't evaporate:
 - notes.casa hosting, paused on the server question. Branch
   `notes-casa-subdomains` stays unmerged until the site is live.
 
+### Investigation (2026-12-04, branch `android-remote-ime`): duplicated and lost words between two devices
+
+**Started as:** "Android types a word twice after a remote edit" (Decisions Log, 2026-12-04, caret after a remote edit). **The cause is not Android's keyboard or the caret fix.** It's the three-way merge's ancestor (`note_sync_base`) falling out of step with the open editor, and it affects both platforms.
+
+**Measured** (iOS Simulator + `notes_b` emulator, dev stack, note "Undo test"; temporary `console.log`s in `uploadNoteEntry` and `refreshSyncBaseIfSettled`, since removed):
+- **With the Android caret restore OFF** (today's main): Android typed " zz", iOS typed elsewhere, and the result was "zz zz". The duplicate happens without the caret fix.
+- **With fresh app processes on both devices:** three runs of remote edit then local edit merged cleanly. Every upload logged `clean`, with the ancestor equal to the server.
+- **Alternating edits 1–2 s apart:** iOS uploaded `{"base":"…xx ww","local":"…xx","server":"…xx ww"}`, outcome `clean`. iOS's text didn't contain Android's " ww"; because base equalled server, `mergeBody` returned local, and **Android's edit was overwritten**. A later Android keystroke happened to restore it.
+
+**Mechanism:** `refreshSyncBaseIfSettled` (`lib/powersync/db.ts`) sets the ancestor to the note's database row whenever the upload queue is empty. The open editor can be on a different version from that row: `RichEditor` holds remote edits back while you type (`pendingRemoteRef`), and it saves its own in-memory text.
+- **Ancestor newer than the editor's text** (the hold case): the editor's next save reverts the other device's edit silently, because base equals server, so the merge is "clean".
+- **Ancestor older than the editor's text** (a refresh skipped because the queue wasn't empty when the remote edit arrived): the diff from base to local contains the other device's edit, and it's replayed onto a server that already has it, duplicating the text. This is exactly the risk the comment on `refreshSyncBaseIfSettled` describes.
+
+**Consequence for the Android caret decision:** its stated reason (the caret restore made the keyboard type a word twice) is not supported. The duplicate reproduced with the restore off. Whether to turn the caret restore on for Android is reopened.
+
+**Not fixed.** The fix changes sync and conflict behaviour, so it's Adam's call.
+
+**First fix attempt (2026-12-04, work in progress on `android-remote-ime`, not merged):** two changes.
+- The editor merges at save time against the version it is showing (`lib/notes/editorWrite.ts`; `RichEditor` `onVersionAdopted` → `NotesLayout` → `updateNoteInDB(id, body, known)`).
+- The upload ancestor is set at the first local write, in the same transaction.
+- Unit tests pass (412/412).
+
+Two-device run (5 alternating rounds about 1 s apart, logged):
+- **iPhone:** every one of i1–i5 is present once.
+- **Android:** the Alpha line ended as "wwva5 a5". a1–a4 are lost and a5 is doubled. The logs show two further causes the plan didn't cover:
+  1. **The upload's read-merge-write is not atomic.** `uploadNoteEntry` SELECTs the server body, merges, then UPSERTs. Android and iPhone both read "…wwv" at almost the same moment. Android wrote "…wwv a1 a2"; iPhone's merge saw base == server and wrote its version without a1/a2 (`clean`). Two concurrent uploads, last write wins. A fix has to make the merge-and-write one server-side step (for example, a Postgres function that locks the row or checks a version). That's a schema/migration change.
+  2. **Android's local row went backwards while it had unsent writes.** A save logged `row: "…wwv a1 a2"` after Android itself had written a3 and a4, with no upload in between. The editor merge then merged against that older row and dropped a3/a4. What rewrote the row isn't known yet. PowerSync is not supposed to apply downloads over pending writes.
+
+  Also seen: a5 was typed before a4, because the test's Ctrl+Home / Down / End keys raced the caret restore on Android. That's a test artifact.
+
+**Follow-up investigation (same day):**
+- **PowerSync is ruled out as what rewrote Android's row.** Android's log shows `[PowerSync]: Could not apply checkpoint due to local data. Will retry at completed upload or next checkpoint.` It never applies downloads over unsent writes.
+- **The suspect is the app's own upload write-back** (`connector.ts`, after `mergeBody`). When the upload's merge changes the text, it writes the merged body into the local row. That merge was computed from the local text read *before* the network round-trip, so anything typed during the upload is overwritten. This is from the code; a targeted log didn't fire in two attempts.
+- **The WIP editor merge duplicated iPhone's own typing** ("j1 j2 j2"). The per-save bookkeeping of "which version is the editor's text built on" is fragile enough to get wrong on the first try.
+- **Conclusion:** four interacting problems (the stale ancestor, the editor holding back a remote edit, the non-atomic server write, the non-atomic local write-back). Testing fixes one at a time on two devices isn't converging. Next: a deterministic two-device simulation in the unit tests that reproduces each failure, then a design that passes it, then devices.
+
+**Simulation-first fix (same day, `android-remote-ime`, still not merged):**
+- **`tests/syncSim.test.ts`:** two phones and a server. Downloads apply only with an empty queue. The model includes RichEditor's held snapshot, echo check and rendition timing.
+  - Rule: every word ends up exactly once, everywhere.
+  - Main's logic fails 4,802 of 5,000 random orderings, plus four named scripts, one per measured failure.
+  - The fix fails 0 of 5,000. Removing any one part of it brings failures back (each part is load-bearing). The background refresh is harmless with the fix, so it stays.
+- **Fixes in place:**
+  - The server write is conditional on `updated_at` and retried; no migration (`connector.ts`).
+  - The write-back replays typing done during the upload (`writeBackLocal`, `lib/sync/noteMerge.ts`).
+  - The ancestor is set on the first local write (`updateNoteInDB`).
+  - The editor merges on save (`editorWrite.ts`).
+  - RichEditor reports the version it shows **when it applies it**. Waiting for the rendition lost the report if the person typed first, which duplicated the other phone's words. The simulation reproduced this: 859/5,000 with the old timing.
+  - The caret restore is on for Android.
+- **Device run** (5 alternating rounds, iPhone + Android, dev stack):
+  - iPhone's words g1–g5: once each, on both phones.
+  - The conditional write was seen working on the real server: Android's log has `cas 0 → 0 rows`, then `cas 1 → 1 row`.
+  - **Not yet right:** Android duplicated some of its own words in the title ("f1 f2 f5 f4 f31 f2 f5 f4 f3"). Android's words also landed out of order, because the test's Ctrl+Home / End keys race the caret restore.
+  - Not reproduced in the simulation, even with typing at random positions and bare repetitive words (0/3,000).
+  - Remaining suspects: the editor's own serialisation differing from the stored HTML (the base for the editor merge), or that key/caret race. Open.
+
+**Checkpoint (2026-12-04, `android-remote-ime`):** device verification after the fixes, with temporary logging on every merge decision (removed afterwards).
+- **Three two-phone runs, all exact.** Every word appeared exactly once on both phones (UI dump on Android, screenshots on iPhone):
+  - 5 rounds with Android's cursor placed once (h1–h5 / k1–k5);
+  - 4 rounds with Android moving its cursor every round (m1–m4 / n1–n4);
+  - 5 rounds started immediately after relaunching both apps, cursor keys every round (p1–p5 / r1–r5).
+- **Merge paths exercised in those runs:** Android made merged saves and merged uploads; iPhone made plain saves and clean uploads. The upload write-back was a no-op in each case.
+- **Earlier in this checkpoint:**
+  - The conditional write was seen retrying on the real server (`cas 0 → 0 rows`, then `cas 1 → 1`).
+  - A write-back replayed typing done during an upload (`typedDuringUpload: true, merged`).
+- **Android cursor:** after remote edits, Android's next words landed at its cursor (in order, without moving it), confirming the restore on Android.
+- **Single device:**
+  - iPhone: opening "Fix check" made no save. Typing one letter made exactly one plain save and one clean upload, with no write-back.
+  - Web: typing saved (the list time updated) with no new console errors.
+  - The 21 `Unknown event handler property onResponder*` errors on web come from `NoteEditorPane`'s `panResponder.panHandlers`, which predates this branch.
+- **Not explained:** the one earlier run where Android duplicated some of its own words ("f1 f2 f5 f4 f31 f2 f5 f4 f3"). Its logs weren't kept. It hasn't recurred in 3 runs, and the simulation shows 0 failures in 5,000 runs (plus 3,000 with bare repetitive words at random positions). It happened in the only run with server-write conflicts and mid-line insertions into very repetitive text. The remaining theory is diff-match-patch's fuzzy matching placing a hunk at a similar-looking spot. If it is seen again, the next step is to log the full merge inputs on that path.
+- `npx tsc --noEmit` clean; `npm test` 424/424; lint 0 errors on the changed files. No server or schema change, so the live stack is untouched; `docs/two-stacks.md` needs no change.
+
+
 ---
 
 ### Stage 18 checkpoint (2026-12-02)
@@ -744,4 +817,12 @@ Listed so these don't evaporate:
 - **Fix:** after applying a remote edit, put the caret back where it was, mapped through the change (`lib/notes/caretMap.ts`).
 - **What Android did with the fix:** Android had an unfinished word ("remote", still underlined by the keyboard) when the edit arrived. Restoring the caret made the keyboard type the word again: "Alpha remote" became "Alpha remote remote", and that synced. It's unproven whether the old caret-to-the-end code avoids this, but the fix is the likely trigger.
 - **Decision (Adam):** iPhone only. Android keeps the library's caret-to-the-end behaviour.
+- **Correction (same day):** the duplicate reproduced with the restore OFF on Android, so the stated reason doesn't hold. The cause is the three-way merge's ancestor (see "Investigation: duplicated and lost words between two devices"). The iPhone-only scope stands until Adam decides again.
 - **Consequence accepted:** on Android, after a remote edit lands while you're typing, your caret and scroll jump to the end of the note. The Android keyboard interaction is an open investigation; the fix would most likely clear its composing word before restoring the caret.
+
+### 2026-12-04 — Merge ancestor fix, and the caret on Android
+
+- **Context:** "Investigation: duplicated and lost words between two devices" (above). The merge's ancestor can be out of step with the open editor, so near-simultaneous edits on two devices can duplicate or overwrite text.
+- **Decision (Adam):** plan and build the fix now, on branch `android-remote-ime`. Merges should replay only what this device actually typed, measured from the version its editor was showing.
+- **Decision (Adam):** a remote edit keeps the caret where it was on **Android too**, reversing the iPhone-only scope above. Re-checked with the two-device test after the merge fix.
+- **Consequence accepted:** sync and conflict behaviour changes; that is the point of the fix. It needs its own tests, plus two-device checks for both failure shapes before merging.
