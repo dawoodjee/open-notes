@@ -167,16 +167,35 @@ purges to reach the function. To purge now instead of at 03:17:
 
 **Live** — deliberately not scripted from this machine. In order:
 
-1. `supabase db push`
-2. `supabase functions deploy account-deletion --project-ref svbrvtnldkjwtnppsugi --no-verify-jwt`
-   — `--no-verify-jwt` because the cron job calls with the purge secret, not a
-   user token; the function checks user tokens itself on every other action.
-3. `supabase secrets set PURGE_SECRET=<a long random value>` (not the dev one).
-4. Dashboard → SQL editor, with that same value:
+1. Push the migration (asks for the database password):
+
+   ```bash
+   supabase db push
+   ```
+
+2. Deploy the function. `--no-verify-jwt` because the cron job calls with the
+   purge secret, not a user token; the function checks user tokens itself on
+   every other action.
+
+   ```bash
+   supabase functions deploy account-deletion --project-ref svbrvtnldkjwtnppsugi --no-verify-jwt
+   ```
+
+3. Set the purge secret: a fresh random value, never the dev one. This
+   generates it, sets it, and leaves it on the clipboard for step 4, so it never
+   has to be typed or shown:
+
+   ```bash
+   S=$(openssl rand -hex 32) && supabase secrets set PURGE_SECRET="$S" --project-ref svbrvtnldkjwtnppsugi && printf %s "$S" | pbcopy && unset S
+   ```
+
+4. Dashboard → SQL editor. Paste the clipboard over `<paste>`, then run:
+
    ```sql
    select vault.create_secret('https://svbrvtnldkjwtnppsugi.supabase.co/functions/v1/account-deletion', 'account_purge_url');
-   select vault.create_secret('<the same value>', 'account_purge_secret');
+   select vault.create_secret('<paste>', 'account_purge_secret');
    ```
+
 5. PowerSync dashboard → Sync Streams: add `user_account_deletion` from
    `powersync/sync-streams.yaml` → **Deploy**. Skip this and a request still
    works, but other devices never learn of it until the account is gone.
