@@ -136,11 +136,9 @@ export function isBlankNote(body: string): boolean {
  * another notes app, where paragraph breaks are the only structure that
  * survives; single newlines get reflowed away by some of them.
  *
- * Entities ARE decoded, and only here. toVisibleLines leaves them alone
- * because it also feeds the title that gets written to the database, and
- * changing that would move stored data for no visible gain. Text leaving the
- * app is the one place it genuinely matters: "Eggs &amp; bread" arriving
- * literally in somebody's Messages thread is the app's mistake, not theirs.
+ * Entities ARE decoded: "Eggs &amp; bread" arriving literally in somebody's
+ * Messages thread is the app's mistake, not theirs. toVisibleLines itself
+ * leaves them alone because isBlankNote reads it, and that decides deletion.
  */
 const ENTITIES: Record<string, string> = {
   amp: '&',
@@ -226,7 +224,16 @@ function findSentenceEnd(line: string): number {
 }
 
 export function parseNoteContent(body: string, titleLimit: number = 120) {
-  const paragraphs = toVisibleLines(body);
+  // Decoded up front: the title and preview are PLAIN TEXT, and HTML's
+  // "&amp;" is how the editor writes "&", not what the person typed. The
+  // title is stored too, so this changes what is saved -- deliberately: export
+  // filenames, the apps API and search all want the real characters
+  // (Decisions Log, 2026-12-08; stored titles correct themselves on each
+  // note's next save). A line that decodes to nothing ("&#160;") is skipped,
+  // so it never becomes the title. Safe: nothing here is ever parsed as HTML.
+  const paragraphs = toVisibleLines(body)
+    .map((line) => decodeEntities(line).trim())
+    .filter(Boolean);
 
   // --- Rule 1: Body is empty ---
   if (paragraphs.length === 0) {
@@ -258,11 +265,8 @@ export function parseNoteContent(body: string, titleLimit: number = 120) {
     // strip ("Milk Eggs Bread Coffee beans") that kept going until the line
     // ran out of room. The row shows one clamped line either way, so the join
     // never bought more information, only a worse-looking version of it.
-    //
-    // Decoded here, because a non-breaking space the editor stores as
-    // "&#160;" would otherwise show literally. A line that decodes to nothing
-    // ("<p>&#160;</p>") is skipped so the next paragraph with text is used.
-    preview = paragraphs.slice(1).map((line) => decodeEntities(line).trim()).find(Boolean) ?? '';
+    // (Lines are already decoded, and empty ones dropped -- see the top.)
+    preview = paragraphs[1];
   } else {
     // Only one paragraph, so the preview has to come out of the title's own
     // line -- "the rest of the title", in effect.
@@ -285,9 +289,7 @@ export function parseNoteContent(body: string, titleLimit: number = 120) {
     }
   }
 
-  // The title is NOT decoded: it is what gets stored (see noteToPlainText).
-  // The preview is display-only, so decoding it moves no stored data.
-  preview = decodeEntities(preview).trim();
+  preview = preview.trim();
 
   return {
     title,

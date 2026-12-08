@@ -162,7 +162,11 @@ async function importZip(
     if (n.decryptFailed) continue;
     const slot: Slot = { id: n.id, body: n.body, updatedAt: n.updatedAt };
     const index = n.isTrashed ? trashIndex : liveIndex;
-    const key = n.isTrashed ? slotKey(null, n.title) : slotKey(n.folderId, n.title);
+    // The title worked out from the body, not the stored one: stored titles
+    // saved before 2026-12-08 still hold "&amp;" and correct themselves only
+    // on the note's next save, while imported titles are always decoded.
+    const title = parseNoteContent(n.body).title;
+    const key = n.isTrashed ? slotKey(null, title) : slotKey(n.folderId, title);
     index.set(key, [...(index.get(key) ?? []), slot]);
   }
   const asExisting = (slots: Slot[]): ExistingNote[] =>
