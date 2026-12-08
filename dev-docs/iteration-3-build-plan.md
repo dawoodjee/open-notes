@@ -1037,3 +1037,40 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
   - Issues screen: the caption is "Issues", rows show, and Clear empties the list.
   - **Not exercised on a device:** an `app:sync` row from a live connection dropping. Removing an adb tunnel doesn't close connections already open. That path is covered by the `syncLogger` unit test.
   - Supabase-js itself still `console.error`s "Network request failed" before throwing a retryable error, which our code catches. It's library-internal and left alone.
+
+### 2026-12-08 — Release 0.2 to live: phone first, rehearse on a throwaway account, public GitHub release
+
+- **Decisions (Adam):**
+  - Only the phone's data matters; the iPad had sat idle since about August. The phone connects first and alone. Its offline edits upload with no merge ancestor, so its copy wins, which is the intent.
+  - A rehearsal on live with a throwaway account before any real device connects.
+  - Version 0.2.0, published as a GitHub release with the APK.
+- **Consequence accepted:** a note edited on both devices while offline keeps the phone's copy. The live snapshot taken before anything connected (`~/React/notes-apk/backups/live-2026-12-08.sql`, outside the repo) is the way back.
+- **Changed later the same day:** the iPad was going to be deleted and reinstalled, which throws away its queue. Instead it is **installed over**, because its device key is the only thing left that can read live's notes. The phone asked for the account's recovery code, which can't be found. The three recovery features that follow from this (start over, a new code or a linked device by QR, saving to a password manager) are the next piece of work. Its old queue therefore uploads. Accepted: as far as known, every live change came from the iPad itself, and the snapshot covers it.
+
+### 2026-12-08 — Sign in by emailed link, the default; the code stays as a fallback
+
+- **Problem:** a hosted Supabase project cannot edit its email templates without custom SMTP, so live sends the stock email, which is only a link. The app used to ignore that link.
+- **Decision (Adam):** the link is the default on every stack. "Enter a code instead" stays as a fallback (`app/enable-sync.tsx`, `lib/auth/emailLink.ts`, `lib/auth/emailLinkSignIn.ts`).
+- **Tradeoffs accepted:**
+  - **Same device only:** the link signs in the app on the device where it is opened.
+  - **Implicit flow:** the tokens travel in the `notes://` URL, the same as Google sign-in. PKCE is deferred.
+  - **Supabase's built-in email is rate-limited** and not meant for production.
+- **Deferred:** custom SMTP (which also unlocks the code template on live) lands **before live is opened to anyone else**, that is, before the website or a public release invites sign-ups.
+
+### 2026-12-08 — iOS 27 requires the scene lifecycle; adopted with a config plugin
+
+- **Problem:** the live build crashed on the iPad (iPadOS 27.2.1) right after the splash screen: `EXC_BREAKPOINT` in `_UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption`, before any JS ran.
+  - iOS 27 kills an app built with the iOS 27 SDK that has not adopted UIKit scenes, and Xcode 27.2 is the only Xcode on this Mac.
+  - Expo SDK 55's template creates its window in `didFinishLaunching`.
+  - The August iPad build (Xcode 26) and the 26.5 simulators never showed it.
+- **Decision (Adam), option A:** `plugins/withSceneLifecycle.js`. It declares one scene in Info.plist, writes `SceneDelegate.swift`, which makes the window and starts React Native, and removes the window code from AppDelegate.
+  - Links are routed back into the AppDelegate's open-URL handler: a cold-start link also goes in as `launchOptions[.url]`, which `RCTLinkingManager.getInitialURL` reads.
+  - **Rejected:** installing Xcode 26 (about 10 GB, only delays the problem); upgrading to Expo SDK 58 (days of work, mid-release).
+- **Consequence accepted:** one window only (`UIApplicationSupportsMultipleScenes = false`). Split View and Slide Over still work, but a second Notes window does not.
+- **Deferred:** **upgrade to Expo SDK 58** in the next iteration. SDK 57.0.23 ships `ExpoAppSceneDelegate` and SDK 58 makes it the default; delete the plugin then. What forces it: any further Expo or React Native update, and the plugin's guard throws at prebuild if the template changes.
+- **Verified** (iPad Air 13-inch simulator, iOS 27.2, dev stack, Release):
+  - The old build crashed with `SIGTRAP` after 6.6 s; the new one launches.
+  - A sign-in link opened with the app **terminated** signed in a new account (first-time key setup appeared).
+  - A second account's link opened **while the app ran** switched to that account.
+  - 500/500 tests, tsc clean.
+  - **Not exercised:** Google sign-in. `expo-web-browser` anchors to `UIApplication.shared.keyWindow`, which is the scene's window.
