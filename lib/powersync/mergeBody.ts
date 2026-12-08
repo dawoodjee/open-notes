@@ -51,7 +51,10 @@ export interface MergeResult {
  * holds, not the rich-text document it represents. Edits in different
  * paragraphs merge correctly. Two edits inside the same sentence can still
  * produce odd markup, and a hunk that can't be placed is reported as
- * 'partial' rather than silently pretended to have worked. Fixing that
+ * 'partial' rather than silently pretended to have worked. Edits that don't
+ * touch are applied exactly (`mergeApart`); only when both devices edited the
+ * same words is a patch placed by its surrounding text, and in repetitive
+ * text that can still pick a look-alike line. Fixing that
  * properly means a CRDT-backed editor, which is a different project.
  */
 export function mergeBody(base: string | null, local: string, server: string): MergeResult {
@@ -82,6 +85,27 @@ export function mergeBody(base: string | null, local: string, server: string): M
     return { body: server, outcome: 'clean' };
   }
 
+  // Edits that don't touch each other: apply both sides exactly, no search.
+  // This is a real three-way merge (what git does, per character run rather
+  // than per line), and it is the common case -- two devices editing
+  // different lines, or both adding to the end of a checklist.
+  const exact = mergeApart(base, local, server);
+  if (exact !== null) return { body: exact, outcome: 'merged' };
+
+  // The two devices edited the same words: there is no right answer, so fall
+  // back to placing our patches by their surrounding text. First point each
+  // at where its spot is NOW: a patch remembers its position in `base`, and
+  // patch_apply scores candidates by text difference PLUS distance from that
+  // position. When the other device had added text above, the position was
+  // stale, and in repetitive text a look-alike line near it outscored the
+  // exact match further away -- the edit landed on the wrong line and still
+  // reported 'merged' (46 of 120 cases in tests/mergeBody.test.ts, before).
+  const moved = dmp.diff_main(base, server);
+  // The type declarations call these patch_obj constructors; they are objects.
+  for (const p of patches as unknown as { start1: number; start2: number }[]) {
+    p.start2 += dmp.diff_xIndex(moved, p.start1) - p.start1;
+  }
+
   const [merged, applied] = dmp.patch_apply(patches, server);
   const allApplied = applied.every(Boolean);
 
@@ -89,4 +113,66 @@ export function mergeBody(base: string | null, local: string, server: string): M
     body: merged,
     outcome: allApplied ? 'merged' : 'partial',
   };
+}
+
+/** One side's change: base[start, end) replaced by `text`. */
+interface Hunk {
+  start: number;
+  end: number;
+  text: string;
+}
+
+/** What changed from `a` to `b`, as replacements of ranges of `a`. */
+function hunksOf(a: string, b: string): Hunk[] {
+  const diffs = dmp.diff_main(a, b);
+  // A character diff can describe an added line as starting mid-line --
+  // "</p>\n<p>new item" inserted after "text" rather than "<p>new item</p>\n"
+  // after "</p>\n": the same characters, rotated. That puts it right where
+  // this device's edit is, so the two would look like they collide. This
+  // slides each change to word and line edges without changing what it says.
+  dmp.diff_cleanupSemanticLossless(diffs);
+  const hunks: Hunk[] = [];
+  let pos = 0;
+  let current: Hunk | null = null;
+  for (const [op, text] of diffs) {
+    if (op === 0) {
+      if (current) hunks.push(current);
+      current = null;
+      pos += text.length;
+      continue;
+    }
+    current ??= { start: pos, end: pos, text: '' };
+    if (op === -1) {
+      pos += text.length;
+      current.end = pos;
+    } else {
+      current.text += text;
+    }
+  }
+  if (current) hunks.push(current);
+  return hunks;
+}
+
+/**
+ * Both sides' changes applied at their exact places in `base`, or null when a
+ * change of ours touches one of theirs. Touching includes sharing an edge, and
+ * both inserting at the same point: which goes first is a guess, so it isn't
+ * made here.
+ */
+function mergeApart(base: string, local: string, server: string): string | null {
+  const ours = hunksOf(base, local);
+  const theirs = hunksOf(base, server);
+  for (const o of ours) {
+    for (const t of theirs) {
+      if (o.start <= t.end && t.start <= o.end) return null;
+    }
+  }
+  const all = [...ours, ...theirs].sort((x, y) => x.start - y.start);
+  let out = '';
+  let pos = 0;
+  for (const h of all) {
+    out += base.slice(pos, h.start) + h.text;
+    pos = h.end;
+  }
+  return out + base.slice(pos);
 }
