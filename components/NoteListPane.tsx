@@ -33,6 +33,7 @@ import { FolderPickerSheet } from './FolderPickerSheet';
 import { buildNoteSections, type NoteSection } from '@/lib/notes/grouping';
 import { useTheme } from '@/contexts/ThemeContext';
 import type { Folder, FolderSelection } from '@/types/folder';
+import { matchesSearch } from '@/lib/notes/search';
 
 export interface NoteListPaneProps {
   notes: Note[];
@@ -149,11 +150,8 @@ export default function NoteListPane({
   const filteredNotes = useMemo(() => {
     const activeNotes = notes.filter((n) => !n.isTrashed);
     if (isSearching) {
-      const needle = searchQuery.toLowerCase();
-      return activeNotes.filter(
-        (n) =>
-          n.body.toLowerCase().includes(needle) || n.title.toLowerCase().includes(needle)
-      );
+      // The visible text, not the stored HTML (lib/notes/search.ts).
+      return activeNotes.filter((n) => matchesSearch(n.body, searchQuery));
     }
     return activeNotes.filter((n) => {
       if (selection.kind === 'folder') {
