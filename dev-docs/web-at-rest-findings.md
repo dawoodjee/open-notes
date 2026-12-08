@@ -1,6 +1,6 @@
 # Web at-rest encryption — spike findings
 
-**Branch:** `spike/powersync-web-at-rest` · **Date:** 2026-08-21 · **Status:** investigation complete
+**Branch:** `spike/powersync-web-at-rest` (kept as tag `archive/spike-powersync-web-at-rest`) · **Date:** 2026-08-21 · **Status:** investigation complete
 
 **Verdict: GO**, with one correction to the premise this spike was commissioned on.
 
