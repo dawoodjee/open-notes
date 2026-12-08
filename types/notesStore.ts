@@ -7,6 +7,18 @@ export const initialNotesState: NotesState = {
   hasAutoSelected: false,
 };
 
+/**
+ * May launch reopen the note it remembers? Only one that still exists and is
+ * not in Recently Deleted. Trashing the open note closes it but leaves its id
+ * remembered (a null selection is never saved), and another device can trash
+ * it too -- so "it exists" was not enough: the app relaunched straight into a
+ * trashed note (seen 2026-12-08). Declining falls through to the instant-open
+ * rule below, which already picks the newest note that is not trashed.
+ */
+export function canRestoreLastOpened(row: { is_trashed: number | null } | null): boolean {
+  return row !== null && !row.is_trashed;
+}
+
 export function notesReducer(state: NotesState, action: NotesAction): NotesState {
   switch (action.type) {
     case 'SET_NOTES': {
