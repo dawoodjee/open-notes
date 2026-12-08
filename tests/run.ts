@@ -14,6 +14,7 @@ import './toolbarContext.test';
 import './undoHistory.test';
 import './caretMap.test';
 import './editorWrite.test';
+import './mergeBody.test';
 import './syncSim.test';
 import './plainTextBody.test';
 import './paragraphStyle.test';
