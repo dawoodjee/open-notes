@@ -92,8 +92,27 @@ describe('parseNoteContent', () => {
     expect(parseNoteContent('<p>Title</p><p>&#160;</p><p>Real text</p>').preview).toBe('Real text');
   });
 
-  it('leaves the stored title undecoded', () => {
-    expect(parseNoteContent('<p>Eggs &amp; bread</p>').title).toBe('Eggs &amp; bread');
+  it('decodes the title: it is plain text, stored and shown as such', () => {
+    expect(parseNoteContent('<p>Eggs &amp; bread</p>').title).toBe('Eggs & bread');
+    expect(parseNoteContent('<p>a &lt;b&gt; tag</p>').title).toBe('a <b> tag');
+    expect(parseNoteContent('<p>Tom&#39;s list</p>').title).toBe("Tom's list");
+    expect(parseNoteContent('<p>caf&#233; &#128512;</p>').title).toBe('café 😀');
+  });
+
+  it('decodes once: an escaped entity stays an entity', () => {
+    expect(parseNoteContent('<p>write &amp;amp; for &amp;</p>').title).toBe('write &amp; for &');
+  });
+
+  it('a first line that is only a non-breaking space is not the title', () => {
+    expect(parseNoteContent('<p>&#160;</p><p>Real title</p><p>Body</p>')).toEqual({
+      title: 'Real title',
+      preview: 'Body',
+    });
+    expect(parseNoteContent('<p>&#160;</p>').title).toBe('New Note');
+  });
+
+  it('truncates by characters, not by entity codes', () => {
+    expect(parseNoteContent('<p>&amp;&amp;&amp;&amp;</p>', 3).title).toBe('&&&...');
   });
 
   it('an out-of-range numeric entity is left as written, not a crash', () => {

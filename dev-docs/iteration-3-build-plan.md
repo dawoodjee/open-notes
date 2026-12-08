@@ -964,3 +964,22 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
     - The iPhone bolds and undoes: Android follows both.
     - Android types " q1": it reaches the iPhone, with one row event per device and no loop.
 
+
+### 2026-12-08 — Note titles are plain text: character codes are decoded
+
+- **Problem:** `parseNoteContent` (`types/note.ts`) built the title from the first line with tags stripped but character codes left as the editor writes them. "Eggs & bread" showed as `Eggs &amp; bread`, and likewise `&lt;`, `&#39;`, `&#160;`, `&#128512;`.
+  - This showed on screen: list rows, Recently Deleted, the long-press menu, and the Move sheet.
+  - It was also in the stored title, which feeds export filenames, the apps API, the sign-out warning, search, and import's duplicate check.
+  - A comment kept it undecoded on purpose, because the title is stored.
+- **Options:**
+  - A: decode in `parseNoteContent`, so every save stores the decoded title;
+  - A plus a one-time backfill of stored titles;
+  - B: decode only where titles are displayed.
+- **Decision: A, without backfill.**
+  - Each visible line is decoded once (`decodeEntities`, the same function the preview and shared text already used) before the title and preview are chosen. So truncation counts real characters, and a line that is only `&#160;` is never the title.
+  - `toVisibleLines` is unchanged, because `isBlankNote`, which decides deletion, reads it.
+  - Import's duplicate check now indexes existing notes by the title worked out from the body, not the stored one, so it matches old and new notes alike.
+- **Consequence accepted:** stored titles saved before today keep `&amp;` until each note's next save. Until then those notes' export filenames, API titles and sign-out-warning names show the codes. Nothing on screen reads the stored title.
+- **Verified:**
+  - `tests/note.test.ts`: decoded titles; decode-once (`&amp;amp;` stays `&amp;`); an nbsp-only first line; truncation by characters. 477/477, tsc clean.
+  - Devices: a note created on the iPhone with the first line `Eggs & bread <b> Tom's` shows exactly that in the iPhone list and, after sync, in Android's.
