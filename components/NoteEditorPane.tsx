@@ -683,6 +683,7 @@ export default function NoteEditorPane({
               ref={editorRef}
               key={selectedNote.id}
               initialContent={selectedNote.body}
+              contentRev={selectedNote.bodyRev}
               onChange={onNoteChange}
               onVersionAdopted={(version) => onVersionAdopted?.(selectedNote.id, version)}
               noteId={selectedNote.id}

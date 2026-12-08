@@ -32,6 +32,7 @@ import './archiveLayout.test';
 import './suspension.test';
 import './signups.test';
 import './editGate.test';
+import './envelope.test';
 import './desktopTopBar.test';
 import './sheetMount.test';
 import './basePath.test';

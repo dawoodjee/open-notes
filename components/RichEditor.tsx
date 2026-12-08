@@ -24,10 +24,12 @@ import {
   RENDITION_WINDOW_MS,
   isEdit,
   isOpeningRendition,
+  isOwnEcho,
   isRemoteRendition,
   sameDocument,
   sameWords,
 } from '@/lib/notes/editGate';
+import { wasWrittenHere } from '@/lib/notes/writtenHere';
 import { FormatBar } from './FormatBar';
 import { TextStylePanel } from './TextStylePanel';
 import { PadStylePanel } from './PadStylePanel';
@@ -92,6 +94,12 @@ import type { ToolKey } from '@/lib/notes/toolbarContext';
 
 export interface RichEditorProps {
   initialContent?: string;
+  /**
+   * Which write produced `initialContent` (Note.bodyRev): lets the echo check
+   * tell this editor's own save coming back from another device's write of
+   * the same text. See isOwnEcho in lib/notes/editGate.ts.
+   */
+  contentRev?: string | null;
   onChange?: (html: string) => void;
   autoFocus?: boolean;
   initialScrollOffset?: number;
@@ -306,6 +314,7 @@ export interface RichEditorHandle {
 const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEditor(
   {
     initialContent = '',
+    contentRev = null,
     onChange,
     autoFocus = false,
     contentInsetTop = 0,
@@ -548,6 +557,21 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     }
   }, []);
 
+  /**
+   * The writes this editor has handled (shown at mount or applied), by rev.
+   * With writtenHere, what makes an echo OURS: the ledger alone matches text,
+   * and another device's revert is text we have seen (isOwnEcho).
+   */
+  const seenRevsRef = useRef<Set<string>>(new Set(contentRev ? [contentRev] : []));
+  /** The rev of the live body, beside latestContentRef. */
+  const latestRevRef = useRef(contentRev);
+  latestRevRef.current = contentRev;
+  const isEcho = useCallback(
+    (text: string, rev: string | null | undefined) =>
+      isOwnEcho({ text, rev }, echoesRef.current, seenRevsRef.current, wasWrittenHere),
+    []
+  );
+
   const lastTypedAtRef = useRef<number>(0);
 
   /**
@@ -570,6 +594,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   } | null>(null);
 
   const pendingRemoteRef = useRef<string | null>(null);
+  const pendingRevRef = useRef<string | null | undefined>(null);
   const pendingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   /** The live body of the open note, for re-queuing a refused apply. */
@@ -578,11 +603,11 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   /** applyPendingRemote, reachable from applyRemote (defined after it). */
   const applyPendingRemoteRef = useRef<() => void>(() => {});
   /** adoptApplied (below), current every render -- applyRemote is memoised once. */
-  const adoptAppliedRef = useRef<(rawHtml: string, next: string, replace?: () => void) => void>(
-    () => {}
-  );
+  const adoptAppliedRef = useRef<
+    (rawHtml: string, rev: string | null | undefined, next: string, replace?: () => void) => void
+  >(() => {});
 
-  const applyRemote = useCallback((rawHtml: string) => {
+  const applyRemote = useCallback((rawHtml: string, rev: string | null | undefined) => {
     pendingRemoteRef.current = null;
     if (pendingTimerRef.current) {
       clearTimeout(pendingTimerRef.current);
@@ -603,13 +628,14 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     if (!IS_WEB && expected !== null && ref.current) {
       ref.current.setValueIfText(next, expected, (applied) => {
         if (applied) {
-          adoptAppliedRef.current(rawHtml, next);
+          adoptAppliedRef.current(rawHtml, rev, next);
           return;
         }
         const latest = latestContentRef.current;
         // Our own write already contains the remote edit (merged at save).
-        if (echoesRef.current.has(latest)) return;
+        if (isEcho(latest, latestRevRef.current)) return;
         pendingRemoteRef.current = latest;
+        pendingRevRef.current = latestRevRef.current;
         if (pendingTimerRef.current) clearTimeout(pendingTimerRef.current);
         pendingTimerRef.current = setTimeout(
           () => applyPendingRemoteRef.current(),
@@ -618,19 +644,25 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       });
       return;
     }
-    adoptAppliedRef.current(rawHtml, next, () => ref.current?.setValue(next));
-  }, []);
+    adoptAppliedRef.current(rawHtml, rev, next, () => ref.current?.setValue(next));
+  }, [isEcho]);
 
   /**
    * The bookkeeping for a version the editor now shows (or is about to, via
    * `replace`). Order matters: the window and echoes must be in place before
    * the editor's change events for it are handled.
    */
-  function adoptApplied(rawHtml: string, next: string, replace?: () => void) {
+  function adoptApplied(
+    rawHtml: string,
+    rev: string | null | undefined,
+    next: string,
+    replace?: () => void
+  ) {
     // Applied content counts as ours too: the save it triggers will come back
     // through the watch, and without this that echo reads as another remote
     // edit.
     rememberEcho(rawHtml);
+    if (rev) seenRevsRef.current.add(rev);
     handedRawRef.current = rawHtml;
     rememberEcho(next);
     // Another device's edit, not this person's: what the editor emits for it
@@ -683,7 +715,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     const sinceTyping = Date.now() - lastTypedAtRef.current;
     if (sinceTyping >= REMOTE_APPLY_IDLE_MS) {
       if (IS_WEB) {
-        applyRemote(pending);
+        applyRemote(pending, pendingRevRef.current);
         return;
       }
       // Phones: apply the note as it is NOW, not `pending` -- the copy held
@@ -695,11 +727,11 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       // each save). One this editor produced itself is not news.
       pendingRemoteRef.current = null;
       const latest = latestContentRef.current;
-      if (!echoesRef.current.has(latest)) applyRemote(latest);
+      if (!isEcho(latest, latestRevRef.current)) applyRemote(latest, latestRevRef.current);
       return;
     }
     pendingTimerRef.current = setTimeout(applyPendingRemote, REMOTE_APPLY_IDLE_MS - sinceTyping);
-  }, [applyRemote]);
+  }, [applyRemote, isEcho]);
   applyPendingRemoteRef.current = applyPendingRemote;
 
   /**
@@ -711,11 +743,15 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     // Compared RAW, against every version this editor has produced, because
     // what it emitted is what got stored and what got stored is what comes
     // back.
-    if (echoesRef.current.has(initialContent)) return;
+    // And the write must be ours too, or another device's revert to text we
+    // have shown before is mistaken for our echo (isOwnEcho). The rev is read
+    // from its ref: a new rev with the same text has nothing to show.
+    const rev = latestRevRef.current;
+    if (isEcho(initialContent, rev)) return;
 
     const sinceTyping = Date.now() - lastTypedAtRef.current;
     if (sinceTyping > REMOTE_APPLY_IDLE_MS) {
-      applyRemote(initialContent);
+      applyRemote(initialContent, rev);
       return;
     }
 
@@ -724,9 +760,10 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     // sit here until they typed again -- and that pause is exactly when the
     // other device's text should appear.
     pendingRemoteRef.current = initialContent;
+    pendingRevRef.current = rev;
     if (pendingTimerRef.current) clearTimeout(pendingTimerRef.current);
     pendingTimerRef.current = setTimeout(applyPendingRemote, REMOTE_APPLY_IDLE_MS - sinceTyping);
-  }, [initialContent, applyRemote, applyPendingRemote]);
+  }, [initialContent, applyRemote, applyPendingRemote, isEcho]);
 
   useEffect(() => {
     return () => {

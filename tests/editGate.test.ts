@@ -4,6 +4,7 @@ import {
   RENDITION_WINDOW_MS,
   isEdit,
   isOpeningRendition,
+  isOwnEcho,
   isRemoteRendition,
   sameDocument,
   sameWords,
@@ -148,5 +149,36 @@ describe('sameDocument -- the same note, written differently', () => {
 
   it('nothing to compare with: a change', () => {
     expect(sameDocument('<p>a</p>', undefined)).toBe(false);
+  });
+});
+
+describe('isOwnEcho -- this editor\'s save coming back, or news?', () => {
+  // The ledger holds every text this editor produced or showed: v1 (shown at
+  // mount, written elsewhere) and v2 (typed here).
+  const ledger = new Set(['<p>v1</p>', '<p>v2</p>']);
+  const seen = new Set(['rev-mount']);
+  const mine = new Set(['rev-saved-here', 'rev-merged-here']);
+  const echo = (text: string, rev: string | null) => isOwnEcho({ text, rev }, ledger, seen, (r) => mine.has(r));
+
+  it('its own save, however stale: an echo', () => {
+    expect(echo('<p>v2</p>', 'rev-saved-here')).toBe(true);
+  });
+
+  it('another device writing a version shown before (a revert): news', () => {
+    expect(echo('<p>v1</p>', 'rev-other-device')).toBe(false);
+  });
+
+  it('a write it already showed, delivered again: an echo', () => {
+    expect(echo('<p>v1</p>', 'rev-mount')).toBe(true);
+  });
+
+  it('new text is news, whoever wrote it -- the merge write-back carries the other device\'s words', () => {
+    expect(echo('<p>v3</p>', 'rev-other-device')).toBe(false);
+    expect(echo('<p>v3</p>', 'rev-merged-here')).toBe(false);
+  });
+
+  it('an unencrypted body has no write identity: the text-only rule', () => {
+    expect(echo('<p>v1</p>', null)).toBe(true);
+    expect(echo('<p>v3</p>', null)).toBe(false);
   });
 });

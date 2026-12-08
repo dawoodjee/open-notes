@@ -9,6 +9,7 @@ import { supabase } from '@/lib/supabase/client';
 import { getCurrentSession } from '@/lib/auth/currentUser';
 import { planUpload, writeBackLocal } from '@/lib/sync/noteMerge';
 import { encryptField, tryDecryptField } from '@/lib/crypto/noteCrypto';
+import { encryptBodyWrittenHere } from '@/lib/notes/writtenHere';
 import { parseNoteContent } from '@/types/note';
 import * as Crypto from 'expo-crypto';
 
@@ -328,7 +329,7 @@ async function writeBackLocalRow(
     result.partial = wb.outcome === 'partial';
     if (wb.body === null) return;
     await tx.execute('UPDATE notes SET body = ?, title = ? WHERE id = ?', [
-      encryptField(wb.body),
+      encryptBodyWrittenHere(wb.body),
       encryptField(parseNoteContent(wb.body).title),
       noteId,
     ]);
@@ -435,7 +436,7 @@ async function uploadNoteEntry(database: AbstractPowerSyncDatabase, entry: CrudE
 
         const write: Record<string, any> = { ...payload };
         if (plan.body !== localPlain.text) {
-          write.body = encryptField(plan.body);
+          write.body = encryptBodyWrittenHere(plan.body);
           // title is derived from body; ship them consistent.
           write.title = encryptField(parseNoteContent(plan.body).title);
         }

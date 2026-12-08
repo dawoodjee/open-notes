@@ -46,6 +46,12 @@ export interface Note {
   // now", which matters because the first is safe to overwrite and the second
   // very much is not.
   decryptFailed?: boolean;
+
+  // Which WRITE produced this body: the nonce of its encryption, unique per
+  // write (lib/crypto/envelope.ts). Not stored -- read off the stored value.
+  // Lets an open editor tell its own save coming back from another device's
+  // write of the same text (a revert). Null for a body that isn't encrypted.
+  bodyRev?: string | null;
 }
 
 export interface NotesState {
