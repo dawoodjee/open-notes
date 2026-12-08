@@ -118,6 +118,39 @@ export function wordsOf(html: string): string {
 }
 
 /**
+ * Is `a` the same document as `b`, only with some characters written
+ * differently?
+ *
+ * WHY. Android's editor re-emits the whole note when Gboard's spelling popup
+ * opens on a tapped word (measured 2026-12-08): no typing, long after any
+ * window, in Android's spelling -- `&#128512;` for 😀, `&#160;` for `&nbsp;`.
+ * Saving it uploaded the note, moved "last edited", and made the other phone
+ * redraw it, for no change. Decisions Log, 2026-12-08.
+ *
+ * Only character references that cannot be markup are decoded: never one that
+ * makes `<`, `>`, `&`, `"` or `'`, so text reading `&lt;b&gt;` never equals a
+ * real `<b>`. Everything else -- a tag, an attribute such as a ticked
+ * checkbox, a space -- is compared exactly and counts as a change.
+ */
+export function sameDocument(a: string, b: string | undefined): boolean {
+  if (b === undefined) return false;
+  return canonicalHtml(a) === canonicalHtml(b);
+}
+
+const MARKUP_CODES = new Set([0x22, 0x26, 0x27, 0x3c, 0x3e]);
+
+function canonicalHtml(html: string): string {
+  const fromCode = (m: string, code: number) =>
+    Number.isInteger(code) && code > 0 && code <= 0x10ffff && !MARKUP_CODES.has(code)
+      ? String.fromCodePoint(code)
+      : m;
+  return html
+    .replace(/&#(\d+);/g, (m, n) => fromCode(m, Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (m, n) => fromCode(m, parseInt(n, 16)))
+    .replace(/&nbsp;/g, '\u00a0');
+}
+
+/**
  * Is this change event Android rendering the note it was just opened with?
  *
  * Android's editor emits the note once as it mounts, in ITS serialisation. For

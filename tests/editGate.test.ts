@@ -5,6 +5,7 @@ import {
   isEdit,
   isOpeningRendition,
   isRemoteRendition,
+  sameDocument,
   sameWords,
 } from '../lib/notes/editGate';
 
@@ -110,5 +111,42 @@ describe('sameWords — a redraw changes markup, not words', () => {
 
   it('a typed space does count (a remote edit applied next would erase it unsaved)', () => {
     expect(sameWords('<p>red three a</p>', '<p>red three a </p>')).toBe(false);
+  });
+});
+
+describe('sameDocument -- the same note, written differently', () => {
+  // Measured 2026-12-08: what Android emitted after a tap on a misspelled word,
+  // and the document it was showing (verbatim).
+  const shown =
+    '<html>\n<h1>Fix check</h1>\n<p>plain\u{1F600}</p>\n<ul>\n<li>Sr kmnb&nbsp; ghjf wert</li>\n</ul>\n</html>';
+  const emitted =
+    '<html>\n<h1>Fix check</h1>\n<p>plain&#128512;</p>\n<ul>\n<li>Sr kmnb&#160; ghjf wert</li>\n</ul>\n</html>';
+
+  it('Android and iPhone spellings of the same characters match (measured)', () => {
+    expect(sameDocument(emitted, shown)).toBe(true);
+    expect(sameDocument('<p>a&#xA0;b</p>', '<p>a&nbsp;b</p>')).toBe(true);
+  });
+
+  it('a formatting change is a change', () => {
+    expect(sameDocument('<p>one</p>', '<p><b>one</b></p>')).toBe(false);
+  });
+
+  it('a ticked checkbox (an attribute) is a change', () => {
+    expect(sameDocument('<li checked="false">a</li>', '<li checked="true">a</li>')).toBe(false);
+  });
+
+  it('text that looks like markup never equals markup', () => {
+    expect(sameDocument('<p>&lt;b&gt;x</p>', '<p><b>x</p>')).toBe(false);
+    expect(sameDocument('<p>&#60;b&#62;x</p>', '<p><b>x</p>')).toBe(false);
+    expect(sameDocument('<p>a &#38; b</p>', '<p>a & b</p>')).toBe(false);
+  });
+
+  it('a typed character or space is a change', () => {
+    expect(sameDocument('<p>red</p>', '<p>reds</p>')).toBe(false);
+    expect(sameDocument('<p>red</p>', '<p>red </p>')).toBe(false);
+  });
+
+  it('nothing to compare with: a change', () => {
+    expect(sameDocument('<p>a</p>', undefined)).toBe(false);
   });
 });

@@ -25,6 +25,7 @@ import {
   isEdit,
   isOpeningRendition,
   isRemoteRendition,
+  sameDocument,
   sameWords,
 } from '@/lib/notes/editGate';
 import { FormatBar } from './FormatBar';
@@ -401,6 +402,12 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
    * native counterpart of the web gate -- see `isRemoteRendition`.
    */
   const renditionUntilRef = useRef(0);
+  /**
+   * The document this editor last sent to be saved or adopted as shown -- what
+   * a re-emission is compared with (sameDocument). Starts as the note opened.
+   */
+  const lastHandledRef = useRef<string | null>(null);
+  if (lastHandledRef.current === null) lastHandledRef.current = toEnrichedHtml(initialContent);
   const editorWrapRef = useRef<View>(null);
 
   // A LAYOUT effect, and it has to be. React runs a child's passive effects
@@ -744,6 +751,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       if (!isEdit({ armed: gateArmedRef.current, userActed: userActedRef.current })) {
         setHistory(resetTo(historyRef.current, html));
         onVersionAdoptedRef.current?.({ raw: handedRawRef.current, rendition: html });
+        lastHandledRef.current = html;
         return;
       }
       // Native has no armed gate, so without this every remote version the
@@ -760,6 +768,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       ) {
         setHistory(resetTo(historyRef.current, html));
         onVersionAdoptedRef.current?.({ raw: handedRawRef.current, rendition: html });
+        lastHandledRef.current = html;
         return;
       }
 
@@ -775,6 +784,21 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       ) {
         setHistory(resetTo(historyRef.current, html));
         onVersionAdoptedRef.current?.({ raw: handedRawRef.current, rendition: html });
+        lastHandledRef.current = html;
+        return;
+      }
+
+      // The document this editor last saved or showed, re-emitted in another
+      // spelling of its characters (Android, when Gboard's spelling popup opens
+      // on a tapped word): nothing to save -- see sameDocument. Compared with
+      // what this editor last handled, not the stored row: typing still in the
+      // save debounce must not be mistaken for a change back, and the pending
+      // save, if any, holds this same content. Not the undo history either: an
+      // undo sets that BEFORE the editor emits the restored version, which
+      // must still be saved.
+      if (sameDocument(html, lastHandledRef.current ?? undefined)) {
+        setHistory(adoptRendition(historyRef.current, html));
+        lastHandledRef.current = html;
         return;
       }
 
@@ -789,6 +813,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
       );
 
       lastTypedAtRef.current = Date.now();
+      lastHandledRef.current = html;
 
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => {
