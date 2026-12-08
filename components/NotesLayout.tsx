@@ -17,7 +17,7 @@ import { RecentlyDeletedPane } from './RecentlyDeletedPane';
 import { HStack } from '@/components/ui/hstack';
 
 // Custom Store & Types
-import { initialNotesState, notesReducer } from '@/types/notesStore';
+import { canRestoreLastOpened, initialNotesState, notesReducer } from '@/types/notesStore';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   getPowerSync,
@@ -389,7 +389,8 @@ export default function NotesLayout() {
         setDbReady(true);
 
         // Restore last session's open note before notes arrive -- but only
-        // after confirming it still exists. A logout (or any
+        // after confirming it still exists AND is not in Recently Deleted
+        // (canRestoreLastOpened). A logout (or any
         // disconnectAndClear) wipes the notes table, and ui_state can outlive
         // it; restoring a dangling id would open the editor pane on a note
         // that isn't there, which on mobile hides the list pane entirely and
@@ -397,11 +398,11 @@ export default function NotesLayout() {
         const uiState = await getUiState();
         restoredEditorScrollRef.current = uiState.editorScrollOffset;
         if (uiState.lastOpenedNoteId) {
-          const stillExists = await getPowerSync().getOptional<{ id: string }>(
-            'SELECT id FROM notes WHERE id = ?',
+          const remembered = await getPowerSync().getOptional<{ is_trashed: number | null }>(
+            'SELECT is_trashed FROM notes WHERE id = ?',
             [uiState.lastOpenedNoteId]
           );
-          if (stillExists) {
+          if (canRestoreLastOpened(remembered)) {
             dispatch({ type: 'SELECT_NOTE', payload: { id: uiState.lastOpenedNoteId } });
           }
         }
