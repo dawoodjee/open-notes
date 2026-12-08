@@ -12,7 +12,7 @@ is written for an outside reader.
 | [`prd.md`](prd.md) | What the product is meant to be, and why. The oldest document here and the one everything else answers to. |
 | [`mvp-build-plan.md`](mvp-build-plan.md) | Stages 0–8 plus 6.5. History now, but its **Decisions Log** is live: the E2EE model, the key-wrap design and the plaintext-forwarding fix are all recorded there and still govern the code. |
 | [`iteration-2-build-plan.md`](iteration-2-build-plan.md) | Iteration 2, closed: folders, list view, chrome, web parity, export/import. Its Decisions Log still explains the code it built. |
-| [`iteration-3-build-plan.md`](iteration-3-build-plan.md) | The current plan: an editor that feels like Apple Notes (SDK 55 + editor 1.3, editing behaviours, colour, nesting, undo). New decisions go in its Decisions Log. |
+| [`iteration-3-build-plan.md`](iteration-3-build-plan.md) | Iteration 3, closed 2026-12-08: an editor that feels like Apple Notes (SDK 55 + editor 1.3, editing behaviours, colour, nesting, undo), then two-device sync fixes. Its Decisions Log still explains the code, and takes new decisions until the next plan exists. |
 | [`design/`](design) | Reference screenshots, by iteration and stage. **Authoritative over prose:** where a written description and a screenshot disagree, the screenshot wins. |
 
 ## Why these are in the repo

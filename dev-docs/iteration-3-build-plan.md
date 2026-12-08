@@ -3,7 +3,31 @@
 **Governs:** iteration 3 only. Iteration 2 is closed; its plan and Decisions Log
 (`iteration-2-build-plan.md`) are history but still explain the code they built.
 
-**Status (2026-12-04):** Stages 17–21 and 20b merged. Stage 21 (undo/redo) is on main.
+**Status: closed 2026-12-08.** Stages 17–21 and 20b merged, then a run of
+sync and polish fixes (below). `main` @ `e9bcb2a`, `npm test` 493/493, `tsc`
+clean. All of it is on the **dev stack only**: nothing from iteration 3 has
+reached the live stack or a release build yet. That is the next piece of work.
+
+**What landed after Stage 21** (each has a Decisions Log entry dated 12-04 to
+12-08):
+- two-device sync: the merge ancestor fix, check-then-replace for remote edits
+  in an open editor, edits merged at their exact place, re-emissions and late
+  redraws not saved, echoes told apart by the encryption nonce;
+- Android: caret restore after a remote edit, no rewrite on open;
+- titles and previews decode character codes (`&amp;` shows as `&`);
+- every escaping error goes to Settings → Advanced → Issues; a failed first
+  sync connect retries with backoff;
+- launch doesn't reopen a note in Recently Deleted;
+- search matches a note's text, not its HTML.
+
+**Carried forward, not done** (beyond "Out of scope" below):
+- the `app:sync` Issues row hasn't been seen on a device yet, only in tests;
+- supabase-js prints "Network request failed" with `console.error` from inside
+  the library; left alone, since LogBox is silenced and it's not ours to catch;
+- in development, the duplicate-view guard triggers React Native's "deep
+  imports are deprecated" warning. Dev only; release builds never load it;
+- the live stack is on `live-stack` (worktree `notes-device`), last updated
+  2026-08-19. It predates iteration 3 entirely.
 
 **The goal, in Adam's words:** "we want to copy the apple notes editing
 experience." Concretely: the first line is automatically a Title, Enter on an
