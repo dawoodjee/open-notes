@@ -3,6 +3,7 @@ import type { CommonPowerSyncDatabase } from '@powersync/common';
 import * as Crypto from 'expo-crypto';
 import { AppSchema } from './schema';
 import { connector, recordSyncIssue } from './connector';
+import { clearIssue, setIssueDatabase } from '@/lib/errors/issueLog';
 import { resolveEditorWrite, type EditorWrite, type KnownVersion } from '@/lib/notes/editorWrite';
 import { getCurrentUserId } from '@/lib/auth/currentUser';
 import { getDatabaseKey } from '@/lib/crypto/vault';
@@ -95,6 +96,14 @@ export async function initPowerSync(): Promise<void> {
     // forever, so nothing could ever retry.
     await db.init();
     instance = db;
+    setIssueDatabase(db);
+    // The connection works again: the `app:sync` row (written by syncLogger)
+    // no longer describes anything true, so it goes.
+    db.registerListener({
+      statusChanged: (status) => {
+        if (status.connected && !status.dataFlowStatus?.downloadError) clearIssue('app:sync');
+      },
+    });
 
     await encryptLegacyPlaintextNotes(db);
     await purgeExpiredTrash(db);
@@ -115,6 +124,7 @@ export async function initPowerSync(): Promise<void> {
 export async function closePowerSync(): Promise<void> {
   const open = instance;
   instance = null;
+  setIssueDatabase(null);
   // Forget any init still in flight, so the NEXT initPowerSync() genuinely
   // starts over instead of awaiting a promise that may never settle.
   //

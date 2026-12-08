@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
+import { clearIssue, logIssue } from '@/lib/errors/issueLog';
 import { KeyStepScreen } from '@/components/KeyStepScreen';
 import {
   CURRENT_RECOVERY_FORMAT,
@@ -74,9 +75,16 @@ export function RecoveryCodeView({
     // unlock -- but a line of plain words reads as prose wherever it is pasted,
     // while the dashed form announces itself as a code to anything scanning a
     // clipboard or a synced note.
-    await Clipboard.setStringAsync(words.join(' '));
+    try {
+      await Clipboard.setStringAsync(words.join(' '));
+      clearIssue('app:clipboard');
+    } catch (err) {
+      // Denied clipboard access (web) -- the words are still on screen to copy.
+      logIssue('app:clipboard', "Couldn't copy to the clipboard", err);
+      return;
+    }
     setCopied(true);
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setTimeout(() => setCopied(false), 2000);
   }
 
@@ -153,6 +161,12 @@ export function RecoveryCodeView({
           setBusy(true);
           try {
             await onConfirmed();
+            clearIssue('app:recovery-confirm');
+          } catch (err) {
+            // Completing the key step reaches the server (key upload, then
+            // connect). Offline, it fails here; the button comes back so it
+            // can be pressed again.
+            logIssue('app:recovery-confirm', "Couldn't finish setting up sync after the recovery code", err);
           } finally {
             setBusy(false);
           }

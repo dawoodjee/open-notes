@@ -96,7 +96,7 @@ const ACTION_COLORS = {
 
 /** Fired from a worklet, so it has to be a plain module-scope function. */
 function tick() {
-  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 }
 
 export interface SwipeableNoteRowProps {
@@ -178,7 +178,7 @@ export function SwipeableNoteRow({
    */
   const handleFullSwipe = useCallback(
     (direction: SwipeDirection) => {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
       onOpenChange(null);
       if (direction === SwipeDirection.RIGHT) onPin();
       else onDelete();

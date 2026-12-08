@@ -7,7 +7,7 @@ import { Pressable } from '@/components/ui/pressable';
 import { HStack } from '@/components/ui/hstack';
 import { Icon } from '@/components/ui/icon';
 import { AlertTriangle, Database, Download, Palette, Settings as SettingsIcon, ShieldCheck, Type, Wrench, X } from 'lucide-react-native';
-import { getPowerSync } from '@/lib/powersync/db';
+import { getPowerSync, isPowerSyncReady } from '@/lib/powersync/db';
 import {
   SettingsGroup,
   SettingsHeader,
@@ -20,6 +20,7 @@ import { AppearanceView } from '@/components/AppearanceView';
 import { DataView, DeleteAccountView, ExportView, ImportView } from '@/components/DataView';
 import { useVault } from '@/contexts/VaultContext';
 import { useTheme } from '@/contexts/ThemeContext';
+import { guard, logIssue } from '@/lib/errors/issueLog';
 
 export interface SettingsDialogProps {
   isOpen: boolean;
@@ -37,29 +38,33 @@ function AdvancedView({ onBack }: { onBack: () => void }) {
   const [issues, setIssues] = useState<SyncIssueRow[]>([]);
 
   useEffect(() => {
+    // Settings can open while the database is closed (web, locked): no list
+    // to show then, and getPowerSync() would throw out of this effect.
+    if (!isPowerSyncReady()) return;
     const abortController = new AbortController();
     getPowerSync().watch(
       'SELECT id, note_id, message, occurred_at FROM sync_issues ORDER BY occurred_at DESC',
       [],
       {
         onResult: (result) => setIssues(result.array as unknown as SyncIssueRow[]),
-        onError: (err) => console.error('sync_issues watch error:', err),
+        onError: (err) => logIssue('app:issues-watch', "Couldn't read the issue list", err),
       },
       { signal: abortController.signal }
     );
     return () => abortController.abort();
   }, []);
 
-  const handleClear = async () => {
-    await getPowerSync().execute('DELETE FROM sync_issues');
-  };
+  const handleClear = () =>
+    guard('app:issues-clear', "Couldn't clear the issue list", () =>
+      getPowerSync().execute('DELETE FROM sync_issues')
+    );
 
   return (
     <>
       <SettingsSubHeader title="Advanced" onBack={onBack} />
 
       <ScrollView className="flex-1 px-5 pt-4 bg-background">
-        <SettingsGroup caption="Sync issues">
+        <SettingsGroup caption="Issues">
           {issues.length === 0 ? (
             <SettingsRow label="Everything looks good" />
           ) : (

@@ -55,9 +55,12 @@ export function registerServiceWorker(): void {
   if (__DEV__) {
     // See above: a worker left over from a production build on this origin
     // would serve a stale bundle over the dev server.
-    void navigator.serviceWorker.getRegistrations().then((registrations) => {
-      for (const registration of registrations) void registration.unregister();
-    });
+    void navigator.serviceWorker
+      .getRegistrations()
+      .then((registrations) => {
+        for (const registration of registrations) void registration.unregister().catch(() => {});
+      })
+      .catch(() => {}); // development only, and best effort
     return;
   }
 

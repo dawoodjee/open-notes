@@ -2,6 +2,7 @@ import { PowerSyncDatabase, WASQLiteVFS } from '@powersync/web';
 import type { CommonPowerSyncDatabase, Schema } from '@powersync/common';
 import type { OpenOptions } from './openDatabase';
 import { withBase } from '@/lib/pwa/basePath';
+import { syncLogger } from './syncLogger';
 
 /**
  * The web database: wa-sqlite on OPFS, encrypted, and it survives the tab.
@@ -111,6 +112,8 @@ export function openDatabase({
 
   return new PowerSyncDatabase({
     schema,
+    // Errors to the issue log, not console.error (lib/powersync/syncLogger.ts).
+    logger: syncLogger,
     database: {
       dbFilename,
       vfs: WASQLiteVFS.OPFSCoopSyncVFS,

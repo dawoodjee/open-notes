@@ -9,6 +9,7 @@ import { setUnlockedDeviceKey } from '@/lib/crypto/deviceKeyStore';
 import { MAX_PASSCODE_ATTEMPTS, gateKind, unlockWithPasscode } from '@/lib/crypto/webGate';
 import { bytesToHex } from '@noble/ciphers/utils.js';
 import { haptics } from '@/lib/theme/haptics';
+import { guard, logIssue } from '@/lib/errors/issueLog';
 
 /**
  * The web lock screen.
@@ -44,9 +45,14 @@ export function LockScreen() {
 
   useEffect(() => {
     let cancelled = false;
-    void gateKind().then((k) => {
-      if (!cancelled) setKind(k);
-    });
+    void gateKind()
+      .catch((err) => {
+        logIssue('app:unlock', "Couldn't read how this browser unlocks", err);
+        return null;
+      })
+      .then((k) => {
+        if (!cancelled) setKind(k);
+      });
     return () => {
       cancelled = true;
     };
@@ -70,7 +76,7 @@ export function LockScreen() {
   useEffect(() => {
     if (kind !== 'prf' || attempted.current) return;
     attempted.current = true;
-    void runPasskey();
+    void guard('app:unlock', "Couldn't unlock", runPasskey);
   }, [kind, runPasskey]);
 
   const submit = useCallback(
@@ -145,7 +151,7 @@ export function LockScreen() {
             Unlock with your passkey.
           </Text>
           <Pressable
-            onPress={() => void runPasskey()}
+            onPress={() => void guard('app:unlock', "Couldn't unlock", runPasskey)}
             disabled={busy}
             className="px-6 py-3 rounded-full bg-lime-500"
             accessibilityRole="button"
@@ -166,7 +172,7 @@ export function LockScreen() {
           <PasscodePad
             value={code}
             onChange={setCode}
-            onComplete={(entered) => void submit(entered)}
+            onComplete={(entered) => void guard('app:unlock', "Couldn't unlock", () => submit(entered))}
             disabled={busy}
             shake={error}
           />

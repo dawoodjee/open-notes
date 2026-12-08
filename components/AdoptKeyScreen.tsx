@@ -10,6 +10,7 @@ import {
   isWellFormedRecoveryCode,
   resolveRecoveryFormat,
 } from '@/lib/crypto/keys';
+import { logIssue } from '@/lib/errors/issueLog';
 
 export function usePendingAdoption() {
   return useSyncExternalStore(subscribePendingAdoption, getPendingAdoption, getPendingAdoption);
@@ -53,7 +54,7 @@ export function AdoptKeyScreen() {
     try {
       await pending.complete(code);
     } catch (err) {
-      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
       setError(
         err instanceof WrongRecoveryCodeError
           ? "That recovery code doesn't match this account."
@@ -73,7 +74,7 @@ export function AdoptKeyScreen() {
     if (!pending) return;
     confirmSignOut(
       "Your notes stay on this device. You won't be able to read this account's notes here until you enter the recovery code.",
-      () => void pending.cancel()
+      () => void pending.cancel().catch((err) => logIssue('app:account', "Couldn't cancel signing in", err))
     );
   }, [pending]);
 

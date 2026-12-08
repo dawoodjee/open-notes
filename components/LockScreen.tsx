@@ -4,6 +4,7 @@ import { Lock } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
 import { useVault } from '@/contexts/VaultContext';
 import { getUnlockLabels } from '@/lib/auth/deviceAuth';
+import { guard, logIssue } from '@/lib/errors/issueLog';
 
 /**
  * What replaced the PIN pad.
@@ -22,9 +23,14 @@ export function LockScreen() {
 
   useEffect(() => {
     let cancelled = false;
-    void getUnlockLabels().then((l) => {
-      if (!cancelled) setPhrase(l.phrase);
-    });
+    void getUnlockLabels()
+      .catch((err) => {
+        logIssue('app:unlock', "Couldn't read the unlock options", err);
+        return null;
+      })
+      .then((l) => {
+        if (!cancelled && l) setPhrase(l.phrase);
+      });
     return () => {
       cancelled = true;
     };
@@ -45,7 +51,7 @@ export function LockScreen() {
   useEffect(() => {
     if (attempted.current) return;
     attempted.current = true;
-    void attempt();
+    void guard('app:unlock', "Couldn't unlock", attempt);
   }, [attempt]);
 
   return (
@@ -63,7 +69,7 @@ export function LockScreen() {
       </Text>
 
       <Pressable
-        onPress={() => void attempt()}
+        onPress={() => void guard('app:unlock', "Couldn't unlock", attempt)}
         disabled={busy}
         className={`rounded-2xl h-12 px-8 items-center justify-center ${
           busy ? 'bg-muted' : 'bg-primary active:opacity-70'

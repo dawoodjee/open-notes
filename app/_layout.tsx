@@ -17,6 +17,8 @@ import { ThemeProvider, useTheme } from '@/contexts/ThemeContext';
 import { StatusBar } from 'expo-status-bar';
 
 import { injectPwaHead, registerServiceWorker } from '@/lib/pwa/install';
+import { installGlobalErrorHandlers } from '@/lib/errors/globalHandlers';
+import { allowDevViewReRegistration } from '@/lib/errors/devViewRegistry';
 
 import '@/global.css';
 
@@ -29,6 +31,12 @@ import '@/global.css';
 // "Sync error" logs, which were useful for diagnosis and are still there,
 // just not painted over the UI.
 LogBox.ignoreAllLogs(true);
+
+// Whatever escapes every guard goes to the issue log (Settings > Advanced),
+// not to a red screen. See lib/errors/globalHandlers.ts.
+installGlobalErrorHandlers();
+// Development only: hot reload re-running the editor's native view spec.
+allowDevViewReRegistration();
 
 /**
  * Hold the native splash until we control what replaces it.

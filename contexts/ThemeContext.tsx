@@ -14,6 +14,7 @@ import {
 import * as SystemUI from 'expo-system-ui';
 import * as NavigationBar from 'expo-navigation-bar';
 import { Layers, Sparkles, Square, Sunrise } from 'lucide-react-native';
+import { guard } from '@/lib/errors/issueLog';
 
 /**
  * Which appearance the user picked, and what that resolves to right now.
@@ -281,7 +282,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // a white flash before the first frame paints -- the one bit of theming no
   // amount of styling inside the app can reach.
   useEffect(() => {
-    void SystemUI.setBackgroundColorAsync(BACKGROUND[scheme]);
+    void SystemUI.setBackgroundColorAsync(BACKGROUND[scheme]).catch(() => {});
   }, [scheme]);
 
   // Android's navigation bar buttons, which are a SEPARATE system flag from
@@ -307,7 +308,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
    */
   useEffect(() => {
     return subscribeToSettings((changed) => {
-      void (async () => {
+      void guard('app:appearance', "Couldn't apply a synced appearance setting", async () => {
         if (changed.includes(APPEARANCE_KEY)) setPreferenceState(await getAppearance());
         if (changed.includes(APP_THEME_SETTING_KEY)) {
           const known = await getAppTheme((v) =>
@@ -315,7 +316,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
           );
           if (known) setThemeState(known as AppTheme);
         }
-      })();
+      });
     });
   }, []);
 

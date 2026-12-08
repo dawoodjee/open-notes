@@ -983,3 +983,33 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
 - **Verified:**
   - `tests/note.test.ts`: decoded titles; decode-once (`&amp;amp;` stays `&amp;`); an nbsp-only first line; truncation by characters. 477/477, tsc clean.
   - Devices: a note created on the iPhone with the first line `Eggs & bread <b> Tom's` shows exactly that in the iPhone list and, after sync, in Android's.
+
+### 2026-12-08 — Every escaping error goes to the in-app Issues log; a failed first sync connect retries
+
+- **Problem:** there was no global safety net (no `ErrorUtils` handler, no rejection tracker), and about 25 places let an error escape unhandled: async button handlers and `void` calls in the security, lock, passcode, endpoints, sign-out, erase and recovery-code screens. About 40 caught failures went to `console.error`, which no one sees on a phone.
+  - In logs: 34 PowerSync "JWT has expired" in three days on the iPhone, because `fetchCredentials` handed over the cached token even when it had expired, and one uncaught "Network request failed".
+  - Found by the audit: if the first sync connect failed (for example, the app started offline), sync never connected for the rest of the process. The session was already recorded, so every later token refresh counted as "same user".
+  - The duplicate-view error: hot reload re-runs the editor's native view spec and React Native refuses the second registration. Reproduced on the iPhone by changing the spec file with a note open.
+- **Decisions (Adam):**
+  - **Log, don't notify.** Failures go to the existing local `sync_issues` table, one row per key: the note id for notes, and `app:<what>` for everything else. A row is replaced when the same thing fails again and removed when it next succeeds. No schema change. Messages are a fixed sentence plus the error's own text, truncated to 200 characters and never containing note content. (`lib/errors/issueLog.ts`.)
+  - **The caption is renamed "Issues"** (Settings → Advanced).
+  - **A failed first connect is retried** after 5 s, 15 s and 60 s, then every 5 min, and again when the app returns to the foreground. It runs serialized with auth events and is cancelled on success, sign-out or account switch. (`lib/auth/connectRetry.ts`, `AuthContext`.)
+  - **Fatal errors are logged and swallowed, not passed on.** React Native reports any error thrown in a timer or callback as fatal (measured on both devices), so passing fatals on would crash a release build on exactly these errors. **Consequence accepted:** an error while drawing can leave a blank or stuck screen until the app restarts, with no crash report; its `app:uncaught` row is what remains.
+- **Also:**
+  - PowerSync gets a `logger` (`lib/powersync/syncLogger.ts`): errors become one `app:sync` row, cleared when the connection is back; info goes to the dev console only.
+  - `fetchCredentials` refreshes a token that expires within 60 s (with a timeout) before handing it over.
+  - A development-only guard (`lib/errors/devViewRegistry.ts`) lets a re-run native-view spec reuse its registration. Release builds never re-run modules. Side effect: React Native prints a "deep imports are deprecated" warning in development.
+  - The five direct `expo-haptics` calls got `.catch` instead of moving to the `haptics` wrapper, which has no medium-impact or error pattern; moving them would have changed how they feel.
+- **Verified:**
+  - 486/486 tests (new: `tests/issueLog.test.ts`, covering the log, guard, buffering while the database is closed, the retry schedule, token staleness and `syncLogger`). tsc clean; no new lint warnings.
+  - Duplicate view: reproduced before the guard. After it, the spec module re-ran with no error (a probe log line proved the re-run).
+  - Global net:
+    - a rejected promise was logged as `app:uncaught` with no red screen;
+    - a timer throw was logged, first passed on (red screen; this is how the fatal question came up), and after the decision logged with the app still running (Android, 11:59:21).
+  - Offline, Android with the dev-stack tunnels removed:
+    - editing kept working locally;
+    - a cold start logged `app:account` and retried;
+    - after the tunnels were restored it connected, the row cleared, and the offline edit "off1" reached the iPhone.
+  - Issues screen: the caption is "Issues", rows show, and Clear empties the list.
+  - **Not exercised on a device:** an `app:sync` row from a live connection dropping. Removing an adb tunnel doesn't close connections already open. That path is covered by the `syncLogger` unit test.
+  - Supabase-js itself still `console.error`s "Network request failed" before throwing a retryable error, which our code catches. It's library-internal and left alone.

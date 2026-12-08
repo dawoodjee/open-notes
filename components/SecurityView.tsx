@@ -24,6 +24,7 @@ import {
 } from '@/lib/plaintext/gates';
 import { Disclosure, listDisclosures } from '@/lib/plaintext/broker';
 import { getSkillsApiVisible, setSkillsApiVisible } from '@/lib/powersync/db';
+import { clearIssue, guard, logIssue } from '@/lib/errors/issueLog';
 
 const LOCK_AFTER_OPTIONS = [
   { label: 'Immediately', value: 0 },
@@ -110,10 +111,12 @@ export function SecurityView({
 
   useEffect(() => {
     let cancelled = false;
-    void getUnlockLabels().then((l) => {
-      if (!cancelled) setUnlock(l);
-    });
-    void refreshGates();
+    void getUnlockLabels()
+      .then((l) => {
+        if (!cancelled) setUnlock(l);
+      })
+      .catch((err) => logIssue('app:security-read', "Couldn't read the unlock options", err));
+    void refreshGates().catch((err) => logIssue('app:security-read', "Couldn't read the apps access settings", err));
     return () => {
       cancelled = true;
     };
@@ -138,9 +141,10 @@ export function SecurityView({
     setSkillsVisible(next);
     try {
       await setSkillsApiVisible(next);
+      clearIssue('app:skills-visibility');
     } catch (err) {
-      console.error('Failed to save the Skills visibility default:', err);
-      await refreshGates();
+      logIssue('app:skills-visibility', "Couldn't save the Skills visibility setting", err);
+      await refreshGates().catch(() => {});
     }
   };
 
@@ -176,7 +180,7 @@ export function SecurityView({
               <SettingsToggle
                 value={lockSettings.enabled && canLock}
                 disabled={!canLock}
-                onChange={(next) => void handleLockToggle(next)}
+                onChange={(next) => void guard('app:lock-settings', "Couldn't change the lock setting", () => handleLockToggle(next))}
               />
             }
           />
@@ -188,7 +192,11 @@ export function SecurityView({
                 <SettingsSegmented
                   options={LOCK_AFTER_OPTIONS}
                   value={lockSettings.afterMs}
-                  onChange={(afterMs) => void updateLockSettings({ ...lockSettings, afterMs })}
+                  onChange={(afterMs) =>
+                    void guard('app:lock-settings', "Couldn't change the lock setting", () =>
+                      updateLockSettings({ ...lockSettings, afterMs })
+                    )
+                  }
                 />
               }
             />
@@ -201,7 +209,9 @@ export function SecurityView({
             onCancel={() => setSetupOpen(false)}
             onEnrolled={() => {
               setSetupOpen(false);
-              void updateLockSettings({ ...lockSettings, enabled: true });
+              void guard('app:lock-settings', "Couldn't change the lock setting", () =>
+                updateLockSettings({ ...lockSettings, enabled: true })
+              );
             }}
           />
         ) : null}
@@ -298,7 +308,10 @@ function GateRow({
                 : undefined
         }
         right={
-          <SettingsToggle value={enabled} onChange={(next) => void onToggle(next)} />
+          <SettingsToggle
+            value={enabled}
+            onChange={(next) => void guard('app:apps-access', "Couldn't change apps access", () => onToggle(next))}
+          />
         }
       />
       {enabled ? (
@@ -307,7 +320,7 @@ function GateRow({
           <SettingsSegmented
             options={GATE_WINDOW_OPTIONS}
             value={windowFor(state)}
-            onChange={(w) => void onToggle(true, w)}
+            onChange={(w) => void guard('app:apps-access', "Couldn't change apps access", () => onToggle(true, w))}
           />
         </View>
       ) : null}

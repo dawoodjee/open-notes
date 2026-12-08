@@ -4,6 +4,7 @@ import { RecoveryCodeView } from '@/components/RecoveryCodeView';
 import { confirmSignOut } from '@/components/KeyStepScreen';
 import { getPendingKeySetup, subscribePendingKeySetup } from '@/lib/crypto/keySetup';
 import { addRecoveryCode, markRecoveryConfirmed } from '@/lib/crypto/vault';
+import { logIssue } from '@/lib/errors/issueLog';
 
 export function usePendingKeySetup() {
   return useSyncExternalStore(subscribePendingKeySetup, getPendingKeySetup, getPendingKeySetup);
@@ -55,7 +56,7 @@ export function SecureAccountScreen() {
     if (!pending) return;
     confirmSignOut(
       "Your notes stay on this device. They won't sync until you sign in again and save a recovery code.",
-      () => void pending.cancel()
+      () => void pending.cancel().catch((err) => logIssue('app:account', "Couldn't cancel signing in", err))
     );
   }, [pending]);
 
@@ -76,7 +77,7 @@ export function SecureAccountScreen() {
         <Text className="text-xl font-semibold text-foreground mb-3">Something went wrong</Text>
         <Text className="text-sm text-muted-foreground mb-6">{error}</Text>
         <Pressable
-          onPress={() => void pending.cancel()}
+          onPress={() => void pending.cancel().catch((err) => logIssue('app:account', "Couldn't cancel signing in", err))}
           className="h-12 items-center justify-center active:opacity-60"
         >
           <Text className="text-muted-foreground">Sign out</Text>

@@ -118,9 +118,11 @@ export function useReducedMotion(): boolean {
   useEffect(() => {
     let cancelled = false;
 
-    void AccessibilityInfo.isReduceMotionEnabled().then((value) => {
-      if (!cancelled) setReduced(value);
-    });
+    void AccessibilityInfo.isReduceMotionEnabled()
+      .then((value) => {
+        if (!cancelled) setReduced(value);
+      })
+      .catch(() => {}); // unknown: keep full motion
 
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
 
