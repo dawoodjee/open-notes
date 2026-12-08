@@ -118,6 +118,34 @@ export function wordsOf(html: string): string {
 }
 
 /**
+ * Is this incoming body an open editor's own save coming back, to be ignored?
+ *
+ * TEXT ALONE IS NOT ENOUGH. The editor's ledger of everything it has produced
+ * or shown catches its own saves however stale and in whatever order they
+ * return -- but another device reverting the note (an undo) also arrives as
+ * text the editor has seen, and was ignored: the two phones then disagreed
+ * until the next edit (Decisions Log, 2026-12-08). So the WRITE must be ours
+ * too: written by this device (`writtenHere`), or one this editor already
+ * handled (`seenRevs`). The text test stays because a write of ours can still
+ * be news to the editor -- the merge write-back carries the other device's
+ * words, and its text is new.
+ *
+ * `rev` is null for a body that isn't encrypted: no write identity, so the
+ * text-only rule it had before.
+ */
+export function isOwnEcho(
+  incoming: { text: string; rev: string | null | undefined },
+  ledger: { has(text: string): boolean },
+  seenRevs: { has(rev: string): boolean },
+  writtenHere: (rev: string) => boolean
+): boolean {
+  if (!ledger.has(incoming.text)) return false;
+  const rev = incoming.rev;
+  if (rev === null || rev === undefined) return true;
+  return seenRevs.has(rev) || writtenHere(rev);
+}
+
+/**
  * Is `a` the same document as `b`, only with some characters written
  * differently?
  *

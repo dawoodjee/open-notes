@@ -7,6 +7,8 @@ import { resolveEditorWrite, type EditorWrite, type KnownVersion } from '@/lib/n
 import { getCurrentUserId } from '@/lib/auth/currentUser';
 import { getDatabaseKey } from '@/lib/crypto/vault';
 import { encryptField, tryDecryptField } from '@/lib/crypto/noteCrypto';
+import { envelopeNonce } from '@/lib/crypto/envelope';
+import { encryptBodyWrittenHere } from '@/lib/notes/writtenHere';
 import { ENCRYPTED_DB_FILENAME, migrateToEncrypted } from './migrateToEncrypted';
 import { isSessionOnlyDatabase, openDatabase } from './openDatabase';
 import { isSkillsFolder } from './folders';
@@ -207,7 +209,7 @@ async function encryptLegacyPlaintextNotes(db: CommonPowerSyncDatabase): Promise
   await db.writeTransaction(async (tx) => {
     for (const row of rows) {
       await tx.execute(`UPDATE notes SET body = ?, title = ? WHERE id = ?`, [
-        encryptField(row.body),
+        encryptBodyWrittenHere(row.body),
         encryptField(row.title),
         row.id,
       ]);
@@ -314,6 +316,7 @@ export function mapRowToNote(row: any): Note {
     // temporary key problem into permanent data loss. updateNoteInDB refuses
     // such writes independently (see there), but the UI deserves to know too.
     decryptFailed,
+    bodyRev: envelopeNonce(row.body),
   };
 }
 
@@ -391,7 +394,7 @@ export async function insertNoteInDB(options: {
     [
       id,
       userId,
-      encryptField(body),
+      encryptBodyWrittenHere(body),
       encryptField(title),
       now,
       now,
@@ -515,7 +518,7 @@ export async function updateNoteInDB(
     const { title } = parseNoteContent(write.body);
     const now = new Date().toISOString();
     await tx.execute(`UPDATE notes SET body = ?, title = ?, updated_at = ? WHERE id = ?`, [
-      encryptField(write.body),
+      encryptBodyWrittenHere(write.body),
       encryptField(title),
       now,
       id,

@@ -1,6 +1,7 @@
 import { getPowerSync } from '@/lib/powersync/db';
 import { decrypt, encrypt, isEncrypted } from './envelope';
 import { clearNoteCryptoCache } from './noteCrypto';
+import { recordWrittenHere } from '@/lib/notes/writtenHere';
 
 /**
  * Re-encrypt every local note from one data key to another.
@@ -41,8 +42,11 @@ export async function reEncryptLocalNotes(
       const body = isEncrypted(row.body ?? '') ? decrypt(row.body, oldKey) : (row.body ?? '');
       const title = isEncrypted(row.title ?? '') ? decrypt(row.title, oldKey) : (row.title ?? '');
 
+      // Recorded as this device's write, like every body write (writtenHere).
+      const bodyEnvelope = encrypt(body, newKey);
+      recordWrittenHere(bodyEnvelope);
       await getPowerSync().execute('UPDATE notes SET body = ?, title = ? WHERE id = ?', [
-        encrypt(body, newKey),
+        bodyEnvelope,
         encrypt(title, newKey),
         row.id,
       ]);

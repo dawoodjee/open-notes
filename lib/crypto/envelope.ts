@@ -34,6 +34,12 @@ import { base64ToBytes, bytesToBase64 } from './base64';
  * plaintexts and destroys the authentication guarantee. Hence a fresh random
  * 12-byte nonce on every single call, never a counter, never derived from the
  * content.
+ *
+ * A SECOND THING NOW DEPENDS ON THAT FRESH NONCE: it is how the app tells one
+ * write from another with the same text (envelopeNonce, below, and
+ * lib/notes/writtenHere.ts). An open editor ignores its own saves coming back
+ * by recognising their nonce; a nonce that repeated would make another
+ * device's write look like this one's. Decisions Log, 2026-12-08.
  */
 
 const PREFIX = 'enc:v1:';
@@ -50,6 +56,17 @@ export function encrypt(plaintext: string, key: Uint8Array): string {
   const nonce = randomBytes(NONCE_BYTES);
   const ciphertext = gcm(key, nonce).encrypt(utf8ToBytes(plaintext));
   return `${PREFIX}${bytesToBase64(nonce)}:${bytesToBase64(ciphertext)}`;
+}
+
+/**
+ * The nonce of an envelope -- unique to the one `encrypt` call that made it,
+ * so it identifies that WRITE even when the text matches an earlier one. Null
+ * for a value that isn't an envelope (pre-Stage-6 plaintext) or is malformed.
+ */
+export function envelopeNonce(value: string | null | undefined): string | null {
+  if (!value || !isEncrypted(value)) return null;
+  const end = value.indexOf(':', PREFIX.length);
+  return end > PREFIX.length ? value.slice(PREFIX.length, end) : null;
 }
 
 /**

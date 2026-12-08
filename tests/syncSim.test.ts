@@ -28,7 +28,7 @@ import { describe, it, expect } from './harness';
 import { mergeBody } from '../lib/powersync/mergeBody';
 import { planUpload, writeBackLocal } from '../lib/sync/noteMerge';
 import { resolveEditorWrite, type KnownVersion } from '../lib/notes/editorWrite';
-import { sameWords } from '../lib/notes/editGate';
+import { isOwnEcho, sameWords } from '../lib/notes/editGate';
 
 // ---------------------------------------------------------------- the world
 
@@ -46,13 +46,34 @@ function typeInto(text: string, line: 'A' | 'B', token: string): string {
 interface Server {
   body: string;
   version: number;
+  /** Which write produced `body` -- the encryption nonce in the app. */
+  rev: string;
 }
+
+/** A fresh write identity: every encryption draws a new nonce. */
+let revCounter = 0;
+function newRev(d: Device): string {
+  const rev = `${d.name}w${++revCounter}`;
+  d.written.add(rev);
+  return rev;
+}
+const START_REV = 'S0';
 
 interface Device {
   name: 'A' | 'B';
   editor: string;
   /** Everything the editor produced or showed -- RichEditor's echo ledger. */
   echo: Set<string>;
+  /** The rev of `row`. */
+  rowRev: string;
+  /** Revs this device wrote (lib/notes/writtenHere.ts). */
+  written: Set<string>;
+  /** Revs this editor showed (RichEditor's seenRevsRef). */
+  seenRevs: Set<string>;
+  /** How an echo is recognised: by text alone (until 2026-12-08), or text
+   *  AND a write this device made or already showed (isOwnEcho). */
+  echoRule: 'text' | 'write';
+  pendingRemoteRev: string | null;
   /** NotesLayout's knownVersionRef (AFTER only). */
   known: KnownVersion | undefined;
   /** NotesLayout's debounced write, with the known version snapshotted at typing time. */
@@ -67,7 +88,7 @@ interface Device {
   typing: boolean;
   /** A version was applied; the editor has not yet reported its rendition. */
   adoptPending: string | null;
-  upload: { local: string; server: Server | null } | null;
+  upload: { local: string; localRev: string; server: Server | null } | null;
   typed: string[];
   /** A word being typed one character at a time (character-level runs). */
   word: { token: string; i: number } | null;
@@ -87,7 +108,7 @@ interface Device {
    */
   applyMode: 'sync' | 'async' | 'checked';
   /** A setValue sent but not yet landed (async / checked). */
-  inFlight: { version: string; expected: string } | null;
+  inFlight: { version: string; rev: string; expected: string } | null;
 }
 
 interface Policy {
@@ -108,6 +129,11 @@ function device(name: 'A' | 'B'): Device {
     name,
     editor: START,
     echo: new Set([START]),
+    rowRev: START_REV,
+    written: new Set(),
+    seenRevs: new Set([START_REV]),
+    echoRule: 'write',
+    pendingRemoteRev: null,
     known: { raw: START, base: START },
     pending: null,
     row: START,
@@ -132,39 +158,53 @@ function device(name: 'A' | 'B'): Device {
  * version this editor produced or showed (the echo ledger); otherwise apply
  * it -- or, if the person is typing, hold a SNAPSHOT of it for later.
  */
-function setRow(d: Device, text: string, queued: boolean, policy: Policy) {
+function setRow(d: Device, text: string, queued: boolean, policy: Policy, rev?: string) {
   if (text === d.row) return;
   d.row = text;
+  d.rowRev = queued ? newRev(d) : rev!;
   if (queued) d.queue++;
-  if (d.echo.has(d.row)) return;
-  if (d.typing) d.pendingRemote = d.row;
-  else apply(d, d.row, policy);
+  if (isEcho(d, d.row, d.rowRev)) return;
+  if (d.typing) hold(d, d.row, d.rowRev);
+  else apply(d, d.row, d.rowRev, policy);
+}
+
+function hold(d: Device, version: string, rev: string) {
+  d.pendingRemote = version;
+  d.pendingRemoteRev = rev;
+}
+
+/** RichEditor's echo check: is this row the editor's own save coming back? */
+function isEcho(d: Device, text: string, rev: string): boolean {
+  if (d.echoRule === 'text') return d.echo.has(text);
+  return isOwnEcho({ text, rev }, d.echo, d.seenRevs, (r) => d.written.has(r));
 }
 
 /** The editor now shows `version`, with RichEditor's bookkeeping for it. */
-function land(d: Device, version: string, policy: Policy) {
+function land(d: Device, version: string, rev: string, policy: Policy) {
   d.editor = version;
   d.echo.add(version);
+  d.seenRevs.add(rev);
   d.window = version;
   if (policy.syncAdopt) policy.adopt(d, version);
   else d.adoptPending = version;
 }
 
 /** RichEditor.applyRemote: the editor is told to show `version`. */
-function apply(d: Device, version: string, policy: Policy) {
+function apply(d: Device, version: string, rev: string, policy: Policy) {
   d.pendingRemote = null;
   if (d.applyMode === 'sync') {
-    land(d, version, policy);
+    land(d, version, rev, policy);
     return;
   }
   if (d.inFlight) {
-    d.pendingRemote = version; // one replace at a time; this one waits
+    hold(d, version, rev); // one replace at a time; this one waits
     return;
   }
-  d.inFlight = { version, expected: d.editor };
+  d.inFlight = { version, rev, expected: d.editor };
   if (d.applyMode === 'async') {
     // The shipped order: bookkeeping at the decision, text replaced later.
     d.echo.add(version);
+    d.seenRevs.add(rev);
     d.window = version;
     if (policy.syncAdopt) policy.adopt(d, version);
     else d.adoptPending = version;
@@ -180,8 +220,8 @@ function nativeLand(d: Device, policy: Policy) {
     d.editor = f.version; // unconditional: typing since the decision is gone
     return;
   }
-  if (d.editor === f.expected) land(d, f.version, policy);
-  else d.pendingRemote = d.row; // refused: hold the latest row, retry at the next pause
+  if (d.editor === f.expected) land(d, f.version, f.rev, policy);
+  else hold(d, d.row, d.rowRev); // refused: hold the latest row, retry at the next pause
 }
 
 // --------------------------------------------------------------- the steps
@@ -206,11 +246,11 @@ function flush(d: Device, policy: Policy) {
 }
 
 function uploadStart(d: Device, server: Server) {
-  d.upload = { local: d.row, server: { ...server } };
+  d.upload = { local: d.row, localRev: d.rowRev, server: { ...server } };
 }
 
 function download(d: Device, server: Server, policy: Policy) {
-  setRow(d, server.body, false, policy);
+  setRow(d, server.body, false, policy, server.rev);
 }
 
 /** Typing paused long enough (saves have flushed): apply what was held. */
@@ -219,7 +259,7 @@ function idle(d: Device, policy: Policy) {
   d.typing = false;
   if (d.pendingRemote === null) return;
   if (d.applyMode !== 'checked') {
-    apply(d, d.pendingRemote, policy);
+    apply(d, d.pendingRemote, d.pendingRemoteRev!, policy);
     return;
   }
   // Shipped since 2026-12-05: apply the note as it is NOW, not the copy held
@@ -227,7 +267,7 @@ function idle(d: Device, policy: Policy) {
   // and applying it reverted them until the next apply. The row already
   // merges both (resolveEditorWrite). A row this editor produced is not news.
   d.pendingRemote = null;
-  if (!d.echo.has(d.row)) apply(d, d.row, policy);
+  if (!isEcho(d, d.row, d.rowRev)) apply(d, d.row, d.rowRev, policy);
 }
 
 /** The editor's rendition of an applied version arrives and is adopted. */
@@ -251,6 +291,7 @@ const BEFORE: Policy = {
     if (merged !== up.local) setRow(d, merged, true, BEFORE);
     // Unconditional upsert.
     server.body = merged;
+    server.rev = merged === up.local ? up.localRev : newRev(d);
     server.version++;
     d.ancestor = merged;
     d.queue--;
@@ -280,6 +321,9 @@ const AFTER: Policy = {
     let seen = up.server;
     if (seen !== null && seen.version !== server.version) seen = { ...server };
     const plan = planUpload({ ancestor: d.ancestor, local: up.local, server: seen ? seen.body : null });
+    // The upload sends the row's own envelope unless it merged, which
+    // re-encrypts (connector.ts) -- a new write, by this device.
+    server.rev = plan.body === up.local ? up.localRev : newRev(d);
     server.body = plan.body;
     server.version++;
     const wb = writeBackLocal({ readAtStart: up.local, rowNow: d.row, merged: plan.body });
@@ -356,7 +400,7 @@ function rng(seed: number) {
 
 function runRandom(seed: number, policy: Policy, steps = 60): string | null {
   const r = rng(seed);
-  const server: Server = { body: START, version: 0 };
+  const server: Server = { body: START, version: 0, rev: START_REV };
   const ds = [device('A'), device('B')];
   const count = { A: 0, B: 0 };
   for (let i = 0; i < steps; i++) {
@@ -478,7 +522,7 @@ function exactViolation(ds: Device[], server: Server): string | null {
 function runReal(seed: number, real: Real, steps = 160): string | null {
   const policy = REAL;
   const r = rng(seed);
-  const server: Server = { body: START, version: 0 };
+  const server: Server = { body: START, version: 0, rev: START_REV };
   const ds = [device('A'), device('B')];
   for (const d of ds) d.applyMode = real.applyMode ?? 'sync';
   const count = { A: 0, B: 0 };
@@ -510,7 +554,7 @@ function runReal(seed: number, real: Real, steps = 160): string | null {
 
 /** A scripted run: a list of steps against a fresh world. */
 function script(policy: Policy, steps: (w: { A: Device; B: Device; server: Server }) => void) {
-  const server: Server = { body: START, version: 0 };
+  const server: Server = { body: START, version: 0, rev: START_REV };
   const A = device('A');
   const B = device('B');
   steps({ A, B, server });
@@ -798,5 +842,46 @@ describe('syncSim — the native replace lands after the decision', () => {
 
   it('the same orderings break the rule with the unconditional replace', () => {
     expect(countFailures({ charLevel: true, unnoticedKeys: false, splitRefresh: false, applyMode: 'async' }, 500) > 0).toBe(true);
+  });
+});
+
+// ------------------------------------------- another phone's revert (2026-12-08)
+
+/**
+ * A types a word and both phones settle; then A undoes it. The server and A
+ * hold the original again -- text B's editor has shown before. Measured on
+ * the phones: Android undid bold, the iPhone kept showing it.
+ */
+function revertSeenElsewhere(echoRule: Device['echoRule']) {
+  const policy = AFTER;
+  const server: Server = { body: START, version: 0, rev: START_REV };
+  const A = device('A');
+  const B = device('B');
+  for (const d of [A, B]) d.echoRule = echoRule;
+  type(A, 'a1');
+  drain([A, B], server, policy);
+  const settledWithWord = B.editor === server.body && server.body !== START;
+
+  // A's undo: the editor shows the earlier document and saves it, as typing does.
+  A.editor = START;
+  A.echo.add(START);
+  A.typing = true;
+  A.pending = { html: START, known: A.known };
+  drain([A, B], server, policy);
+  return { settledWithWord, server: server.body, A: A.editor, B: B.editor };
+}
+
+describe('syncSim — another phone reverting to a version this one showed', () => {
+  it('recognising echoes by text alone, the open editor ignores the revert', () => {
+    const r = revertSeenElsewhere('text');
+    expect(r.settledWithWord).toBe(true);
+    expect(r.server).toBe(START);
+    expect(r.B === START).toBe(false);
+  });
+
+  it('recognising them by write too, the revert is shown', () => {
+    const r = revertSeenElsewhere('write');
+    expect(r.settledWithWord).toBe(true);
+    expect(r).toEqual({ settledWithWord: true, server: START, A: START, B: START });
   });
 });

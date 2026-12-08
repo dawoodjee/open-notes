@@ -936,4 +936,31 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
   - Android typing: saved and reached the iPhone;
   - bold from the toolbar: saved and reached the iPhone;
   - undo: saved and reached the server (09:20:28).
-- **Found while verifying, older than this work (Stage 11.5), not fixed:** a device ignores a remote version it has produced or shown before, because the echo ledger treats any earlier version as its own echo. So when another device reverts a note to an earlier version (here an Android undo of bold), the open editor keeps showing the newer one, and the two phones disagree until the next real edit. Needs its own fix: the ledger would have to tell "my save coming back" from "another device's revert".
+- **Found while verifying, older than this work (Stage 11.5), not fixed:** a device ignores a remote version it has produced or shown before, because the echo ledger treats any earlier version as its own echo. So when another device reverts a note to an earlier version (here an Android undo of bold), the open editor keeps showing the newer one, and the two phones disagree until the next real edit. Needs its own fix: the ledger would have to tell "my save coming back" from "another device's revert" **Resolved** in the entry below.
+
+### 2026-12-08 — An open editor tells its own saves from another device's writes by the encryption nonce
+
+- **Problem:** RichEditor's echo ledger (Stage 11.5) ignores any incoming text the editor has produced or shown, so that its own saves coming back through the watch don't reset it (which looped). Another device's revert to an earlier version is also text it has shown, so it was ignored too. Measured: Android undid bold, and the iPhone kept showing **t1** bold while the server had it plain.
+- **Options:**
+  - A: use the encryption nonce as a write identity. Every `encryptField` draws a fresh random 12-byte nonce, so two writes of the same text differ.
+  - B: add a `revision`/`written_by` column (schema change, migration on both stacks, sync rules).
+  - C: leave it, accepting divergence until the next edit or reopen.
+- **Decision: A.** An incoming body is the editor's own echo only if its text is in the ledger **and** its nonce was written by this device (`lib/notes/writtenHere.ts`) or already shown by this editor. Otherwise it is applied, even when the text matches an old version.
+  - The text test stays, because a write of this device can still be news to the editor: the merge write-back carries the other device's words.
+  - An unencrypted body has no nonce and keeps the text-only rule.
+- **Implementation:**
+  - `envelopeNonce` in `lib/crypto/envelope.ts`;
+  - every body encryption records its nonce: import, create, `updateNoteInDB`, the connector's merged upload and write-back, and key re-encryption (six sites, one more than the plan counted);
+  - `Note.bodyRev` is read off the stored value and passed to RichEditor as `contentRev`;
+  - `isOwnEcho` in `lib/notes/editGate.ts` replaces the three text-only checks.
+- **Consequence accepted:** correctness of the echo check now depends on a fresh nonce per encryption. Security already requires that (nonce reuse breaks AES-GCM), and it is documented in both places. The record of this device's writes lives in memory (500 entries): after a restart the editor mounts from the row, so there is no earlier save to recognise.
+- **Verified:**
+  - `tests/syncSim.test.ts` gives rows a write identity. A new scripted case (A types, both settle, A reverts) fails with the text-only rule and passes with the new one. The 5,000-ordering runs still keep every word once.
+    - Limit: the simulator delivers a row the moment it is written, so it never produces a stale echo. Disabling the "written here" half passes it too. That half is covered by the `isOwnEcho` unit tests and on the devices.
+  - Unit tests: `isOwnEcho` (`tests/editGate.test.ts`) and `envelopeNonce` (`tests/envelope.test.ts`, new). 474/474, tsc and eslint clean.
+  - Devices (iPhone 17 Pro simulator plus emulator-5554, dev stack, temporary logs since removed):
+    - Android bolds t1: the iPhone shows bold. Android's own save came back as `writtenHere true` and was skipped.
+    - **Android undoes: the iPhone shows plain.** The row's text was in the iPhone's ledger (`ledgerHasText true`) but written elsewhere and unseen, so it was applied. This is the case that failed before.
+    - The iPhone bolds and undoes: Android follows both.
+    - Android types " q1": it reaches the iPhone, with one row event per device and no loop.
+
