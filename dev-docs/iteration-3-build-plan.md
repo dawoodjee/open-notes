@@ -646,7 +646,7 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
   - **Five rounds in "Fix check" after the fix:** iPhone typed v1–v5 and Android inserted 😀 from Gboard. Both phones end with "plain😀 / red three a v1 v2 v3 v4 v5", each token once. Android's later emoji taps missed, because the panel closed after the first insert, so only one Android insert was exercised. No re-save loop. One Android save with no input of its own (17:26:56), probably a redraw arriving after its 600 ms window, was saved as an edit. It did not bounce back.
 - **Still open:**
   - ~~The merge can place a hunk on a similar-looking line in repetitive text. This predates today; the re-save loop only made it frequent.~~ Resolved 2026-12-08: see the Decisions Log, "Edits merge at their exact place".
-  - A redraw that arrives after the 600 ms window is saved as an edit. It is harmless once (same words), but it uploads.
+  - ~~A redraw that arrives after the 600 ms window is saved as an edit. It is harmless once (same words), but it uploads.~~ Resolved 2026-12-08: it was not a late redraw. See the Decisions Log, "A re-emission of the same document is not saved".
 - **Android re-run, typing inside the window (2026-12-05, Gboard's full keyboard switched on for the test, then back off):**
   - **The window path was still not exercised on device.** Gboard's emoji panel closes when a remote edit is applied. Timing letter taps from the host missed the 600 ms window: three applies, and no change event inside a window in Android's log. That path stays covered by the simulation (5,000 orderings with no key presses reported) and the scripted test.
   - **New bug found: a remote edit applied while Gboard is composing a word garbles it.** Gboard keeps the word being typed as an open composition until a space or punctuation.
@@ -920,3 +920,20 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
   - edits that don't touch the other device's edits are applied exactly at their place, with no search (`mergeApart`, a character-level three-way merge whose boundaries are moved to word and line edges by `diff_cleanupSemanticLossless`);
   - only edits that touch fall back to placing by surrounding text, with the corrected position.
 - **Consequence accepted:** when both devices edit the same words, placement is still a best guess, and in repetitive text it can still pick a look-alike line (measured: " mine" against " theirs" on the same line, with lines added above, lands on line 05). Both devices inserting at exactly the same point counts as touching. Cost: one more diff per conflicting upload, 0.3 ms on a 45 KB note.
+
+### 2026-12-08 — A re-emission of the same document is not saved
+
+- **Investigation (devices, temporary logging):**
+  - **Redraw timing is fine since check-then-replace.** 10 of 10 remote applies (5 each way) were redrawn 1–25 ms after the native side confirmed the replace, inside the 600 ms window, and none were saved. The window now opens when the replace is confirmed, not when JS decides to send it, which in the old setup could be 0.86 s earlier.
+  - **The real cause of the untyped saves.** After another device's edit has been applied, Gboard underlines misspellings on Android. Tapping one opens the suggestion popup, and the editor re-emits the whole note: no key press, long after the window. Reproduced twice. The saved HTML was the same document in Android's spelling (`&#128512;` for 😀, `&#160;` for `&nbsp;`). It uploaded, moved "last edited", and made the other phone redraw it. The 2026-12-05 save at 17:26:56 matches this.
+- **Options:** (A) don't save a change that is the current document written differently; (B) stop the native editor emitting when only the popup's spans change (native rebuild, narrower); (C) leave it.
+- **Decision (Adam):** A.
+  - `sameDocument` (`lib/notes/editGate.ts`) decodes only the character references that cannot be markup.
+  - `RichEditor` compares each change with the last document the editor sent to be saved or adopted as shown (`lastHandledRef`). It does not compare with the stored row: typing still in a save debounce would be mistaken for a change back. Nor with the undo history: an undo sets that before the editor emits the restored version, which must still save.
+- **Consequence accepted:** a change that differs only in how characters are written is not saved, so the stored note keeps the other platform's spelling until real content changes. A change in a tag, an attribute or a space still saves.
+- **Verified on devices:**
+  - two taps on misspelled words after a remote apply: skipped, no save;
+  - Android typing: saved and reached the iPhone;
+  - bold from the toolbar: saved and reached the iPhone;
+  - undo: saved and reached the server (09:20:28).
+- **Found while verifying, older than this work (Stage 11.5), not fixed:** a device ignores a remote version it has produced or shown before, because the echo ledger treats any earlier version as its own echo. So when another device reverts a note to an earlier version (here an Android undo of bold), the open editor keeps showing the newer one, and the two phones disagree until the next real edit. Needs its own fix: the ledger would have to tell "my save coming back" from "another device's revert".
