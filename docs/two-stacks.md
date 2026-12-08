@@ -167,16 +167,55 @@ purges to reach the function. To purge now instead of at 03:17:
 
 **Live** — deliberately not scripted from this machine. In order:
 
-1. `supabase db push`
-2. `supabase functions deploy account-deletion --project-ref svbrvtnldkjwtnppsugi --no-verify-jwt`
-   — `--no-verify-jwt` because the cron job calls with the purge secret, not a
-   user token; the function checks user tokens itself on every other action.
-3. `supabase secrets set PURGE_SECRET=<a long random value>` (not the dev one).
-4. Dashboard → SQL editor, with that same value:
+1. Push the migration (asks for the database password):
+
+   ```bash
+   supabase db push
+   ```
+
+2. Deploy the function. `--no-verify-jwt` because the cron job calls with the
+   purge secret, not a user token; the function checks user tokens itself on
+   every other action.
+
+   ```bash
+   supabase functions deploy account-deletion --project-ref svbrvtnldkjwtnppsugi --no-verify-jwt
+   ```
+
+3. Set the purge secret: a fresh random value, never the dev one. **First**
+   open the dashboard's SQL editor and put step 4's SQL in place, because
+   copying anything after this command replaces the secret on the clipboard.
+   This generates the secret, sets it, and leaves it on the clipboard, so it is
+   never typed or shown:
+
+   ```bash
+   S=$(openssl rand -hex 32) && supabase secrets set PURGE_SECRET="$S" --project-ref svbrvtnldkjwtnppsugi && printf %s "$S" | pbcopy && unset S
+   ```
+
+4. In the SQL editor, select `<paste>`, paste the clipboard over it, then run:
+
    ```sql
    select vault.create_secret('https://svbrvtnldkjwtnppsugi.supabase.co/functions/v1/account-deletion', 'account_purge_url');
-   select vault.create_secret('<the same value>', 'account_purge_secret');
+   select vault.create_secret('<paste>', 'account_purge_secret');
    ```
+
+   Prove the two match by sending the call the daily job would send (harmless
+   while nothing is due), then reading its answer a few seconds later. It must
+   be `200`; `403 forbidden` means Vault and the function hold different values.
+   Rotating the value uses `vault.update_secret((select id from vault.secrets
+   where name = 'account_purge_secret'), '<paste>')` in place of `create_secret`.
+
+   ```sql
+   select net.http_post(
+     url := (select decrypted_secret from vault.decrypted_secrets where name = 'account_purge_url'),
+     headers := jsonb_build_object('Content-Type', 'application/json',
+       'x-purge-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'account_purge_secret')),
+     body := '{"action":"purge"}'::jsonb);
+   ```
+
+   ```sql
+   select status_code, content::text from net._http_response order by created desc limit 1;
+   ```
+
 5. PowerSync dashboard → Sync Streams: add `user_account_deletion` from
    `powersync/sync-streams.yaml` → **Deploy**. Skip this and a request still
    works, but other devices never learn of it until the account is gone.
