@@ -13,6 +13,7 @@ import {
   setEndpointToken,
   updateEndpoint,
 } from '@/lib/plaintext/endpoints';
+import { guard } from '@/lib/errors/issueLog';
 
 /**
  * The allow-list of destinations, as a table.
@@ -26,23 +27,31 @@ export function EndpointsView({ onBack }: { onBack: () => void }) {
   const [endpoints, setEndpoints] = useState<Endpoint[]>([]);
   const [tokens, setTokens] = useState<Record<string, string | null>>({});
 
-  const refresh = useCallback(async () => {
-    const rows = await listEndpoints();
-    setEndpoints(rows);
-    const entries = await Promise.all(
-      rows.map(async (e) => [e.id, await getEndpointToken(e.id)] as const)
-    );
-    setTokens(Object.fromEntries(entries));
-  }, []);
+  // Every handler here is guarded: local SQLite and the secure store can both
+  // fail (a locked vault, a closed database), and a failure belongs in the
+  // issue log, not in an unhandled rejection.
+  const refresh = useCallback(
+    () =>
+      guard('app:endpoints', "Couldn't load the endpoints", async () => {
+        const rows = await listEndpoints();
+        setEndpoints(rows);
+        const entries = await Promise.all(
+          rows.map(async (e) => [e.id, await getEndpointToken(e.id)] as const)
+        );
+        setTokens(Object.fromEntries(entries));
+      }),
+    []
+  );
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
-  const handleAdd = async () => {
-    await createEndpoint();
-    await refresh();
-  };
+  const handleAdd = () =>
+    guard('app:endpoints', "Couldn't add an endpoint", async () => {
+      await createEndpoint();
+      await refresh();
+    });
 
   const handleDelete = (endpoint: Endpoint) => {
     Alert.alert(
@@ -53,10 +62,11 @@ export function EndpointsView({ onBack }: { onBack: () => void }) {
         {
           text: 'Remove',
           style: 'destructive',
-          onPress: async () => {
-            await deleteEndpoint(endpoint.id);
-            await refresh();
-          },
+          onPress: () =>
+            void guard('app:endpoints', "Couldn't remove the endpoint", async () => {
+              await deleteEndpoint(endpoint.id);
+              await refresh();
+            }),
         },
       ]
     );
@@ -122,19 +132,27 @@ function EndpointRow({
   const [url, setUrl] = useState(endpoint.url);
   const [newToken, setNewToken] = useState('');
 
-  const commit = useCallback(async () => {
-    if (name !== endpoint.name || url !== endpoint.url) {
-      await updateEndpoint(endpoint.id, { name, url });
-      await onChanged();
-    }
-  }, [name, url, endpoint.id, endpoint.name, endpoint.url, onChanged]);
+  const commit = useCallback(
+    () =>
+      guard('app:endpoints', "Couldn't save the endpoint", async () => {
+        if (name !== endpoint.name || url !== endpoint.url) {
+          await updateEndpoint(endpoint.id, { name, url });
+          await onChanged();
+        }
+      }),
+    [name, url, endpoint.id, endpoint.name, endpoint.url, onChanged]
+  );
 
-  const commitToken = useCallback(async () => {
-    if (!newToken) return;
-    await setEndpointToken(endpoint.id, newToken);
-    setNewToken('');
-    await onChanged();
-  }, [newToken, endpoint.id, onChanged]);
+  const commitToken = useCallback(
+    () =>
+      guard('app:endpoints', "Couldn't save the endpoint's token", async () => {
+        if (!newToken) return;
+        await setEndpointToken(endpoint.id, newToken);
+        setNewToken('');
+        await onChanged();
+      }),
+    [newToken, endpoint.id, onChanged]
+  );
 
   // Debounced autosave, not onBlur alone -- ManageAccountDialog.tsx learned
   // this the hard way and it repeated here exactly: moving focus from a field

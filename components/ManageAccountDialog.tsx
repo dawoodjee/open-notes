@@ -32,6 +32,7 @@ import {
   listIdentities,
   unlinkIdentity,
 } from '@/lib/auth/identities';
+import { clearIssue, guard, logIssue } from '@/lib/errors/issueLog';
 
 
 /**
@@ -469,6 +470,18 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
   }
 
   async function handleSignOut() {
+    // A failure anywhere here -- counting the queue, reading it, the logout
+    // itself -- leaves you signed in, logged, never half signed out: refusing
+    // to guess is what keeps the unsynced-changes warning meaningful.
+    try {
+      await signOutChecked();
+      clearIssue('app:sign-out');
+    } catch (err) {
+      logIssue('app:sign-out', "Couldn't sign out", err);
+    }
+  }
+
+  async function signOutChecked() {
     // The COUNT is what decides whether to warn -- not the parsed list.
     // Those are different questions: "is there anything unsynced" is a plain
     // row count that cannot be got wrong, while "what are the notes called"
@@ -496,10 +509,11 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
         {
           text: 'Log Out Anyway',
           style: 'destructive',
-          onPress: async () => {
-            await logout();
-            onClose();
-          },
+          onPress: () =>
+            void guard('app:sign-out', "Couldn't sign out", async () => {
+              await logout();
+              onClose();
+            }),
         },
       ]
     );

@@ -1,6 +1,7 @@
 import { PowerSyncDatabase } from '@powersync/react-native';
 import type { CommonPowerSyncDatabase } from '@powersync/common';
 import type { Schema } from '@powersync/common';
+import { syncLogger } from './syncLogger';
 
 /**
  * Constructing the database is the one part of `db.ts` that is genuinely
@@ -38,6 +39,8 @@ export function openDatabase({
 }: OpenOptions): CommonPowerSyncDatabase {
   return new PowerSyncDatabase({
     schema,
+    // Errors to the issue log, not console.error (lib/powersync/syncLogger.ts).
+    logger: syncLogger,
     database: {
       dbFilename,
       // Note the nesting: sqliteOptions belongs to the op-sqlite adapter's

@@ -7,6 +7,7 @@ import { getDeviceKey } from '@/lib/crypto/vault';
 import { enrolGate } from '@/lib/crypto/deviceKeyStore';
 import { enrolBiometric, enrolPasscode, isBiometricGateAvailable } from '@/lib/crypto/webGate';
 import { bytesToHex } from '@noble/ciphers/utils.js';
+import { guard, logIssue } from '@/lib/errors/issueLog';
 
 /**
  * Setting up the web lock, which has to happen BEFORE the lock is switched on.
@@ -54,7 +55,9 @@ export function PasscodeSetupDialog({
     setFirst('');
     setCode('');
     setMessage(null);
-    void isBiometricGateAvailable().then(setCanUsePasskey);
+    void isBiometricGateAvailable()
+      .then(setCanUsePasskey)
+      .catch((err) => logIssue('app:passcode', "Couldn't check for a passkey", err));
   }, [isOpen]);
 
   const setUpPasskey = useCallback(async () => {
@@ -144,7 +147,7 @@ export function PasscodeSetupDialog({
           <View className="w-full max-w-xs gap-3">
             {canUsePasskey ? (
               <Pressable
-                onPress={() => void setUpPasskey()}
+                onPress={() => void guard('app:passcode', "Couldn't set up the passkey", setUpPasskey)}
                 disabled={busy}
                 className="px-6 py-3 rounded-full bg-lime-500 items-center"
                 accessibilityRole="button"
@@ -170,7 +173,7 @@ export function PasscodeSetupDialog({
           <PasscodePad
             value={code}
             onChange={setCode}
-            onComplete={(entered) => void submit(entered)}
+            onComplete={(entered) => void guard('app:passcode', "Couldn't set the passcode", () => submit(entered))}
             disabled={busy}
             shake={error}
           />

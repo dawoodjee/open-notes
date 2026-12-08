@@ -19,6 +19,7 @@ import { listFolders } from '@/lib/powersync/folders';
 import { requestAccountDeletion } from '@/lib/account/deletion';
 import { useAuth } from '@/contexts/AuthContext';
 import type { Folder } from '@/types/folder';
+import { logIssue } from '@/lib/errors/issueLog';
 
 /**
  * Settings -> Data, and its Export and Import pages (Stage 15).
@@ -363,7 +364,9 @@ function useFolderList(): Folder[] {
   const [folders, setFolders] = useState<Folder[]>([]);
   useEffect(() => {
     let alive = true;
-    void listFolders().then((all) => alive && setFolders(all));
+    void listFolders()
+      .then((all) => alive && setFolders(all))
+      .catch((err) => logIssue('app:folder-list', "Couldn't list folders for import", err));
     return () => {
       alive = false;
     };

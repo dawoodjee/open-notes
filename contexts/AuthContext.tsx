@@ -12,6 +12,8 @@ import { getPowerSync, connectPowerSync, claimUnownedNotes } from '@/lib/powersy
 import { claimUnownedFolders } from '@/lib/powersync/folders';
 import { getCurrentSession, setCurrentSession } from '@/lib/auth/currentUser';
 import { runSerialized } from '@/lib/auth/serializeAuthWork';
+import { connectRetryDelayMs } from '@/lib/auth/connectRetry';
+import { clearIssue, logIssue } from '@/lib/errors/issueLog';
 import { setPendingAdoption } from '@/lib/crypto/adoption';
 import { setPendingKeySetup } from '@/lib/crypto/keySetup';
 import { AccountKeyRecord, fetchAccountKey, uploadAccountKey } from '@/lib/crypto/keyBackup';
@@ -284,31 +286,101 @@ async function becomeAuthenticatedLocally(
     setSessionState(newSession);
 
     if (isFirstConnect || isAccountSwitch) {
-      // The claim used to be here, before reconciliation. It now happens
-      // inside claimAndConnect, at the point of connecting -- see the note
-      // there for why claiming this early was destructive.
-      //
-      // Reconcile this device's data key against the account's BEFORE
-      // connecting. Every device mints its own key at PIN setup, before any
-      // account exists, so signing into an account that already has notes
-      // means those notes are encrypted under a different key. Connecting
-      // first would pull down content this device cannot read, and push up
-      // content the account cannot read.
-      const reconciliation = await reconcileAccountKey(newSession.user.id, setSessionState);
-      if (reconciliation === 'blocked') {
-        // Sync stays disconnected until the user either writes down a new
-        // recovery code or supplies the account's existing one. Whichever
-        // screen is showing calls claimAndConnect() when it's done.
-        return;
+      cancelConnectRetry();
+      try {
+        await connectFor(newSession.user.id, setSessionState);
+        clearIssue('app:account');
+      } catch (err) {
+        // Offline at launch, an expired token, the key server unreachable.
+        // Before 2026-12-08 this ended in a console.error and the device
+        // never synced again until restarted: the session was already
+        // recorded, so every later token refresh looked like "same user,
+        // nothing to do". Now it is logged and retried (connectRetry.ts).
+        logIssue('app:account', "Couldn't finish connecting to sync; retrying", err);
+        scheduleConnectRetry(newSession.user.id, setSessionState);
       }
-
-      await claimAndConnect(newSession.user.id);
     }
     // Otherwise this is a same-user token refresh: fetchCredentials() on the
     // connector reads the session fresh whenever PowerSync needs it, so
     // there's nothing further to do. Reconnecting here would be a
     // disruptive, unnecessary resync for a routine hourly refresh.
   });
+}
+
+/**
+ * The first-connect (or account-switch) work: reconcile this device's key
+ * with the account's, then claim and connect. Throws on failure.
+ */
+async function connectFor(userId: string, setSessionState: (s: Session | null) => void): Promise<void> {
+  // The claim used to be here, before reconciliation. It now happens
+  // inside claimAndConnect, at the point of connecting -- see the note
+  // there for why claiming this early was destructive.
+  //
+  // Reconcile this device's data key against the account's BEFORE
+  // connecting. Every device mints its own key at PIN setup, before any
+  // account exists, so signing into an account that already has notes
+  // means those notes are encrypted under a different key. Connecting
+  // first would pull down content this device cannot read, and push up
+  // content the account cannot read.
+  const reconciliation = await reconcileAccountKey(userId, setSessionState);
+  if (reconciliation === 'blocked') {
+    // Sync stays disconnected until the user either writes down a new
+    // recovery code or supplies the account's existing one. Whichever
+    // screen is showing calls claimAndConnect() when it's done.
+    return;
+  }
+
+  await claimAndConnect(userId);
+}
+
+// --- retrying a failed first connect ---------------------------------------
+
+let connectRetry: {
+  userId: string;
+  attempt: number;
+  timer: ReturnType<typeof setTimeout> | null;
+  setSessionState: (s: Session | null) => void;
+} | null = null;
+
+function scheduleConnectRetry(userId: string, setSessionState: (s: Session | null) => void) {
+  const attempt = connectRetry?.userId === userId ? connectRetry.attempt : 0;
+  cancelConnectRetry();
+  const retry = { userId, attempt, timer: null as ReturnType<typeof setTimeout> | null, setSessionState };
+  retry.timer = setTimeout(() => runConnectRetry(), connectRetryDelayMs(attempt));
+  connectRetry = retry;
+}
+
+function cancelConnectRetry() {
+  if (connectRetry?.timer) clearTimeout(connectRetry.timer);
+  connectRetry = null;
+}
+
+/** Try the pending retry now (its timer fired, or the app came to the front). */
+function runConnectRetry() {
+  const retry = connectRetry;
+  if (!retry) return;
+  if (retry.timer) clearTimeout(retry.timer);
+  retry.timer = null;
+  // Serialized with every auth event, so it never interleaves with a sign-in,
+  // sign-out or account switch -- the invariant becomeAuthenticatedLocally
+  // exists for.
+  void runSerialized(async () => {
+    if (connectRetry !== retry) return; // cancelled or replaced meanwhile
+    if (getCurrentSession()?.user.id !== retry.userId) {
+      cancelConnectRetry();
+      return;
+    }
+    try {
+      await connectFor(retry.userId, retry.setSessionState);
+      if (connectRetry === retry) cancelConnectRetry();
+      clearIssue('app:account');
+    } catch (err) {
+      logIssue('app:account', "Couldn't finish connecting to sync; retrying", err);
+      if (connectRetry !== retry) return;
+      retry.attempt += 1;
+      retry.timer = setTimeout(() => runConnectRetry(), connectRetryDelayMs(retry.attempt));
+    }
+  }).catch((err) => logIssue('app:account', "Couldn't finish connecting to sync; retrying", err));
 }
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -342,7 +414,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // flow; it just means the next occurrence names itself instead of
         // costing another debugging session (task #65).
         void handleAuthEvent(event, newSession).catch((err) => {
-          console.error(`[auth] handling ${event} failed:`, err);
+          logIssue('app:account', `Couldn't handle a sign-in change (${event})`, err);
         });
       }, 0);
     });
@@ -351,7 +423,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // URL. Started after the listener exists, so its SIGNED_IN is handled like
     // any other sign-in. Native: a no-op. See lib/auth/oauth.web.ts.
     void completeOAuthRedirect().catch((err) => {
-      console.error('[auth] finishing the provider redirect failed:', err);
+      logIssue('app:account', "Couldn't finish signing in with the provider", err);
     });
 
     async function handleAuthEvent(event: string, newSession: Session | null) {
@@ -383,6 +455,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         // getPowerSync().disconnectAndClear() before calling supabase.auth.signOut()
         // -- by the time this fires, local state is already clean. This just
         // mirrors that into React/module state.
+        cancelConnectRetry();
         setCurrentSession(null);
         setSession(null);
       }
@@ -398,11 +471,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Supabase's own documented RN pattern, not a workaround.
     const appStateSub = AppState.addEventListener('change', (state: AppStateStatus) => {
       if (state === 'active') {
-        supabase.auth.startAutoRefresh();
+        void supabase.auth.startAutoRefresh().catch((err) =>
+          logIssue('app:token', "Couldn't resume renewing the sign-in token", err)
+        );
+        // A failed first connect waiting for its timer: try now -- coming back
+        // to the app is the likeliest moment the network is back too.
+        runConnectRetry();
         // Throttled inside to once per 10 minutes.
         void verifyAccountStillExists().catch((err) => console.warn('[auth] account check failed:', err));
       } else {
-        supabase.auth.stopAutoRefresh();
+        void supabase.auth.stopAutoRefresh().catch(() => {});
       }
     });
 

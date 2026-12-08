@@ -6,17 +6,21 @@ import {
   UpdateType,
 } from '@powersync/common';
 import { supabase } from '@/lib/supabase/client';
+import { withTimeout } from '@/lib/auth/withTimeout';
+import { isTokenStale } from '@/lib/auth/tokenFreshness';
 import { getCurrentSession } from '@/lib/auth/currentUser';
 import { planUpload, writeBackLocal } from '@/lib/sync/noteMerge';
 import { encryptField, tryDecryptField } from '@/lib/crypto/noteCrypto';
 import { encryptBodyWrittenHere } from '@/lib/notes/writtenHere';
 import { parseNoteContent } from '@/types/note';
 import * as Crypto from 'expo-crypto';
+import { logIssue, clearIssue, setIssueIdFactory, writeRow as writeIssueRow } from '@/lib/errors/issueLog';
+
+setIssueIdFactory(() => Crypto.randomUUID());
 
 const NOTES_TABLE = 'notes';
 const FOLDERS_TABLE = 'folders';
 const SETTINGS_TABLE = 'user_settings';
-const SYNC_ISSUE_MAX_AGE_MS = 60 * 24 * 60 * 60 * 1000; // 2 months
 
 // Row shape notes actually has server-side -- see
 // supabase/migrations/20260806122256_notes_and_profiles.sql. Used to narrow
@@ -130,16 +134,9 @@ function isStructuralError(error: any): boolean {
 // then insert rather than an upsert: PowerSync exposes its tables as SQLite
 // views over internal storage, and views have no ON CONFLICT.
 export async function recordSyncIssue(database: AbstractPowerSyncDatabase, noteId: string, message: string) {
-  await database.execute(`delete from sync_issues where note_id = ?`, [noteId]);
-  await database.execute(
-    `insert into sync_issues (id, note_id, message, occurred_at)
-     values (?, ?, ?, ?)`,
-    [Crypto.randomUUID(), noteId, message, new Date().toISOString()]
-  );
-  // Bounded growth: prune anything older than 2 months in the same write,
-  // rather than a separate cleanup job.
-  const cutoff = new Date(Date.now() - SYNC_ISSUE_MAX_AGE_MS).toISOString();
-  await database.execute(`delete from sync_issues where occurred_at < ?`, [cutoff]);
+  // The same write as every other issue (lib/errors/issueLog.ts), keyed by the
+  // note: delete then insert, pruning anything older than 2 months.
+  await writeIssueRow(database, noteId, message, new Date().toISOString());
 }
 
 async function clearSyncIssue(database: AbstractPowerSyncDatabase, noteId: string) {
@@ -513,9 +510,30 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
     const session = getCurrentSession();
     if (!session) return null;
 
+    // ...except when that token has expired (or is about to). supabase-js
+    // only refreshes on a timer it stops while the app is in the background,
+    // so a phone that wakes up hands PowerSync a dead token: 34 "JWT has
+    // expired" sync errors in three days on the iPhone, each one a refused
+    // connection and a retry. Refresh first. Safe from the deadlock above:
+    // connect() runs from handleAuthEvent, which AuthContext already defers
+    // out of the auth callback. On failure (offline) the old token goes out
+    // and PowerSync's own retry loop tries again; the error lands in the
+    // issue log via syncLogger, not on screen.
+    let token = session.access_token;
+    if (isTokenStale(session.expires_at, Date.now())) {
+      try {
+        const { data, error } = await withTimeout(supabase.auth.refreshSession(), 10_000, 'token refresh');
+        if (error) throw error;
+        if (data.session) token = data.session.access_token;
+        clearIssue('app:token');
+      } catch (err) {
+        logIssue('app:token', "Couldn't renew the sign-in token for sync", err);
+      }
+    }
+
     return {
       endpoint: process.env.EXPO_PUBLIC_POWERSYNC_URL!,
-      token: session.access_token,
+      token,
     };
   }
 

@@ -27,6 +27,7 @@ import { isDeviceKeyGated } from '@/lib/crypto/deviceKeyStore';
 import { withTimeout } from '@/lib/auth/withTimeout';
 import { wipeLocalDatabase } from '@/lib/powersync/migrateToEncrypted';
 import { closePowerSync, initPowerSync } from '@/lib/powersync/db';
+import { logIssue } from '@/lib/errors/issueLog';
 
 /**
  * Owns the lock state of the app.
@@ -259,11 +260,16 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
          */
         disposeSettingsWatch = watchSettings(async (changed) => {
           if (cancelled || !changed.includes(LOCK_SETTINGS_KEY)) return;
-          setLockSettingsState(await getLockSettings());
+          // watchSettings drops this promise, so a rejection would escape.
+          try {
+            setLockSettingsState(await getLockSettings());
+          } catch (err) {
+            logIssue('app:lock-settings', "Couldn't read the lock setting", err);
+          }
         });
       } catch (err) {
         if (cancelled) return;
-        console.error('Vault boot failed:', err);
+        logIssue('app:vault', "Couldn't open the vault at launch", err);
         setBootError(err instanceof Error ? `${err.message}\n\n${err.stack ?? ''}` : String(err));
         setStatus('failed');
       }
@@ -299,7 +305,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
       setHasBooted(true);
       setStatus('unlocked');
     } catch (err) {
-      console.error('Vault boot retry failed:', err);
+      logIssue('app:vault', "Couldn't open the vault at launch", err);
       setBootError(err instanceof Error ? `${err.message}\n\n${err.stack ?? ''}` : String(err));
       setStatus('failed');
     }
@@ -336,7 +342,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
     } catch (err) {
       // Same reasoning as the boot effect: a throw here would otherwise leave
       // the lock screen up with a button that silently does nothing.
-      console.error('Unlock failed:', err);
+      logIssue('app:unlock', "Couldn't unlock", err);
       setBootError(err instanceof Error ? `${err.message}\n\n${err.stack ?? ''}` : String(err));
       setStatus('failed');
     }
@@ -365,7 +371,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
       setHasBooted(true);
       setStatus('unlocked');
     } catch (err) {
-      console.error('Reset failed:', err);
+      logIssue('app:vault-reset', "Couldn't reset the vault", err);
       setBootError(err instanceof Error ? `${err.message}\n\n${err.stack ?? ''}` : String(err));
       setStatus('failed');
     }
@@ -383,7 +389,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
    */
   const lock = useCallback(() => {
     setStatus('locked');
-    void onLock().catch((err) => console.error('Lock teardown failed:', err));
+    void onLock().catch((err) => logIssue('app:lock', "Couldn't finish locking", err));
   }, []);
 
   const updateLockSettings = useCallback(async (next: LockSettings) => {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { getPowerSync } from '@/lib/powersync/db';
+import { getPowerSync, isPowerSyncReady } from '@/lib/powersync/db';
 import { interpretGateValue } from './policy';
+import { logIssue } from '@/lib/errors/issueLog';
 
 /**
  * Whether the API access gate is currently open, live.
@@ -21,6 +22,8 @@ export function useApiGateOpen(): boolean {
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
+    // Mounted while the database is closed (web, locked): closed it is.
+    if (!isPowerSyncReady()) return;
     const abortController = new AbortController();
     getPowerSync().watch(
       'SELECT api_gate_expires_at FROM ui_state WHERE id = ?',
@@ -33,7 +36,7 @@ export function useApiGateOpen(): boolean {
           // treating a lapsed expiry as closed.
           setOpen(interpretGateValue(value).enabled);
         },
-        onError: (err) => console.error('api gate watch error:', err),
+        onError: (err) => logIssue('app:api-gate-watch', "Couldn't read the apps access setting", err),
       },
       { signal: abortController.signal }
     );

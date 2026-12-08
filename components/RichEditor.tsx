@@ -62,6 +62,7 @@ import {
 } from '@/lib/notes/colourPalette';
 import { useKeyboardShown } from '@/hooks/useKeyboardShown';
 import type { ToolKey } from '@/lib/notes/toolbarContext';
+import { logIssue } from '@/lib/errors/issueLog';
 
 /**
  * The note editor. Native, no WebView.
@@ -1080,8 +1081,14 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
   const ensureTitle = useCallback(async () => {
     const instance = ref.current;
     if (!instance) return;
-    const html = await instance.getHTML();
-    if (needsTitle(html)) RUN.heading?.(instance);
+    // Called fire-and-forget; a native read that fails (the view already
+    // gone) just means no title fix this time.
+    try {
+      const html = await instance.getHTML();
+      if (needsTitle(html)) RUN.heading?.(instance);
+    } catch (err) {
+      logIssue('app:editor-title', "Couldn't check the note's title line", err);
+    }
   }, []);
 
   /** Once per opened note, on its first focus -- the moment someone is about to type. */

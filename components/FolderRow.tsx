@@ -113,7 +113,7 @@ export function FolderRow({
   const handleLongPress = useCallback(
     (event: any) => {
       if (!onRequestMenu) return;
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
       const { pageX = 0, pageY = 0 } = event?.nativeEvent ?? {};
       onRequestMenu({ x: pageX, y: pageY });
     },

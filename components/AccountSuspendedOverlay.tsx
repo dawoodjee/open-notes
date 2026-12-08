@@ -19,6 +19,7 @@ import {
   type Pending,
 } from '@/lib/account/suspension';
 import { logout } from '@/lib/auth/logout';
+import { clearIssue, logIssue } from '@/lib/errors/issueLog';
 
 /**
  * The whole app, replaced, while this account is pending deletion (Stage 15b).
@@ -169,6 +170,9 @@ function Suspended({ pending }: { pending: Pending }) {
     setBusy(true);
     try {
       await logout();
+      clearIssue('app:erase');
+    } catch (err) {
+      logIssue('app:erase', "Couldn't erase this device's copy", err);
     } finally {
       setBusy(false);
     }

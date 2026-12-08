@@ -71,6 +71,7 @@ import { folderPanePresentation } from '@/lib/layout/folderPane';
 // The same constant the editor's chrome decision uses. Two literals meaning
 // almost the same thing would drift the first time one was tuned.
 import { WIDE_LAYOUT_MIN_WIDTH, editorChrome } from '@/lib/layout/editorChrome';
+import { clearIssue, logIssue } from '@/lib/errors/issueLog';
 
 // How long the launch gate below will wait before giving up and painting
 // whatever it has. Deliberately generous -- it is a failsafe for a path that
@@ -242,9 +243,10 @@ export default function NotesLayout() {
         selectionRef.current.kind === 'folder' ? selectionRef.current.id : null
       );
       dispatch({ type: 'SELECT_NOTE', payload: { id: newNote.id } });
+      clearIssue('app:create-note');
       return newNote;
     } catch (err) {
-      console.error('Failed to create note in local SQLite:', err);
+      logIssue('app:create-note', "Couldn't create a note", err);
       return null;
     }
   }, []);
@@ -344,7 +346,7 @@ export default function NotesLayout() {
     // when the database finishes opening, and only a state value does that.
     if (!dbReady || authLoading) return;
     void autoCreateIfTrulyEmpty().catch((err) =>
-      console.error('Auto-create check failed:', err)
+      logIssue('app:auto-create', "Couldn't check for an empty notes list", err)
     );
     // Same three-state question as autoCreateIfTrulyEmpty, and answered in the
     // same place for the same reason: an empty folders table only means "this
@@ -354,7 +356,7 @@ export default function NotesLayout() {
       authLoading,
       signedIn: session !== null,
       hasSynced: getPowerSync().currentStatus.hasSynced === true,
-    }).catch((err) => console.error('Skills seed failed:', err));
+    }).catch((err) => logIssue('app:skills-seed', "Couldn't set up the Skills folder", err));
 
     if (!session) return;
     const ac = new AbortController();
@@ -366,7 +368,7 @@ export default function NotesLayout() {
           authLoading: false,
           signedIn: true,
           hasSynced: true,
-        }).catch((err) => console.error('Skills seed failed:', err));
+        }).catch((err) => logIssue('app:skills-seed', "Couldn't set up the Skills folder", err));
         return autoCreateIfTrulyEmpty();
       })
       .catch(() => {
@@ -414,7 +416,7 @@ export default function NotesLayout() {
           [],
           {
             onResult: (result) => setFolders(result.array.map(mapRowToFolder)),
-            onError: (err) => console.error('PowerSync folder watch error:', err),
+            onError: (err) => logIssue('app:folder-watch', "Couldn't read the folder list", err),
           },
           { signal: abortController.signal }
         );
@@ -446,18 +448,18 @@ export default function NotesLayout() {
               // from; declining deliberately leaves the gate held, and the
               // failsafe below covers a sync that never lands.
               void autoCreateIfTrulyEmpty().catch((err) =>
-                console.error('Auto-create check failed:', err)
+                logIssue('app:auto-create', "Couldn't check for an empty notes list", err)
               );
             },
             onError: (err) => {
-              console.error('PowerSync watch error:', err);
+              logIssue('app:notes-watch', "Couldn't read the notes list", err);
               setLaunchSettled(true);
             },
           },
           { signal: abortController.signal }
         );
       } catch (err) {
-        console.error('Failed to initialize PowerSync local database:', err);
+        logIssue('app:database', "Couldn't open the notes database", err);
         setLaunchSettled(true);
       }
     }
@@ -526,13 +528,14 @@ export default function NotesLayout() {
     if (stillCurrent) knownVersionRef.current.set(pending.id, advanced);
     try {
       await updateNoteInDB(pending.id, pending.html, pending.known);
+      clearIssue('app:save-note');
     } catch (err) {
       // Nothing was written, so the editor's text is still built on the old base.
       if (stillCurrent && knownVersionRef.current.get(pending.id) === advanced) {
         if (pending.known) knownVersionRef.current.set(pending.id, pending.known);
         else knownVersionRef.current.delete(pending.id);
       }
-      console.error('Failed to update note in local SQLite:', err);
+      logIssue('app:save-note', "Couldn't save a note", err);
     }
   }, []);
 
@@ -607,8 +610,9 @@ export default function NotesLayout() {
           console.warn(`[notes] discarding empty note ${noteId} on blur`);
         }
         await permanentDeleteNoteInDB(noteId);
+        clearIssue('app:discard-empty');
       } catch (err) {
-        console.error('Failed to discard empty note:', err);
+        logIssue('app:discard-empty', "Couldn't remove an empty note", err);
       }
     },
     [flushPendingWrite]
@@ -706,8 +710,9 @@ export default function NotesLayout() {
   const handleTogglePin = useCallback(async (id: string, pinned: boolean) => {
     try {
       await setNotePinned(id, pinned);
+      clearIssue('app:pin');
     } catch (err) {
-      console.error('Failed to pin note:', err);
+      logIssue('app:pin', "Couldn't pin or unpin a note", err);
     }
   }, []);
 
@@ -718,8 +723,9 @@ export default function NotesLayout() {
   const handleMoveNotes = useCallback(async (ids: string[], folderId: string | null) => {
     try {
       await setNotesFolder(ids, folderId);
+      clearIssue('app:move');
     } catch (err) {
-      console.error('Failed to move notes:', err);
+      logIssue('app:move', "Couldn't move notes", err);
     }
   }, []);
 
@@ -740,7 +746,7 @@ export default function NotesLayout() {
           dispatch({ type: 'SELECT_NOTE', payload: { id: null } });
         }
       } catch (err) {
-        console.error('Failed to trash notes:', err);
+        logIssue('app:trash', "Couldn't delete notes", err);
       }
     },
     [selectedNoteId]
@@ -752,8 +758,9 @@ export default function NotesLayout() {
       if (!source) return;
       try {
         await duplicateNoteInDB(source);
+        clearIssue('app:duplicate');
       } catch (err) {
-        console.error('Failed to duplicate note:', err);
+        logIssue('app:duplicate', "Couldn't duplicate a note", err);
       }
     },
     [notes]
@@ -816,7 +823,7 @@ export default function NotesLayout() {
         // into a collapsed branch, where it looks like nothing happened.
         if (parentId) setExpandedIds((prev) => new Set(prev).add(parentId));
       } catch (err) {
-        console.error('Failed to create folder:', err);
+        logIssue('app:folder-create', "Couldn't create a folder", err);
       }
     },
     []
@@ -825,8 +832,9 @@ export default function NotesLayout() {
   const handleRenameFolder = useCallback(async (folderId: string, name: string) => {
     try {
       await renameFolderInDB(folderId, name);
+      clearIssue('app:folder-rename');
     } catch (err) {
-      console.error('Failed to rename folder:', err);
+      logIssue('app:folder-rename', "Couldn't rename a folder", err);
     }
   }, []);
 
@@ -841,7 +849,7 @@ export default function NotesLayout() {
           setSelection(ALL_NOTES_SELECTION);
         }
       } catch (err) {
-        console.error('Failed to delete folder:', err);
+        logIssue('app:folder-delete', "Couldn't delete a folder", err);
       }
     },
     [selection]
@@ -850,16 +858,18 @@ export default function NotesLayout() {
   const handleToggleIncludeInNotes = useCallback(async (folderId: string, next: boolean) => {
     try {
       await setFolderIncludeInNotes(folderId, next);
+      clearIssue('app:folder-settings');
     } catch (err) {
-      console.error('Failed to change Include in Notes:', err);
+      logIssue('app:folder-settings', "Couldn't change a folder's settings", err);
     }
   }, []);
 
   const handleToggleGroupByDate = useCallback(async (folderId: string, next: boolean) => {
     try {
       await setFolderGroupByDate(folderId, next);
+      clearIssue('app:folder-settings');
     } catch (err) {
-      console.error('Failed to change Group By Date:', err);
+      logIssue('app:folder-settings', "Couldn't change a folder's settings", err);
     }
   }, []);
 
@@ -898,7 +908,7 @@ export default function NotesLayout() {
           if (disabled.includes(selection.id)) setSelection(ALL_NOTES_SELECTION);
         }
       } catch (err) {
-        console.error('Failed to change folder enabled state:', err);
+        logIssue('app:folder-settings', "Couldn't change a folder's settings", err);
       }
     },
     [selection, folderTree]
@@ -908,8 +918,9 @@ export default function NotesLayout() {
     async (folderId: string, visible: boolean) => {
       try {
         await setSubtreeApiVisibility(folderId, visible);
+        clearIssue('app:folder-settings');
       } catch (err) {
-        console.error('Failed to change folder API visibility:', err);
+        logIssue('app:folder-settings', "Couldn't change a folder's settings", err);
       }
     },
     []
@@ -918,40 +929,45 @@ export default function NotesLayout() {
   const handleMoveFolder = useCallback(async (folderId: string, direction: -1 | 1) => {
     try {
       await moveTopLevelFolder(folderId, direction);
+      clearIssue('app:folder-reorder');
     } catch (err) {
-      console.error('Failed to reorder folder:', err);
+      logIssue('app:folder-reorder', "Couldn't reorder folders", err);
     }
   }, []);
 
   const handleMoveFolderToIndex = useCallback(async (folderId: string, toIndex: number) => {
     try {
       await moveTopLevelFolderToIndex(folderId, toIndex);
+      clearIssue('app:folder-reorder');
     } catch (err) {
-      console.error('Failed to reorder folder:', err);
+      logIssue('app:folder-reorder', "Couldn't reorder folders", err);
     }
   }, []);
 
   const handleRestoreNote = useCallback(async (id: string) => {
     try {
       await restoreNoteInDB(id);
+      clearIssue('app:restore');
     } catch (err) {
-      console.error('Failed to restore note:', err);
+      logIssue('app:restore', "Couldn't restore a note", err);
     }
   }, []);
 
   const handleEmptyTrash = useCallback(async () => {
     try {
       await emptyTrashInDB();
+      clearIssue('app:empty-trash');
     } catch (err) {
-      console.error('Failed to empty trash:', err);
+      logIssue('app:empty-trash', "Couldn't empty Recently Deleted", err);
     }
   }, []);
 
   const handleSetHiddenFromApi = useCallback(async (id: string, hidden: boolean) => {
     try {
       await setNoteHiddenFromApi(id, hidden);
+      clearIssue('app:hide-from-apps');
     } catch (err) {
-      console.error('Failed to change API visibility in local SQLite:', err);
+      logIssue('app:hide-from-apps', "Couldn't change whether a note is visible to apps", err);
     }
   }, []);
 
@@ -960,7 +976,7 @@ export default function NotesLayout() {
       await trashNoteInDB(id);
       dispatch({ type: 'SELECT_NOTE', payload: { id: null } });
     } catch (err) {
-      console.error('Failed to trash note in local SQLite:', err);
+      logIssue('app:trash', "Couldn't delete a note", err);
     }
   }, []);
 
@@ -968,7 +984,7 @@ export default function NotesLayout() {
   useEffect(() => {
     if (!selectedNoteId) return;
     saveUiState({ lastOpenedNoteId: selectedNoteId }).catch((err) =>
-      console.error('Failed to persist last opened note:', err)
+      logIssue('app:remember-note', "Couldn't remember the last opened note", err)
     );
   }, [selectedNoteId]);
 
@@ -1043,7 +1059,7 @@ export default function NotesLayout() {
 
     scrollSaveTimeoutRef.current = setTimeout(() => {
       saveUiState({ editorScrollOffset: Math.round(offset) }).catch((err) =>
-        console.error('Failed to persist editor scroll offset:', err)
+        logIssue('app:remember-scroll', "Couldn't remember the scroll position", err)
       );
     }, 300);
   }, []);

@@ -301,7 +301,9 @@ export function watchSettings(onChanged: (changedKeys: string[]) => void): () =>
       onResult: () => {
         void reconcileSettings()
           .then((changed) => {
-            if (changed.length) onChanged(changed);
+            // Returned, so a rejecting async listener lands in the catch
+            // below instead of escaping.
+            if (changed.length) return onChanged(changed);
           })
           .catch((err) => console.warn('Settings watch reconcile failed:', err));
       },

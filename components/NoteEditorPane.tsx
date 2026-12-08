@@ -62,6 +62,7 @@ import { FolderPickerSheet } from './FolderPickerSheet';
 import AvatarMenuTrigger from './AvatarMenuTrigger';
 import { useApiGateOpen } from '@/lib/plaintext/useApiGate';
 import { useAccountScreenShowing } from './AccountSuspendedOverlay';
+import { guard } from '@/lib/errors/issueLog';
 
 export interface NoteEditorPaneProps {
   selectedNote: Note | undefined;
@@ -732,8 +733,10 @@ export default function NoteEditorPane({
             currentMatch={currentMatch}
             onStep={step}
             onSubmit={() => setRevealSignal((n) => n + 1)}
-            onReplaceOne={() => void runReplace(currentMatch < 0 ? 0 : currentMatch)}
-            onReplaceAll={() => void runReplace('all')}
+            onReplaceOne={() =>
+              void guard('app:replace', "Couldn't replace text", () => runReplace(currentMatch < 0 ? 0 : currentMatch))
+            }
+            onReplaceAll={() => void guard('app:replace', "Couldn't replace text", () => runReplace('all'))}
             onClose={closeFind}
             // Docked on a phone, a strip under the top bar everywhere else --
             // the same split the two reference screenshots draw.
