@@ -1,7 +1,7 @@
 # Stage 11.5 Phase 0 — editor migration spike findings
 
 **Date:** 2026-08-22
-**Branch:** `spike/enriched-editor` (throwaway, not merged)
+**Branch:** `spike/enriched-editor` (throwaway, not merged; kept as tag `archive/spike-enriched-editor`)
 **Question:** should `@10play/tentap-editor` be replaced by `react-native-enriched-html`?
 
 ## Verdict at the time: NO-GO — **subsequently overridden, and the migration shipped**
