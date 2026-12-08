@@ -181,19 +181,39 @@ purges to reach the function. To purge now instead of at 03:17:
    supabase functions deploy account-deletion --project-ref svbrvtnldkjwtnppsugi --no-verify-jwt
    ```
 
-3. Set the purge secret: a fresh random value, never the dev one. This
-   generates it, sets it, and leaves it on the clipboard for step 4, so it never
-   has to be typed or shown:
+3. Set the purge secret: a fresh random value, never the dev one. **First**
+   open the dashboard's SQL editor and put step 4's SQL in place, because
+   copying anything after this command replaces the secret on the clipboard.
+   This generates the secret, sets it, and leaves it on the clipboard, so it is
+   never typed or shown:
 
    ```bash
    S=$(openssl rand -hex 32) && supabase secrets set PURGE_SECRET="$S" --project-ref svbrvtnldkjwtnppsugi && printf %s "$S" | pbcopy && unset S
    ```
 
-4. Dashboard → SQL editor. Paste the clipboard over `<paste>`, then run:
+4. In the SQL editor, select `<paste>`, paste the clipboard over it, then run:
 
    ```sql
    select vault.create_secret('https://svbrvtnldkjwtnppsugi.supabase.co/functions/v1/account-deletion', 'account_purge_url');
    select vault.create_secret('<paste>', 'account_purge_secret');
+   ```
+
+   Prove the two match by sending the call the daily job would send (harmless
+   while nothing is due), then reading its answer a few seconds later. It must
+   be `200`; `403 forbidden` means Vault and the function hold different values.
+   Rotating the value uses `vault.update_secret((select id from vault.secrets
+   where name = 'account_purge_secret'), '<paste>')` in place of `create_secret`.
+
+   ```sql
+   select net.http_post(
+     url := (select decrypted_secret from vault.decrypted_secrets where name = 'account_purge_url'),
+     headers := jsonb_build_object('Content-Type', 'application/json',
+       'x-purge-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'account_purge_secret')),
+     body := '{"action":"purge"}'::jsonb);
+   ```
+
+   ```sql
+   select status_code, content::text from net._http_response order by created desc limit 1;
    ```
 
 5. PowerSync dashboard → Sync Streams: add `user_account_deletion` from
