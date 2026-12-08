@@ -18,6 +18,7 @@ import { StatusBar } from 'expo-status-bar';
 
 import { injectPwaHead, registerServiceWorker } from '@/lib/pwa/install';
 import { installGlobalErrorHandlers } from '@/lib/errors/globalHandlers';
+import { installEmailLinkSignIn } from '@/lib/auth/emailLinkSignIn';
 import { allowDevViewReRegistration } from '@/lib/errors/devViewRegistry';
 
 import '@/global.css';
@@ -35,6 +36,9 @@ LogBox.ignoreAllLogs(true);
 // Whatever escapes every guard goes to the issue log (Settings > Advanced),
 // not to a red screen. See lib/errors/globalHandlers.ts.
 installGlobalErrorHandlers();
+// The emailed sign-in link brings the app up with the session in its URL.
+// See lib/auth/emailLinkSignIn.ts.
+installEmailLinkSignIn();
 // Development only: hot reload re-running the editor's native view spec.
 allowDevViewReRegistration();
 

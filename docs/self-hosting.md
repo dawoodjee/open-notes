@@ -128,9 +128,10 @@ another device on your LAN can reach them. If a real phone will connect, replace
 `127.0.0.1` with your machine's LAN IP in `API_EXTERNAL_URL` and in the
 `EXPO_PUBLIC_*` URLs — a phone cannot resolve your laptop's loopback.
 
-Sign-in is a 6-digit emailed code, and out of the box nothing is sent: it is
-caught by **Mailpit**, a fake inbox at <http://127.0.0.1:8025>. Request a code in
-the app, open that page, read it.
+Sign-in is an emailed link, with a 6-digit code in the same email as a
+fallback. Out of the box nothing is sent: it is caught by **Mailpit**, a fake
+inbox at <http://127.0.0.1:8025>. Request a link in the app, open that page, and
+open the link on the device (or type the code).
 
 Then build the app — [building.md](building.md).
 
@@ -363,7 +364,8 @@ not only `Authorization`:
 curl -H "apikey: $ANON_KEY" https://api.notes.example.com/auth/v1/health
 ```
 
-**The sign-in email is a link, not a 6-digit code.** The `templates` service is
+**The sign-in email has a link but no code.** Sign-in still works through the
+link; the code is missing because the `templates` service is
 unreachable, or `MAILER_AUTOCONFIRM` is `false`. Check
 `docker compose --env-file ../.env logs auth | grep template` — a failed fetch
 is logged, then GoTrue silently falls back to its own link template, so the

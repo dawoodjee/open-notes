@@ -112,7 +112,8 @@ services:
       # up, and reading the column back. Ignore the warning.
       GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
 
-      # This app signs in with a 6-digit emailed code, not a password.
+      # This app signs in with an emailed link (a 6-digit code as fallback),
+      # never a password.
       GOTRUE_EXTERNAL_EMAIL_ENABLED: 'true'
       GOTRUE_MAILER_OTP_EXP: '3600'
       GOTRUE_MAILER_OTP_LENGTH: '6'
@@ -124,16 +125,16 @@ services:
       # same address -- ownership is proven at every sign-in regardless.
       #
       # Set it false and GoTrue sends the signup CONFIRMATION email instead of
-      # the sign-in code, so the app sits on a 6-digit code screen while the
-      # user's inbox holds a "confirm your email address" link. Matches
+      # the sign-in email, so the user's inbox holds a "confirm your email
+      # address" link that does not sign the app in. Matches
       # supabase/config.toml's `enable_confirmations = false`, which is what
       # the development stack has always run.
       GOTRUE_MAILER_AUTOCONFIRM: ${MAILER_AUTOCONFIRM:-true}
 
-      # Send the 6-digit code, not a magic link. Without these, GoTrue's stock
-      # template emails a clickable link and the app's code screen has nothing
-      # to type. Both templates point at the same file so the email is a code
-      # whichever path GoTrue takes.
+      # The app's own email: the sign-in link first, the 6-digit code under
+      # it as a fallback. GoTrue's stock template has the link alone, which
+      # still works; this one adds the code. Both templates point at the same
+      # file so the email is the same whichever path GoTrue takes.
       #
       # These are http:// URLs, not file paths, and that is not a stylistic
       # choice: GoTrue FETCHES the template, resolving the value as a URL
@@ -142,8 +143,8 @@ services:
       # scheme "notes"` -- and GoTrue then quietly falls back to its built-in
       # link template, so the only symptom is an email with no code in it.
       # Hence the `templates` service below.
-      GOTRUE_MAILER_SUBJECTS_MAGIC_LINK: Your sign-in code
-      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Your sign-in code
+      GOTRUE_MAILER_SUBJECTS_MAGIC_LINK: Your sign-in link
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Your sign-in link
       GOTRUE_MAILER_TEMPLATES_MAGIC_LINK: http://templates/magic_link.html
       GOTRUE_MAILER_TEMPLATES_CONFIRMATION: http://templates/magic_link.html
 
