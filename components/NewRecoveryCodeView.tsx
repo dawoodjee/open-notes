@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { AuthButton } from '@/components/auth/AuthButton';
 import { RecoveryCodeView } from '@/components/RecoveryCodeView';
 import { replaceRecoveryWrap } from '@/lib/crypto/keyBackup';
 import { commitNewRecoveryCode, prepareNewRecoveryCode } from '@/lib/crypto/vault';
@@ -47,9 +48,7 @@ export function NewRecoveryCodeView({ userId, onDone }: { userId: string; onDone
             ? 'Your old code no longer works. Your other devices are unaffected.'
             : 'Nothing changed: your old code still works. Check your connection and try again.'}
         </Text>
-        <Pressable onPress={onDone} className="rounded-2xl h-12 items-center justify-center bg-primary active:opacity-70">
-          <Text className="font-semibold text-primary-foreground">Done</Text>
-        </Pressable>
+        <AuthButton label="Done" onPress={onDone} />
       </View>
     );
   }

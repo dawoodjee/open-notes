@@ -1,5 +1,5 @@
 import { describe, it, expect } from './harness';
-import { readEmailLink, SPENT_LINK_MESSAGE } from '../lib/auth/emailLink';
+import { isAuthRedirect, readEmailLink, SPENT_LINK_MESSAGE } from '../lib/auth/emailLink';
 
 const TOKENS = 'access_token=AT&refresh_token=RT&expires_in=3600&token_type=bearer';
 
@@ -41,5 +41,21 @@ describe('readEmailLink -- only an emailed sign-in link signs in', () => {
     expect(readEmailLink('notes://#%E0%A4%A')).toBe(null);
     expect(readEmailLink(null)).toBe(null);
     expect(readEmailLink('')).toBe(null);
+  });
+});
+
+describe('isAuthRedirect -- sign-in redirects are not navigation', () => {
+  it('recognises the email link, the Google redirect and their errors', () => {
+    expect(isAuthRedirect(`notes://#${TOKENS}&type=magiclink`)).toBe(true);
+    expect(isAuthRedirect(`notes://#${TOKENS}&provider_token=G`)).toBe(true);
+    expect(isAuthRedirect('notes://#error=access_denied&error_code=otp_expired')).toBe(true);
+    expect(isAuthRedirect('notes://?code=abc')).toBe(true);
+  });
+
+  it('leaves ordinary app addresses alone', () => {
+    expect(isAuthRedirect('notes:///enable-sync')).toBe(false);
+    expect(isAuthRedirect('notes://')).toBe(false);
+    expect(isAuthRedirect('/note/123')).toBe(false);
+    expect(isAuthRedirect(null)).toBe(false);
   });
 });

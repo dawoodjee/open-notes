@@ -1,5 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { AuthButton } from '@/components/auth/AuthButton';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { LinkQr, decodeLinkQr } from '@/lib/crypto/deviceLink';
 import {
@@ -74,9 +75,7 @@ export function LinkScannerView({ onDone }: { onDone: () => void }) {
         <Text className="text-sm text-muted-foreground mb-6">
           Your other device is unlocking. Its notes will appear here once it finishes syncing.
         </Text>
-        <Pressable onPress={onDone} className="rounded-2xl h-12 items-center justify-center bg-primary active:opacity-70">
-          <Text className="font-semibold text-primary-foreground">Done</Text>
-        </Pressable>
+        <AuthButton label="Done" onPress={onDone} />
       </View>
     );
   }
@@ -91,23 +90,11 @@ export function LinkScannerView({ onDone }: { onDone: () => void }) {
         </Text>
         {error ? <Text className="text-sm text-destructive mb-4">{error}</Text> : null}
         {state === 'failed' ? (
-          <Pressable onPress={scanAgain} className="rounded-2xl h-12 items-center justify-center bg-primary active:opacity-70 mb-2">
-            <Text className="font-semibold text-primary-foreground">Scan again</Text>
-          </Pressable>
+          <AuthButton label="Scan again" onPress={scanAgain} className="mb-2" />
         ) : (
-          <Pressable
-            onPress={() => void send()}
-            disabled={state === 'sending'}
-            className={`rounded-2xl h-12 items-center justify-center mb-2 ${state === 'sending' ? 'bg-muted' : 'bg-primary active:opacity-70'}`}
-          >
-            <Text className={`font-semibold ${state === 'sending' ? 'text-muted-foreground' : 'text-primary-foreground'}`}>
-              {state === 'sending' ? 'Sending…' : 'Unlock it'}
-            </Text>
-          </Pressable>
+          <AuthButton label="Unlock it" onPress={() => void send()} busy={state === 'sending'} className="mb-2" />
         )}
-        <Pressable onPress={onDone} disabled={state === 'sending'} className="h-12 items-center justify-center active:opacity-60">
-          <Text className="text-muted-foreground">Cancel</Text>
-        </Pressable>
+        <AuthButton variant="quiet" label="Cancel" onPress={onDone} disabled={state === 'sending'} />
       </View>
     );
   }
@@ -123,20 +110,13 @@ export function LinkScannerView({ onDone }: { onDone: () => void }) {
           scan it here. The camera is used only to read that code.
         </Text>
         {permission.canAskAgain ? (
-          <Pressable
-            onPress={() => void requestPermission()}
-            className="rounded-2xl h-12 items-center justify-center bg-primary active:opacity-70 mb-2"
-          >
-            <Text className="font-semibold text-primary-foreground">Allow camera</Text>
-          </Pressable>
+          <AuthButton label="Allow camera" onPress={() => void requestPermission()} className="mb-2" />
         ) : (
           <Text className="text-sm text-foreground mb-4">
             Camera access is off for Notes. Turn it on in the device&apos;s Settings, then come back.
           </Text>
         )}
-        <Pressable onPress={onDone} className="h-12 items-center justify-center active:opacity-60">
-          <Text className="text-muted-foreground">Cancel</Text>
-        </Pressable>
+        <AuthButton variant="quiet" label="Cancel" onPress={onDone} />
       </View>
     );
   }
@@ -157,9 +137,7 @@ export function LinkScannerView({ onDone }: { onDone: () => void }) {
       <Text className="text-xs text-muted-foreground text-center mb-2">
         {notOurs ? "That isn't a Notes link code." : ' '}
       </Text>
-      <Pressable onPress={onDone} className="h-12 items-center justify-center active:opacity-60">
-        <Text className="text-muted-foreground">Cancel</Text>
-      </Pressable>
+      <AuthButton variant="quiet" label="Cancel" onPress={onDone} />
     </View>
   );
 }

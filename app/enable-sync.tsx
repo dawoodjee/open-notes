@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { IconButton } from '@/components/IconButton';
-import { Text as RNText, ActivityIndicator, Platform, View } from 'react-native';
+import { Text as RNText, Linking, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { OtpInput } from 'react-native-otp-entry';
 import { useRouter } from 'expo-router';
@@ -8,22 +8,20 @@ import { useRouter } from 'expo-router';
 import { VStack } from '@/components/ui/vstack';
 import { HStack } from '@/components/ui/hstack';
 import { Input, InputField } from '@/components/ui/input';
-import { Pressable } from '@/components/ui/pressable';
 import { SettingsHeader } from '@/components/ui/settings-group';
-import { UserRound, X } from 'lucide-react-native';
+import { MailCheck, UserRound, X } from 'lucide-react-native';
+import { AuthButton } from '@/components/auth/AuthButton';
+import { GoogleMark } from '@/components/auth/GoogleMark';
+import { friendlyAuthError } from '@/lib/auth/authErrors';
+import { EMAIL_CODE_ENABLED } from '@/lib/auth/emailCode';
 
 import { supabase } from '@/lib/supabase/client';
 import { isValidEmail, normalizeEmail } from '@/lib/validation/email';
 import { REDIRECT_TO, signInWithGoogle } from '@/lib/auth/oauth';
 import { onEmailLinkError } from '@/lib/auth/emailLinkSignIn';
-import {
-  SIGNUPS_CLOSED_MESSAGE,
-  SIGNUPS_CLOSED_NOTICE,
-  fetchSignupsClosed,
-  isSignupClosedError,
-} from '@/lib/auth/signups';
+import { SIGNUPS_CLOSED_NOTICE, fetchSignupsClosed } from '@/lib/auth/signups';
 import { useAuth } from '@/contexts/AuthContext';
-import { BACKGROUND, ON_ACCENT, useTheme } from '@/contexts/ThemeContext';
+import { BACKGROUND, useTheme } from '@/contexts/ThemeContext';
 
 type Step = 'email' | 'sent';
 
@@ -35,7 +33,18 @@ const OTP_TEXT = { light: '#0a0a0a', dark: '#fafafa' } as const;
 // The lime the rest of the sign-in flow already uses for its primary action.
 const OTP_FOCUS = '#84CC16';
 
-// Reached only by tapping "Manage Sync" in the avatar menu -- never shown
+/**
+ * Seconds before "Resend" is offered again. Supabase refuses a second email to
+ * the same address within about a minute on live (and rate-limits the whole
+ * project), so a resend tapped too early used to fail with a developer
+ * message; and on dev, where it succeeds, the screen gave no sign it had.
+ */
+const RESEND_COOLDOWN_S = 30;
+
+/** iOS opens the Mail app from this; elsewhere there is no dependable equivalent. */
+const CAN_OPEN_MAIL = Platform.OS === 'ios';
+
+// Reached only by tapping "Sign in" in the avatar menu -- never shown
 // automatically on launch. Email (send, then open the emailed link -- or type
 // its code) plus Google. The LINK is the default (Decisions Log, 2026-12-08):
 // live sends Supabase's stock email, which has no code at all, so the screen
@@ -61,6 +70,8 @@ export default function EnableSyncScreen() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showCode, setShowCode] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+  const [resent, setResent] = useState(false);
   // Asked of the server, not configured in the app -- see lib/auth/signups.ts.
   // null (could not ask) shows nothing; a refusal is still explained below.
   const [signupsClosed, setSignupsClosed] = useState<boolean | null>(null);
@@ -105,6 +116,13 @@ export default function EnableSyncScreen() {
   // well as in the Issues log.
   useEffect(() => onEmailLinkError(setError), []);
 
+  // Counts the resend cooldown down one second at a time.
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((s) => s - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
   // Validity is enforced by the button being unavailable, not by telling
   // someone their half-typed address is wrong. An address is invalid for most
   // of the time it is being typed, so anything that reacts while typing is
@@ -130,14 +148,16 @@ export default function EnableSyncScreen() {
     });
     setIsSubmitting(false);
     if (error) {
-      // GoTrue's own text here is "Signups not allowed for this instance",
-      // which reads like a fault and says nothing about existing accounts.
-      setError(isSignupClosedError(error) ? SIGNUPS_CLOSED_MESSAGE : error.message);
+      // Plain sentences rather than GoTrue's ("Signups not allowed for this
+      // instance", "you can only request this after 47 seconds").
+      setError(friendlyAuthError(error));
       return;
     }
+    setResent(step === 'sent');
     setEmail(address);
     setCode('');
     setShowCode(false);
+    setCooldown(RESEND_COOLDOWN_S);
     setStep('sent');
   }
 
@@ -156,7 +176,7 @@ export default function EnableSyncScreen() {
     });
     setIsSubmitting(false);
     if (error) {
-      setError(error.message);
+      setError(friendlyAuthError(error));
       return;
     }
     // Nothing to do with the session here, and no dismissal either -- the
@@ -177,7 +197,7 @@ export default function EnableSyncScreen() {
       // themselves, which is not an error and deserves no message.
       await signInWithGoogle();
     } catch (err: any) {
-      setError(err.message ?? 'Google sign-in failed');
+      setError(err?.message ? friendlyAuthError(err) : "Couldn't sign in with Google. Try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -202,149 +222,193 @@ export default function EnableSyncScreen() {
             Account. The header was the last thing on this screen still
             drawing its own chrome. */}
         <SettingsHeader
-          title="Sync Account"
+          title="Sign in"
           icon={UserRound}
-          right={
-            <IconButton icon={X} label="Close" onPress={dismiss} />
-          }
+          right={<IconButton icon={X} label="Close" onPress={dismiss} />}
         />
 
-        {/* px-5 pt-4, the same inset Settings' scroll area uses. This was
-            px-6, which is only 4pt out -- but it was 4pt against a header
-            sitting at px-5, so the title and the field below it started at
-            different left edges on the one screen. */}
-        <VStack className="flex-1 px-5 pt-4 gap-4">
-        {step === 'email' && (
-          <>
-            <RNText className="text-sm text-muted-foreground">
-              Enter your email and we&apos;ll send you a sign-in link.
-            </RNText>
-            {signupsClosed === true && (
-              <RNText className="text-sm text-muted-foreground">{SIGNUPS_CLOSED_NOTICE}</RNText>
-            )}
-            <Input className="rounded-lg h-11 px-3">
-              <InputField
-                value={email}
-                onChangeText={setEmail}
-                placeholder="janedoe@email.com"
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="email"
-                textContentType="emailAddress"
-                keyboardType="email-address"
-                className="text-sm"
-              />
-            </Input>
-            <Pressable
-              onPress={handleSendCode}
-              disabled={isSubmitting || !emailIsValid}
-              className="py-3 rounded-lg bg-lime-500 items-center active:bg-lime-600 disabled:opacity-50"
-            >
-              {isSubmitting ? (
-                <ActivityIndicator color={ON_ACCENT} />
-              ) : (
-                <RNText className="text-sm font-semibold text-on-accent">Send Link</RNText>
-              )}
-            </Pressable>
-
-            <HStack className="items-center gap-3 my-2">
-              <VStack className="flex-1 h-px bg-muted" />
-              <RNText className="text-xs text-muted-foreground">or</RNText>
-              <VStack className="flex-1 h-px bg-muted" />
-            </HStack>
-
-            <Pressable
-              onPress={handleGoogleSignIn}
-              disabled={isSubmitting}
-              className="py-3 rounded-lg border border-border items-center active:bg-secondary disabled:opacity-50"
-            >
-              <RNText className="text-sm font-semibold text-foreground">Continue with Google</RNText>
-            </Pressable>
-          </>
-        )}
-
-        {step === 'sent' && (
-          <>
-            <RNText className="text-base font-semibold text-foreground">Check your email</RNText>
-            <RNText className="text-sm text-muted-foreground">
-              We sent a sign-in link to {email}. Open it on this device and you&apos;re in.
-            </RNText>
-            <Pressable
-              onPress={() => void handleSendCode()}
-              disabled={isSubmitting}
-              className="py-3 rounded-lg border border-border items-center active:bg-secondary disabled:opacity-50"
-            >
-              {isSubmitting ? (
-                <ActivityIndicator />
-              ) : (
-                <RNText className="text-sm font-semibold text-foreground">Send Again</RNText>
-              )}
-            </Pressable>
-
-            {!showCode ? (
-              <Pressable onPress={() => setShowCode(true)} className="items-center py-2">
-                <RNText className="text-xs text-muted-foreground">Enter a code instead</RNText>
-              </Pressable>
-            ) : (
+        {/* px-5 pt-4, the same inset Settings' scroll area uses, so the title
+            and the field below it start at one left edge. */}
+        {/* Scrolls so the keyboard never hides what's below the field: the
+            code boxes push Verify and any "That code didn't work" error under
+            a number pad on a phone. automaticallyAdjustKeyboardInsets is the
+            iOS-native answer (the scroll view insets itself by the keyboard's
+            height); "handled" keeps a tap on a button from being spent just
+            dismissing the keyboard. */}
+        <ScrollView
+          className="flex-1"
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
+          showsVerticalScrollIndicator={false}
+        >
+          <VStack className="px-5 pt-4 pb-6 gap-4">
+            {step === 'email' && (
               <>
-                <RNText className="text-sm text-muted-foreground">
-                  If your email has a 6-digit code, enter it here.
-                </RNText>
-                {/* One box per digit. Beyond looking right, this fixes a real
-                    bug: the old single field gated its button on the RAW string
-                    length, so a code pasted as "123 456" was seven characters
-                    and the button stayed dead with nothing explaining why.
-                    Boxes normalise on the way in, so that cannot happen. */}
-                <OtpInput
-                  numberOfDigits={6}
-                  autoFocus
-                  focusColor={OTP_FOCUS}
-                  // What makes iOS offer the code straight from the
-                  // notification banner and Android autofill it.
-                  textInputProps={{
-                    autoComplete: 'one-time-code',
-                    textContentType: 'oneTimeCode',
-                    accessibilityLabel: 'Six-digit sign-in code',
-                  }}
-                  onTextChange={setCode}
-                  // Fires on the sixth digit, so the common case needs no
-                  // Verify tap. The button stays for the retry after a wrong
-                  // code, when the field is already full.
-                  onFilled={(filled) => void handleVerifyCode(filled)}
-                  theme={{
-                    pinCodeContainerStyle: {
-                      borderColor: OTP_BORDER[scheme],
-                      backgroundColor: 'transparent',
-                      borderWidth: 1,
-                      borderRadius: 12,
-                      width: 46,
-                      height: 52,
-                    },
-                    pinCodeTextStyle: { color: OTP_TEXT[scheme], fontSize: 20, fontWeight: '600' },
-                    focusStickStyle: { backgroundColor: OTP_FOCUS },
-                  }}
+                <VStack className="gap-1.5 mb-1">
+                  <RNText className="text-[22px] font-bold text-foreground">Sync your notes</RNText>
+                  <RNText className="text-[15px] leading-[21px] text-muted-foreground">
+                    Keep your notes on all your devices. They&apos;re end-to-end encrypted, so only your
+                    devices can read them.
+                  </RNText>
+                </VStack>
+                {signupsClosed === true && (
+                  <RNText className="text-[15px] text-muted-foreground">{SIGNUPS_CLOSED_NOTICE}</RNText>
+                )}
+
+                <VStack className="gap-1.5">
+                  <RNText className="text-[13px] font-medium text-muted-foreground">Email</RNText>
+                  <Input className="rounded-xl h-12 px-3">
+                    <InputField
+                      value={email}
+                      onChangeText={(text) => {
+                        setEmail(text);
+                        if (error) setError(null);
+                      }}
+                      placeholder="you@example.com"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      autoComplete="email"
+                      textContentType="emailAddress"
+                      keyboardType="email-address"
+                      // Return sends, so a keyboard user never has to reach for the button.
+                      returnKeyType="send"
+                      onSubmitEditing={() => {
+                        if (emailIsValid && !isSubmitting) void handleSendCode();
+                      }}
+                      accessibilityLabel="Email address"
+                      className="text-[17px]"
+                    />
+                  </Input>
+                </VStack>
+
+                <AuthButton
+                  label="Email me a sign-in link"
+                  onPress={() => void handleSendCode()}
+                  disabled={!emailIsValid}
+                  busy={isSubmitting}
                 />
-                <Pressable
-                  onPress={() => void handleVerifyCode()}
-                  disabled={isSubmitting || code.length !== 6}
-                  className="py-3 rounded-lg bg-lime-500 items-center active:bg-lime-600 disabled:opacity-50"
-                >
-                  {isSubmitting ? (
-                    <ActivityIndicator color={ON_ACCENT} />
-                  ) : (
-                    <RNText className="text-sm font-semibold text-on-accent">Verify</RNText>
-                  )}
-                </Pressable>
+
+                <HStack className="items-center gap-3 my-1">
+                  <VStack className="flex-1 h-px bg-border" />
+                  <RNText className="text-[13px] text-muted-foreground">or</RNText>
+                  <VStack className="flex-1 h-px bg-border" />
+                </HStack>
+
+                <AuthButton
+                  variant="secondary"
+                  label="Continue with Google"
+                  icon={<GoogleMark />}
+                  onPress={() => void handleGoogleSignIn()}
+                  disabled={isSubmitting}
+                />
               </>
             )}
-            <Pressable onPress={() => setStep('email')} className="items-center py-2">
-              <RNText className="text-xs text-muted-foreground">Use a different email</RNText>
-            </Pressable>
-          </>
-        )}
 
-        {error && <RNText className="text-xs text-destructive">{error}</RNText>}
-        </VStack>
+            {step === 'sent' && (
+              <>
+                <VStack className="items-center gap-3 mt-2 mb-2">
+                  <View className="w-16 h-16 rounded-full bg-lime-100 items-center justify-center">
+                    <MailCheck size={30} color="#4d7c0f" />
+                  </View>
+                  <RNText className="text-[22px] font-bold text-foreground text-center">Check your email</RNText>
+                  <RNText className="text-[15px] leading-[21px] text-muted-foreground text-center">
+                    We sent a sign-in link to{'\n'}
+                    <RNText className="font-semibold text-foreground">{email}</RNText>
+                    {'\n'}Open it on this device to sign in.
+                  </RNText>
+                  {resent && (
+                    <RNText className="text-[13px] text-lime-700" accessibilityLiveRegion="polite">
+                      Sent again. Use the newest email.
+                    </RNText>
+                  )}
+                </VStack>
+
+                {CAN_OPEN_MAIL && (
+                  <AuthButton
+                    label="Open Mail"
+                    onPress={() => void Linking.openURL('message://').catch(() => {})}
+                  />
+                )}
+                <AuthButton
+                  variant={CAN_OPEN_MAIL ? 'secondary' : 'primary'}
+                  label={cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend email'}
+                  onPress={() => void handleSendCode()}
+                  disabled={cooldown > 0}
+                  busy={isSubmitting && !showCode}
+                />
+
+                {EMAIL_CODE_ENABLED &&
+                  (!showCode ? (
+                    <AuthButton variant="quiet" label="Enter a code instead" onPress={() => setShowCode(true)} />
+                  ) : (
+                    <VStack className="gap-3 mt-1">
+                      <RNText className="text-[15px] text-muted-foreground">
+                        Or type the 6-digit code from the email.
+                      </RNText>
+                      {/* One box per digit. Beyond looking right, this fixes a real
+                          bug: the old single field gated its button on the RAW
+                          string length, so a code pasted as "123 456" was seven
+                          characters and the button stayed dead. */}
+                      <OtpInput
+                        numberOfDigits={6}
+                        autoFocus
+                        focusColor={OTP_FOCUS}
+                        // What makes iOS offer the code straight from the
+                        // notification banner and Android autofill it.
+                        textInputProps={{
+                          autoComplete: 'one-time-code',
+                          textContentType: 'oneTimeCode',
+                          accessibilityLabel: 'Six-digit sign-in code',
+                        }}
+                        onTextChange={(text) => {
+                          setCode(text);
+                          if (error) setError(null);
+                        }}
+                        // Fires on the sixth digit, so the common case needs no
+                        // Verify tap. The button stays for the retry after a wrong
+                        // code, when the field is already full.
+                        onFilled={(filled) => void handleVerifyCode(filled)}
+                        theme={{
+                          pinCodeContainerStyle: {
+                            borderColor: OTP_BORDER[scheme],
+                            backgroundColor: 'transparent',
+                            borderWidth: 1,
+                            borderRadius: 12,
+                            width: 46,
+                            height: 52,
+                          },
+                          pinCodeTextStyle: { color: OTP_TEXT[scheme], fontSize: 20, fontWeight: '600' },
+                          focusStickStyle: { backgroundColor: OTP_FOCUS },
+                        }}
+                      />
+                      <AuthButton
+                        label="Verify"
+                        onPress={() => void handleVerifyCode()}
+                        disabled={code.length !== 6}
+                        busy={isSubmitting}
+                      />
+                    </VStack>
+                  ))}
+
+                <AuthButton
+                  variant="quiet"
+                  label="Use a different email"
+                  onPress={() => {
+                    setError(null);
+                    setResent(false);
+                    setStep('email');
+                  }}
+                />
+              </>
+            )}
+
+            {error && (
+              <RNText className="text-[15px] text-destructive text-center" accessibilityLiveRegion="assertive">
+                {error}
+              </RNText>
+            )}
+          </VStack>
+        </ScrollView>
       </View>
     </SafeAreaView>
   );

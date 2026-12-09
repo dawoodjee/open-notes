@@ -613,6 +613,41 @@ Measure two routes and escalate with a recommendation:
   - Google sign-in under the scene lifecycle;
   - the parked "Check your email" screen reappearing over the recovery-code screen. It wasn't seen again on 0.2.0 at `6742203` and later, but wasn't retested on purpose.
 
+## Web: the email sign-in link must land in the web app (added 2026-12-09) · not started
+
+**Problem (found in the sign-in polish, `dev-docs/design/sign-in-2026-12/README.md`, "For you to decide" #3):**
+- On web, `app/enable-sync.tsx` calls `signInWithOtp` with no `emailRedirectTo`.
+  - This is deliberate (commit `acf3245`): "Web has no hosted app on live, so it keeps the project default".
+- GoTrue therefore falls back to `site_url`, which is `notes://` on dev (`supabase/config.toml`) and on live.
+- So a link requested from the browser opens the native app, or nothing on a desktop. The web app never receives the session.
+- Measured on dev 2026-12-09: the Mailpit link for a web request had `redirect_to=notes://`.
+  - Opening the same token fragment on `http://localhost:8081/` by hand signed the web app in and reached the unlock screen.
+  - So the web side already consumes the session; only the redirect is wrong.
+
+**Fix:**
+1. **Web sends its own origin.** `emailRedirectTo` is the web `REDIRECT_TO` (`lib/auth/oauth.web.ts`), as Google sign-in on web already does.
+   - The `Platform.OS === 'web' ? undefined` branch goes; `enable-sync.tsx` imports one `REDIRECT_TO` per platform.
+   - Resend uses the same call, so it follows.
+2. **Every stack allows that origin.** GoTrue silently swaps a redirect it doesn't trust for `site_url`.
+   - So each web origin must be in the stack's redirect allow-list, with a `/**` wildcard so the web base path matches.
+   - **Dev** (`supabase/config.toml` `additional_redirect_urls`): add `http://localhost:8081/**` (Metro web). 8102 and 8130 are already there. Restart the dev stack's auth container.
+   - **Self-host** (`selfhost/`): its auth env's redirect allow-list gets the self-host web origin. Read `docs/two-stacks.md` first.
+   - **Live:** the dashboard's Auth → URL Configuration → Redirect URLs gets the live web origin, if and when web is hosted for live.
+     - Until then live web keeps today's behaviour, and the plan says so.
+3. **Test:** a pure function that picks the redirect per platform, so nobody reintroduces the `undefined` branch unnoticed.
+4. **The code path on web:** `EXPO_PUBLIC_EMAIL_CODE` already covers it; nothing changes there.
+
+**Checkpoint (dev, web build at phone width in the browser pane):**
+- Request a link from the web app.
+- The Mailpit email's `redirect_to` is the web origin.
+- Opening the link in the browser lands signed in on the new-device unlock screen, or on "Save your recovery code" for a new account.
+- iOS still gets `redirect_to=notes://`: request on the simulator and check its email too.
+- Tests, `tsc` and lint clean.
+
+**Needs Adam:**
+- Only for live: the dashboard Redirect URLs edit, and the decision whether live web is hosted at all.
+- Dev and self-host need nothing from you.
+
 ## Out of scope for iteration 3
 
 Listed so these don't evaporate:
@@ -1175,3 +1210,31 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
     - **after:** 1 `PATCH` + 1 `GET`.
   - The server copy grew by the ten saves' worth (284 → 364 bytes of ciphertext over both runs).
   - **Not exercised on a device:** the order of folders and notes created offline together. Folder creation needs a gesture-handler tap the simulator can't send, so it's covered by the unit tests only.
+
+### 2026-12-09 — Sign-in polish: account row in the menu, code entry per stack, one button style
+
+- **Menu account row (Adam: "one row, two lines"):**
+  - Signed in: lime initials badge, then the full name (or the email when no name is set), then "User Devices" underneath. Tapping it opens Manage Account.
+  - Signed out: the same shape with a red badge, "Sign in" as the name, and "Sync notes across devices" underneath. Tapping it opens `/enable-sync`.
+  - The row moved to the **top** of the menu, as the Apple ID card leads iOS Settings. It replaces the bottom "Manage Account" / red "Sync" item.
+  - **Accepted:** "Manage Account" is no longer a menu label. The sheet keeps that title, and `LinkRequestView`'s instructions now say "open the menu, tap your name, then Link a device".
+- **User Devices (Adam: "the two actions now"):**
+  - Manage Account's "Your other devices" section is renamed "User Devices" and still holds just Link a device and New recovery code.
+  - **Deferred:** a real list of signed-in devices waits for iteration 4's sync-hardening stage. It needs a server-side devices table, which doesn't exist yet.
+- **Code entry per stack (Adam: "per-stack build setting"):**
+  - `EXPO_PUBLIC_EMAIL_CODE` (`lib/auth/emailCode.ts`). It's on unless set to `"false"`, and only `eas.json`'s `live` profile sets it.
+  - Live's email template has no code, so "Enter a code instead" would be a dead end there.
+  - **Accepted:**
+    - The flag is fixed at build time. Adding a code to live's email template later means changing `eas.json` and rebuilding; the app can't discover it.
+    - A mismatch (flag on, template without a code) shows a path that can't succeed.
+  - **Proven:** a web export with the flag off compiles it to `const t=!1`. Dev shows the option.
+- **One button component, `components/auth/AuthButton.tsx`:**
+  - Variants: primary (lime), secondary (outlined), quiet (text) and destructive (red); 48pt tall with 17pt text.
+  - The sign-in sheet and every key screen now use it. Before, those screens drew black `bg-primary` buttons while the sheet drew lime ones.
+- **Fixed on the way:**
+  - The sign-in sheet came back on top of "Save your recovery code" after the link opened. Cause: the router pushed the auth redirect as a duplicate screen. Fix: `app/+native-intent.tsx` drops auth redirects. Proven before and after on the iOS 27.2 simulator.
+  - The editor's keyboard covered the recovery code. Fix: `KeyStepOverlay` dismisses the keyboard.
+  - The number pad covered Verify and the wrong-code error. Fix: the sheet scrolls with the keyboard.
+- **Verified:**
+  - 525/525 tests, `tsc` and `expo lint` clean (8 warnings, the same as main).
+  - Gallery: `dev-docs/design/sign-in-2026-12/README.md`.

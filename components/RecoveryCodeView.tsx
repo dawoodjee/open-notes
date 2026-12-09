@@ -4,6 +4,7 @@ import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { clearIssue, logIssue } from '@/lib/errors/issueLog';
 import { KeyStepScreen } from '@/components/KeyStepScreen';
+import { AuthButton } from '@/components/auth/AuthButton';
 import {
   CURRENT_RECOVERY_FORMAT,
   RECOVERY_WORDS,
@@ -149,12 +150,7 @@ export function RecoveryCodeView({
           while it is on the clipboard. Paper is safer.
         </Text>
 
-        <Pressable
-          onPress={() => setStep('verify')}
-          className="bg-primary rounded-2xl h-12 items-center justify-center active:opacity-70"
-        >
-          <Text className="text-primary-foreground font-semibold">I&apos;ve written it down</Text>
-        </Pressable>
+        <AuthButton label="I've written it down" onPress={() => setStep('verify')} />
       </KeyStepScreen>
     );
   }
@@ -178,7 +174,10 @@ export function RecoveryCodeView({
         </Text>
       </View>
 
-      <Pressable
+      <AuthButton
+        label="Done"
+        busy={busy}
+        disabled={!matches}
         onPress={async () => {
           setBusy(true);
           try {
@@ -193,15 +192,7 @@ export function RecoveryCodeView({
             setBusy(false);
           }
         }}
-        disabled={!matches || busy}
-        className={`rounded-2xl h-12 items-center justify-center ${
-          matches && !busy ? 'bg-primary active:opacity-70' : 'bg-muted'
-        }`}
-      >
-        <Text className={`font-semibold ${matches && !busy ? 'text-primary-foreground' : 'text-muted-foreground'}`}>
-          {busy ? 'Saving…' : 'Done'}
-        </Text>
-      </Pressable>
+      />
     </KeyStepScreen>
   );
 }
@@ -272,7 +263,7 @@ export function RecoveryCodeInput({
                   bad
                     ? 'border-destructive'
                     : isFocused
-                      ? 'border-foreground'
+                      ? 'border-lime-500'
                       : 'border-border'
                 }`}
               >

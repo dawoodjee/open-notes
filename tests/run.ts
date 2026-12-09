@@ -39,6 +39,7 @@ import './search.test';
 import './emailLink.test';
 import './deviceLink.test';
 import './coalesceCrud.test';
+import './authErrors.test';
 import './desktopTopBar.test';
 import './sheetMount.test';
 import './basePath.test';

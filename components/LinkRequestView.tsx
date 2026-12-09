@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { AuthButton } from '@/components/auth/AuthButton';
 import { QrCode } from '@/components/QrCode';
 import { encodeLinkQr, openLinkedKey } from '@/lib/crypto/deviceLink';
 import {
@@ -115,8 +116,8 @@ export function LinkRequestView({
     <View>
       <Text className="text-xl font-semibold text-foreground mb-3">Link from a signed-in device</Text>
       <Text className="text-sm text-muted-foreground mb-6">
-        On a device that can already read your notes, open Manage Account → Link a device, and scan
-        this code. It only works for your account, and only for ten minutes.
+        On a device that can already read your notes, open the menu, tap your name, then Link a device,
+        and scan this code. It only works for your account, and only for ten minutes.
       </Text>
 
       <View className="items-center mb-6">
@@ -140,21 +141,15 @@ export function LinkRequestView({
       {error ? <Text className="text-sm text-destructive mb-4">{error}</Text> : null}
 
       {state === 'expired' || state === 'failed' ? (
-        <Pressable
-          onPress={again}
-          className="rounded-2xl h-12 items-center justify-center bg-primary active:opacity-70 mb-2"
-        >
-          <Text className="font-semibold text-primary-foreground">Show a new code</Text>
-        </Pressable>
+        <AuthButton label="Show a new code" onPress={again} className="mb-2" />
       ) : null}
 
-      <Pressable
+      <AuthButton
+        variant="quiet"
+        label="Enter the recovery code instead"
         onPress={onBack}
         disabled={state === 'unlocking'}
-        className="h-12 items-center justify-center active:opacity-60"
-      >
-        <Text className="text-muted-foreground">Enter the recovery code instead</Text>
-      </Pressable>
+      />
     </View>
   );
 }
