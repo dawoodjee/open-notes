@@ -696,6 +696,17 @@ Measure two routes and escalate with a recommendation:
 
 **Release:** a GitHub release `v0.2.1` with the APK, as for 0.2.0, only on Adam's go.
 
+**Builds made (2026-12-09, at `0726874`):**
+- **APK** `~/React/notes-apk/open-notes-live-0726874.apk`:
+  - versionName 0.2.1;
+  - certificate `f07d7219…a120`, unchanged;
+  - bundle has the live Supabase and PowerSync addresses and no `127.0.0.1:54321` / `:8080`;
+  - the build loaded `EXPO_PUBLIC_EMAIL_CODE` from the live profile.
+- **iPad** `ios/build/Build/Products/Release-iphoneos/Notes.app`, compiled for a generic device, team `CSQF3NV289`: version 0.2.1, live address present, dev absent.
+  - **Gotcha:** `ios/` is generated and gitignored, and `scripts/ios-live.sh` only re-runs prebuild when the scheme name changes. So a version bump in `app.json` did not reach `ios/Notes/Info.plist`, and the first build said 0.2.0.
+  - Fixed by setting `CFBundleShortVersionString` to 0.2.1, which is what prebuild writes.
+  - Next time, run `npx expo prebuild --platform ios` after a version bump.
+
 ## Out of scope for iteration 3
 
 Listed so these don't evaporate:
