@@ -613,7 +613,7 @@ Measure two routes and escalate with a recommendation:
   - Google sign-in under the scene lifecycle;
   - the parked "Check your email" screen reappearing over the recovery-code screen. It wasn't seen again on 0.2.0 at `6742203` and later, but wasn't retested on purpose.
 
-## Web: the email sign-in link must land in the web app (added 2026-12-09) · not started
+## Web: the email sign-in link must land in the web app (added 2026-12-09) · done, branch `web-email-link`
 
 **Problem (found in the sign-in polish, `dev-docs/design/sign-in-2026-12/README.md`, "For you to decide" #3):**
 - On web, `app/enable-sync.tsx` calls `signInWithOtp` with no `emailRedirectTo`.
@@ -647,6 +647,27 @@ Measure two routes and escalate with a recommendation:
 **Needs Adam:**
 - Only for live: the dashboard Redirect URLs edit, and the decision whether live web is hosted at all.
 - Dev and self-host need nothing from you.
+
+**Localhost and live:** never add `localhost` to live's allow-list to make a local rehearsal work.
+- An emailed link carries the account's session tokens. Allowing localhost would hand them to whatever runs on that port on any machine that opens the link.
+- A web build pointed at live but served from localhost therefore gets `notes://` links. That is expected, not a regression.
+- Rehearse live web from its real domain.
+
+**Done (2026-12-09):**
+- **Code:**
+  - `lib/auth/webRedirect.ts` builds the web return address; Google (`oauth.web.ts`) and the email request share it.
+  - `enable-sync.tsx` now always sends `emailRedirectTo: REDIRECT_TO`, the per-platform constant.
+- **Dev:** added `http://localhost:8081/**` to `supabase/config.toml`. It applies at the next `supabase start`; 8102 was already allowed.
+- **Self-host:** `.env.example` spells out the origin-with-wildcard entry. The compose file already reads `ADDITIONAL_REDIRECT_URLS`.
+- **Verified:**
+  - 529/529 tests, 4 of them new in `tests/webRedirect.test.ts`.
+  - `tsc` clean.
+  - Web build on `localhost:8102`: a request for `web-link@example.test` produced a Mailpit link with `redirect_to=http://localhost:8102/`.
+  - Opening that link in the browser landed in the web app, with the hash consumed, on "Save your recovery code".
+- **Not run:**
+  - A fresh iOS request. The signed-in simulator can't reach the sign-in sheet without the menu, which takes a gesture-handler tap the simulator can't send.
+  - Native builds send the same `{ emailRedirectTo: REDIRECT_TO }` as before, with `REDIRECT_TO = 'notes://'` (`lib/auth/oauth.ts`).
+- **Live:** unchanged until web is hosted there. Then its origin goes into the dashboard's Redirect URLs.
 
 ## Out of scope for iteration 3
 

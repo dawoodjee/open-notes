@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase/client';
-import { withBase } from '@/lib/pwa/basePath';
+import { webRedirectTo } from '@/lib/auth/webRedirect';
 import { classifyOAuthError } from './oauthErrors';
 import { takeOAuthReturn } from './oauthReturn';
 
@@ -31,8 +31,7 @@ export {
 export const OAUTH_STATE_TTL_MS = 5 * 60 * 1000;
 
 /** Where Google sends the person back: this site, at the web app's base. */
-export const REDIRECT_TO =
-  typeof window === 'undefined' ? withBase('/') : `${window.location.origin}${withBase('/')}`;
+export const REDIRECT_TO = webRedirectTo(typeof window === 'undefined' ? undefined : window.location.origin);
 
 export const GOOGLE_PROMPT = { prompt: 'select_account' };
 

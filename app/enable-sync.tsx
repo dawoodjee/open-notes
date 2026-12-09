@@ -139,12 +139,13 @@ export default function EnableSyncScreen() {
 
     setIsSubmitting(true);
     setError(null);
-    // The link comes back to the app on purpose rather than by way of the
-    // project's Site URL. Web has no hosted app on live, so it keeps the
-    // project default.
+    // The link comes back to wherever it was asked for: the app's scheme on a
+    // phone, this site's origin on web (REDIRECT_TO is per platform -- see
+    // lib/auth/webRedirect.ts). Without it, GoTrue falls back to its Site URL,
+    // which is the phone scheme, and a browser never receives the session.
     const { error } = await supabase.auth.signInWithOtp({
       email: address,
-      options: Platform.OS === 'web' ? undefined : { emailRedirectTo: REDIRECT_TO },
+      options: { emailRedirectTo: REDIRECT_TO },
     });
     setIsSubmitting(false);
     if (error) {
