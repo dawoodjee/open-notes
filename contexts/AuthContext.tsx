@@ -16,8 +16,14 @@ import { connectRetryDelayMs } from '@/lib/auth/connectRetry';
 import { clearIssue, logIssue } from '@/lib/errors/issueLog';
 import { setPendingAdoption } from '@/lib/crypto/adoption';
 import { setPendingKeySetup } from '@/lib/crypto/keySetup';
-import { AccountKeyRecord, fetchAccountKey, uploadAccountKey } from '@/lib/crypto/keyBackup';
-import { resolveRecoveryFormat, unwrapDataKeyWithRecoveryCode } from '@/lib/crypto/keys';
+import {
+  AccountKeyRecord,
+  fetchAccountKey,
+  resetAccountEncryption,
+  uploadAccountKey,
+} from '@/lib/crypto/keyBackup';
+import { keyFingerprint, resolveRecoveryFormat, unwrapDataKeyWithRecoveryCode } from '@/lib/crypto/keys';
+import { LinkKeyMismatchError } from '@/lib/crypto/deviceLink';
 import { reEncryptLocalNotes } from '@/lib/crypto/reEncrypt';
 import {
   adoptAccountDataKey,
@@ -184,8 +190,44 @@ function beginAdoption(
   record: AccountKeyRecord,
   setSessionState: (s: Session | null) => void
 ): 'blocked' {
+  /**
+   * Everything after the account key is in hand, whichever way it arrived:
+   * unwrapped with the recovery code, or opened from another device's link
+   * (whose fingerprint deviceLink.openLinkedKey has already checked).
+   */
+  async function adoptWithKey(accountKey: Uint8Array): Promise<void> {
+    const { previousKey } = await adoptAccountDataKey(
+      accountKey,
+      userId,
+      record.recoveryWrappedKey,
+      record.recoverySalt,
+      record.kdfParams
+    );
+
+    // Both keys are in hand only here, so the local notes have to be
+    // converted now -- and before connecting, or they would upload still
+    // encrypted under a key the account cannot read.
+    await reEncryptLocalNotes(previousKey, accountKey);
+    previousKey.fill(0);
+
+    setPendingAdoption(null);
+    // Re-read the session and check it is still the SAME account, rather
+    // than trusting the userId this call was created with. No fallback to a
+    // bare connect: connecting without claiming first is precisely what
+    // discards unowned notes at the first checkpoint, so if the session has
+    // gone -- or has become somebody else while the user was typing twelve
+    // words -- fail loudly and leave sync off rather than risk claiming this
+    // device's notes for the wrong account.
+    const sessionUserId = getCurrentSession()?.user.id;
+    if (sessionUserId !== userId) {
+      throw new Error('Adoption completed without a matching session; refusing to connect.');
+    }
+    await claimAndConnect(userId);
+  }
+
   setPendingAdoption({
     record,
+    userId,
     async complete(recoveryCode: string) {
       // Throws WrongRecoveryCodeError on a bad code, before anything changes.
       //
@@ -200,36 +242,26 @@ function beginAdoption(
         record.recoverySalt,
         resolveRecoveryFormat(record.kdfParams)
       );
-
-      const { previousKey } = await adoptAccountDataKey(
-        accountKey,
-        userId,
-        record.recoveryWrappedKey,
-        record.recoverySalt,
-        record.kdfParams
-      );
-
-      // Both keys are in hand only here, so the local notes have to be
-      // converted now -- and before connecting, or they would upload still
-      // encrypted under a key the account cannot read.
-      await reEncryptLocalNotes(previousKey, accountKey);
-      previousKey.fill(0);
-
-      setPendingAdoption(null);
-      // Re-read the session and check it is still the SAME account, rather
-      // than trusting the userId this call was created with. No fallback to a
-      // bare connect: connecting without claiming first is precisely what
-      // discards unowned notes at the first checkpoint, so if the session has
-      // gone -- or has become somebody else while the user was typing twelve
-      // words -- fail loudly and leave sync off rather than risk claiming this
-      // device's notes for the wrong account.
-      const sessionUserId = getCurrentSession()?.user.id;
-      if (sessionUserId !== userId) {
-        throw new Error(
-          'Adoption completed without a matching session; refusing to connect.'
-        );
+      await adoptWithKey(accountKey);
+    },
+    async completeWithKey(accountKey: Uint8Array) {
+      // Checked again here, not only in openLinkedKey: this is the last moment
+      // before every local note is rewritten under this key, and a key that
+      // isn't the account's would leave them unreadable everywhere.
+      if (keyFingerprint(accountKey) !== record.fingerprint) {
+        throw new LinkKeyMismatchError();
       }
-      await claimAndConnect(userId);
+      await adoptWithKey(accountKey);
+    },
+    async startOver() {
+      // Server first: if it fails, nothing here has changed and the screen
+      // stays. Then the ordinary sign-in decision runs again -- the account
+      // now has no key, so this device's becomes the account's and the key
+      // setup screen issues a new recovery code.
+      await resetAccountEncryption();
+      setPendingAdoption(null);
+      const outcome = await reconcileAccountKey(userId, setSessionState);
+      if (outcome === 'ok') await claimAndConnect(userId);
     },
     async cancel() {
       setPendingAdoption(null);
@@ -279,6 +311,12 @@ async function becomeAuthenticatedLocally(
     const isFirstConnect = previousSession === null;
 
     if (isAccountSwitch) {
+      // A key step belongs to the account that started it. Left in place, the
+      // previous account's half-finished setup surfaced over the new account
+      // the moment its own step finished (found testing device links: an
+      // account switched by an email link mid-setup).
+      setPendingKeySetup(null);
+      setPendingAdoption(null);
       await getPowerSync().disconnectAndClear();
     }
 

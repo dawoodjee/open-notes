@@ -561,6 +561,61 @@ Measure two routes and escalate with a recommendation:
 - A remote edit being applied scrolls iOS to the end (`setValue` places the cursor there). This predates Stage 21. **Fixed on iPhone (2026-12-04, `editor-polish`):** the caret goes back where it was, and a typed letter lands there. The view scrolls only as far as needed to show the caret, so the caret line can end up at the top edge. Android is unchanged by decision; see the Decisions Log (caret after a remote edit).
 ---
 
+## Release 0.2 to live (2026-12-08 / 09)
+
+**Outcome:** live runs 0.2.0. The Galaxy S21 and the iPad are both signed into Adam's account, with the same 23 notes. The account has a new recovery code, saved to 1Password. Branches: `release-0.2` → `ios27-scene-lifecycle` → `recovery-options` (each stacked on the one before).
+
+**What ran, in order:**
+1. **Server.**
+   - `supabase db push` for stage 15b: account deletion.
+   - The `account-deletion` function deployed, the purge secret set, and the Vault entries checked against it with a test call (`200 {"purged":0}`).
+   - Cron set to run daily at 03:17 UTC.
+   - PowerSync sync streams v8, with `user_account_deletion`.
+2. **Snapshot of live** before any device connected: `~/React/notes-apk/backups/live-2026-12-08.sql`, outside the repo. Delete it once this settles.
+3. **Rehearsal on live**, with the throwaway account on the iPhone 17 simulator: signed in by link, created and edited a note, requested deletion, cancelled, requested again. The account purges on 2027-01-07.
+4. **Link sign-in**: live's stock email is a link, and the app now accepts it (Decisions Log).
+5. **Phone, 0.2.0 APK.** It had been signed out, and at sign-in asked for a recovery code that was lost.
+6. **iPad.**
+   - First revived by reinstalling over the old app.
+   - The iOS 27 build crashed at launch until the app adopted the scene lifecycle (Decisions Log).
+   - It came back signed in, with the key still on it.
+7. **Recovery options** (Decisions Log): migration `20261208120000_recovery_options.sql`, then `db push` to live.
+   - The phone linked to the account by scanning the iPad's QR code.
+   - The iPad then issued a new recovery code; the server accepted it (`POST /rest/v1/rpc/replace_recovery_wrap 204`, 10:59:45).
+8. **The phone's first sync took about 45 minutes**, 09:37 to 10:23. Read off the logs:
+   - PowerSync downloaded 50 operations at 09:37:56, but held them back until the phone's upload queue had emptied.
+   - That queue held two months of offline edits. Saving as you type queues every change, and adoption re-encrypted every note on top.
+   - Each queued change re-uploaded the whole current note: one read, then a conditional write. The rate was about 1.4 per second (Supabase API log).
+   - There was no error at any point. Issues showed nothing because nothing failed.
+
+**Verified:**
+- **Every build** was checked for the live address present and the dev addresses absent:
+  - simulator build at `acf3245`;
+  - APKs at `acf3245`, `6742203` and `01fb198`;
+  - iPad builds at `8a83482` and `6742203`.
+- **Phone signing certificate** unchanged (`f07d7219…a120`), and the first-install date kept on every upgrade.
+- **Both devices** show 23 notes, and Issues is empty on the phone.
+- **Live:**
+  - the API log shows a `42501` for signed-out callers on `device_links` and on `reset_account_encryption`;
+  - Postgres logs show the one expected `23505` on `folders_one_skills_per_user` (the phone's own Skills folder);
+  - the PowerSync log shows `write` checkpoints 17, 18 and 19 for the phone once its queue drained.
+
+**Fixed along the way** (all committed):
+- An account switch now clears pending key steps.
+- Adoption re-encrypts folder names.
+- Every upload failure reaches Issues (`01fb198`): before, failures on folders, settings or `complete()` retried silently.
+
+**Deferred, with the stage that picks each up:**
+- **Coalesce queued uploads per note** → the next iteration's first sync stage.
+  - Problem: each queued change re-sends the whole note, so a device returning after weeks offline is stuck for tens of minutes. During that time it receives nothing and shows no error.
+  - Fix: upload each row once per batch.
+  - What forces it: any device offline for long, and any future re-encryption pass.
+- **Expo SDK 58 upgrade** → next iteration. It removes `plugins/withSceneLifecycle.js`.
+- **Custom SMTP** → before live is opened to anyone else (the link sign-in entry).
+- **Not yet exercised:**
+  - Google sign-in under the scene lifecycle;
+  - the parked "Check your email" screen reappearing over the recovery-code screen. It wasn't seen again on 0.2.0 at `6742203` and later, but wasn't retested on purpose.
+
 ## Out of scope for iteration 3
 
 Listed so these don't evaporate:
@@ -1037,3 +1092,66 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
   - Issues screen: the caption is "Issues", rows show, and Clear empties the list.
   - **Not exercised on a device:** an `app:sync` row from a live connection dropping. Removing an adb tunnel doesn't close connections already open. That path is covered by the `syncLogger` unit test.
   - Supabase-js itself still `console.error`s "Network request failed" before throwing a retryable error, which our code catches. It's library-internal and left alone.
+
+### 2026-12-08 — Release 0.2 to live: phone first, rehearse on a throwaway account, public GitHub release
+
+- **Decisions (Adam):**
+  - Only the phone's data matters; the iPad had sat idle since about August. The phone connects first and alone. Its offline edits upload with no merge ancestor, so its copy wins, which is the intent.
+  - A rehearsal on live with a throwaway account before any real device connects.
+  - Version 0.2.0, published as a GitHub release with the APK.
+- **Consequence accepted:** a note edited on both devices while offline keeps the phone's copy. The live snapshot taken before anything connected (`~/React/notes-apk/backups/live-2026-12-08.sql`, outside the repo) is the way back.
+- **Changed later the same day:** the iPad was going to be deleted and reinstalled, which throws away its queue. Instead it is **installed over**, because its device key is the only thing left that can read live's notes. The phone asked for the account's recovery code, which can't be found. The three recovery features that follow from this (start over, a new code or a linked device by QR, saving to a password manager) are the next piece of work. Its old queue therefore uploads. Accepted: as far as known, every live change came from the iPad itself, and the snapshot covers it.
+
+### 2026-12-08 — Sign in by emailed link, the default; the code stays as a fallback
+
+- **Problem:** a hosted Supabase project cannot edit its email templates without custom SMTP, so live sends the stock email, which is only a link. The app used to ignore that link.
+- **Decision (Adam):** the link is the default on every stack. "Enter a code instead" stays as a fallback (`app/enable-sync.tsx`, `lib/auth/emailLink.ts`, `lib/auth/emailLinkSignIn.ts`).
+- **Tradeoffs accepted:**
+  - **Same device only:** the link signs in the app on the device where it is opened.
+  - **Implicit flow:** the tokens travel in the `notes://` URL, the same as Google sign-in. PKCE is deferred.
+  - **Supabase's built-in email is rate-limited** and not meant for production.
+- **Deferred:** custom SMTP (which also unlocks the code template on live) lands **before live is opened to anyone else**, that is, before the website or a public release invites sign-ups.
+
+### 2026-12-08 — iOS 27 requires the scene lifecycle; adopted with a config plugin
+
+- **Problem:** the live build crashed on the iPad (iPadOS 27.2.1) right after the splash screen: `EXC_BREAKPOINT` in `_UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption`, before any JS ran.
+  - iOS 27 kills an app built with the iOS 27 SDK that has not adopted UIKit scenes, and Xcode 27.2 is the only Xcode on this Mac.
+  - Expo SDK 55's template creates its window in `didFinishLaunching`.
+  - The August iPad build (Xcode 26) and the 26.5 simulators never showed it.
+- **Decision (Adam), option A:** `plugins/withSceneLifecycle.js`. It declares one scene in Info.plist, writes `SceneDelegate.swift`, which makes the window and starts React Native, and removes the window code from AppDelegate.
+  - Links are routed back into the AppDelegate's open-URL handler: a cold-start link also goes in as `launchOptions[.url]`, which `RCTLinkingManager.getInitialURL` reads.
+  - **Rejected:** installing Xcode 26 (about 10 GB, only delays the problem); upgrading to Expo SDK 58 (days of work, mid-release).
+- **Consequence accepted:** one window only (`UIApplicationSupportsMultipleScenes = false`). Split View and Slide Over still work, but a second Notes window does not.
+- **Deferred:** **upgrade to Expo SDK 58** in the next iteration. SDK 57.0.23 ships `ExpoAppSceneDelegate` and SDK 58 makes it the default; delete the plugin then. What forces it: any further Expo or React Native update, and the plugin's guard throws at prebuild if the template changes.
+- **Verified** (iPad Air 13-inch simulator, iOS 27.2, dev stack, Release):
+  - The old build crashed with `SIGTRAP` after 6.6 s; the new one launches.
+  - A sign-in link opened with the app **terminated** signed in a new account (first-time key setup appeared).
+  - A second account's link opened **while the app ran** switched to that account.
+  - 500/500 tests, tsc clean.
+  - **Not exercised:** Google sign-in. `expo-web-browser` anchors to `UIApplication.shared.keyWindow`, which is the scene's window.
+
+### 2026-12-08 — Recovery options: link a device by QR, new recovery code, start over, save to a password manager
+
+- **Problem:** the phone, signed into live, stopped at "Unlock your notes here". The recovery code had been lost, and the only device still holding the key (the iPad) had no way to pass it on.
+- **Decisions (Adam):**
+  - **Link a device by QR.**
+    - The *new* device shows a one-time X25519 public key as a QR code. The signed-in device scans it, seals the data key to that key (X25519, then HKDF-SHA256 with info `notes-device-link-v1`, then our AES-GCM envelope), and leaves the result in `device_links`.
+    - The new device opens it and checks the fingerprint against `user_keys` before adopting.
+    - **Why this direction:** the sender encrypts to the key it physically saw, so the server can't substitute one, and a photo of the code reveals only a public key. With the old device showing the code, the server *could* swap keys unnoticed, so no confirmation code is needed this way round.
+    - New dependencies: `expo-camera`, `@noble/curves`, `qrcode-generator`, drawn with the existing `react-native-svg`.
+  - **New recovery code** (Manage Account): the RPC `replace_recovery_wrap` updates the wrapping only when the fingerprint is unchanged, so the code can change and the key never can. Nothing is written locally until the new code is typed back.
+  - **Start over** (unlock screen, typed ERASE): the RPC `reset_account_encryption` deletes the account's notes, folders, key and link requests. This device's notes become the account's, with a new code. **Consequence accepted:** other devices still signed in lose their copies at their next sync. Without the code those notes can't be decrypted anyway.
+  - **Save to password manager:** the system share sheet, beside Copy. **Emailing the code was rejected:** the email inbox is also the sign-in, so it would hold both halves.
+  - **Schema on dev only for now** (`20261208120000_recovery_options.sql`). Live gets `supabase db push` on Adam's word, before the builds that use it connect.
+- **Also fixed:** adoption re-encrypted notes but not folder names (`lib/crypto/reEncrypt.ts`), so an adopting device uploaded folders nobody else could name.
+- **Also fixed:** an account switch now clears any pending key step. Without that, a previous account's half-finished setup surfaced over the new account once its own step finished. Found testing links on the simulator.
+- **Verified:**
+  - 507/507 tests;
+  - `scripts/verify-device-link.ts`, 20/20 on dev (link, RLS isolation, new code, refused key swap, start over, signed-out refusal);
+  - iOS 27.2 iPad simulator, dev:
+    - the unlock screen shows a QR code that Apple's QR detector decodes to the stored request;
+    - a script answering as the signed-in device unlocked the account, and its note "Linked by QR" was readable after relaunch;
+    - start over with ERASE left 0 notes and no key on the server, claimed a new fingerprint and issued a new code;
+    - the share sheet opened with the code.
+  - **Not exercised on the simulator:** the camera scanner (no camera) and Manage Account → New recovery code (the ⋯ menu ignores injected taps). Both get their first run on the iPad.
+- **Not built:** scanning in the browser. A browser can be the new device (it shows a code); `LinkScannerView.web.tsx` says to scan from the app instead.

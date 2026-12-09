@@ -13,8 +13,21 @@ import { AccountKeyRecord } from './keyBackup';
 
 export interface PendingAdoption {
   record: AccountKeyRecord;
+  /** The account being unlocked -- a link request is filed under it. */
+  userId: string;
   /** Unwraps with the code, re-encrypts local notes, then connects sync. */
   complete: (recoveryCode: string) => Promise<void>;
+  /**
+   * The same, with a key handed over by a signed-in device (deviceLink.ts).
+   * Throws LinkKeyMismatchError if it isn't the account's key.
+   */
+  completeWithKey: (accountKey: Uint8Array) => Promise<void>;
+  /**
+   * No code and no other device: erase the account's notes, folders and key
+   * on the server (every signed-in device loses its copies), then set this
+   * device's key up as the account's with a new recovery code.
+   */
+  startOver: () => Promise<void>;
   /** Abandons the attempt and signs back out. */
   cancel: () => Promise<void>;
 }

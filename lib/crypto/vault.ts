@@ -438,6 +438,66 @@ export async function markRecoveryConfirmed(userId: string): Promise<void> {
   await writeVault({ ...vault, recoveryConfirmed: true, recoveryUserId: userId });
 }
 
+// --- replacing the recovery code --------------------------------------------
+
+/** A new code and the data key wrapped under it, held in memory until confirmed. */
+export interface PreparedRecoveryCode {
+  code: string;
+  wrappedByRecoveryCode: string;
+  recoverySalt: string;
+  kdfParams: KdfParams;
+  fingerprint: string;
+}
+
+/**
+ * A replacement recovery code for the key this device already holds.
+ *
+ * Writes NOTHING, unlike addRecoveryCode. That one is for first setup, where
+ * an unconfirmed code is harmless because nothing has been uploaded yet. Here
+ * the account already has a working code: marking the stored one unconfirmed
+ * before the new one is typed back would make hasRecoveryCode() false, and an
+ * app quit at that moment would come back asking to set the account up again.
+ * So the new wrapping lives only in memory until commitNewRecoveryCode.
+ */
+export function prepareNewRecoveryCode(): PreparedRecoveryCode {
+  const code = generateRecoveryCode();
+  const recoverySalt = generateSalt();
+  return {
+    code,
+    wrappedByRecoveryCode: wrapDataKeyWithRecoveryCode(
+      getDataKey(),
+      code,
+      recoverySalt,
+      CURRENT_RECOVERY_FORMAT
+    ),
+    recoverySalt,
+    kdfParams: RECOVERY_KDF_PARAMS,
+    fingerprint: keyFingerprint(getDataKey()),
+  };
+}
+
+/**
+ * This device's copy of the recovery wrapping, once the server has the new one
+ * (keyBackup.replaceRecoveryWrap). The local copy only matters if this device
+ * ever has to claim an account with no key, but a stale one would be a code
+ * that no longer opens anything, so it is kept in step.
+ */
+export async function commitNewRecoveryCode(
+  userId: string,
+  prepared: PreparedRecoveryCode
+): Promise<void> {
+  const vault = await readVault();
+  if (!vault) throw new Error('No vault on this device.');
+  await writeVault({
+    ...vault,
+    wrappedByRecoveryCode: prepared.wrappedByRecoveryCode,
+    recoverySalt: prepared.recoverySalt,
+    kdfParams: prepared.kdfParams,
+    recoveryConfirmed: true,
+    recoveryUserId: userId,
+  });
+}
+
 // --- account key reconciliation --------------------------------------------
 
 /**

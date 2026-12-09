@@ -2,7 +2,7 @@
   "expo": {
     "name": "Notes",
     "slug": "notes",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "notes",
@@ -26,6 +26,7 @@
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
+      "./plugins/withSceneLifecycle",
       "expo-router",
       [
         "expo-splash-screen",
@@ -41,6 +42,14 @@
         }
       ],
       "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Notes uses the camera only to scan the code another of your devices shows, to unlock your notes there.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
       [
         "expo-local-authentication",
         {

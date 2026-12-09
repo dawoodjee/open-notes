@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, Share, Text, TextInput, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { clearIssue, logIssue } from '@/lib/errors/issueLog';
@@ -88,6 +88,15 @@ export function RecoveryCodeView({
     setTimeout(() => setCopied(false), 2000);
   }
 
+  async function handleShare() {
+    try {
+      await Share.share({ message: words.join(' ') });
+      clearIssue('app:share-code');
+    } catch (err) {
+      logIssue('app:share-code', "Couldn't open the share sheet", err);
+    }
+  }
+
   if (step === 'save') {
     return (
       <KeyStepScreen onCancel={onCancel}>
@@ -107,14 +116,27 @@ export function RecoveryCodeView({
           ))}
         </View>
 
-        <Pressable
-          onPress={handleCopy}
-          className="h-10 items-center justify-center rounded-xl active:opacity-60 mb-1"
-        >
-          <Text className="text-sm font-medium text-foreground">
-            {copied ? 'Copied' : 'Copy'}
-          </Text>
-        </Pressable>
+        <View className="flex-row justify-center gap-2 mb-1">
+          <Pressable
+            onPress={handleCopy}
+            className="h-11 px-4 items-center justify-center rounded-xl active:opacity-60"
+          >
+            <Text className="text-sm font-medium text-foreground">
+              {copied ? 'Copied' : 'Copy'}
+            </Text>
+          </Pressable>
+          {/* The system share sheet, where 1Password, Apple Passwords and the
+              other managers offer to save it. Instead of emailing the code
+              (rejected, 2026-12-08: email is also how you sign in, so the
+              inbox would hold both halves). The warning below covers this too:
+              whatever app receives it can read it. */}
+          <Pressable
+            onPress={handleShare}
+            className="h-11 px-4 items-center justify-center rounded-xl active:opacity-60"
+          >
+            <Text className="text-sm font-medium text-foreground">Save to password manager…</Text>
+          </Pressable>
+        </View>
 
         {/* Said plainly rather than buried. Copying is offered because writing
             twelve words by hand is where people give up -- but the clipboard is
@@ -123,8 +145,8 @@ export function RecoveryCodeView({
             timer: it would look like protection while another app reads the
             clipboard in milliseconds. */}
         <Text className="text-xs text-muted-foreground text-center mb-5 leading-4">
-          Anything you paste it into can read it, and so can other apps while it
-          is on the clipboard. Paper is safer.
+          Anything you paste or save it into can read it, and so can other apps
+          while it is on the clipboard. Paper is safer.
         </Text>
 
         <Pressable

@@ -118,6 +118,16 @@ function pickNotesColumns(data: Record<string, any> | undefined) {
 // has a legitimate cause: it means something is actually wrong. Retrying
 // forever and surfacing it in sync_issues is the right response to that;
 // deleting the user's note is not.
+/**
+ * The one rejection that is routine: a device created its own Skills folder
+ * before it joined an account that already has one. The server keeps the
+ * first (folders_one_skills_per_user) and this device receives it on the next
+ * sync, so the duplicate is dropped without troubling the user.
+ */
+function isExpectedDuplicate(table: string, error: any): boolean {
+  return table === FOLDERS_TABLE && String(error?.message ?? '').includes('folders_one_skills_per_user');
+}
+
 function isStructuralError(error: any): boolean {
   const code = error?.code;
   const message = String(error?.message ?? '');
@@ -538,23 +548,40 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
   }
 
   async uploadData(database: AbstractPowerSyncDatabase): Promise<void> {
+    // Everything that can fail here reaches the Issues list, not just failures
+    // on a note row. Before, a folder or settings op that kept failing, or the
+    // final complete(), retried forever in silence -- and because PowerSync
+    // applies downloads only once the upload queue is empty, the device
+    // stopped receiving anything while Issues said all was well (the Galaxy,
+    // 2026-12-09: the account's notes downloaded but never appeared).
+    try {
+      await this.uploadNextTransaction(database);
+      clearIssue('app:upload');
+    } catch (error) {
+      logIssue('app:upload', "Couldn't finish uploading this device's changes", error);
+      throw error;
+    }
+  }
+
+  private async uploadNextTransaction(database: AbstractPowerSyncDatabase): Promise<void> {
     const transaction = await database.getNextCrudTransaction();
     if (!transaction) return;
 
     for (const entry of transaction.crud) {
       // sync_issues is keyed by note_id and is surfaced in Settings > Advanced
       // as a problem with a NOTE. Recording a folder failure there would show
-      // the user a note that doesn't exist. Folder failures still retry and
-      // still log in dev -- they just don't claim to be about a note.
+      // the user a note that doesn't exist, so other tables get an app-level
+      // key of their own instead (app:upload-<table>).
       const tracksIssues = entry.table === NOTES_TABLE;
+      const appKey = `app:upload-${entry.table}`;
       try {
         await uploadEntry(database, entry);
         if (tracksIssues) await clearSyncIssue(database, entry.id);
+        else clearIssue(appKey);
       } catch (error: any) {
         if (isStructuralError(error)) {
           // Not retryable -- retrying forever would block every op queued
-          // after this one. Log it durably (sync_issues, not just __DEV__)
-          // and move on to the next entry in this transaction.
+          // after this one. Log it durably and move on to the next entry.
           if (__DEV__) {
             console.warn(
               `[powersync] dropping op for ${entry.table} ${entry.id}:`,
@@ -563,6 +590,8 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
           }
           if (tracksIssues) {
             await recordSyncIssue(database, entry.id, error?.message ?? 'Sync failed');
+          } else if (!isExpectedDuplicate(entry.table, error)) {
+            logIssue(appKey, `A ${entry.table} change was rejected and skipped`, error);
           }
           continue;
         }
@@ -574,11 +603,11 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
         // RLS rejection or a server that's been unreachable for days will
         // retry forever and never resolve itself, and the user deserves to
         // find that in Settings > Advanced rather than wonder why a note
-        // isn't on their other device. The row is keyed by note_id and
-        // cleared on the next success, so a genuinely transient blip leaves
-        // nothing behind.
+        // isn't on their other device.
         if (tracksIssues) {
           await recordSyncIssue(database, entry.id, error?.message ?? 'Sync failed');
+        } else {
+          logIssue(appKey, `Couldn't upload a ${entry.table} change`, error);
         }
         throw error;
       }

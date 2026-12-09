@@ -58,6 +58,28 @@ export async function reEncryptLocalNotes(
     }
   }
 
+  // Folder names are encrypted with the same key (lib/powersync/folders.ts),
+  // and this pass used to skip them: a device that adopted an account key kept
+  // its folders under the old one, uploaded them, and every other device saw
+  // folders it could not name. Same rules as notes -- updated_at untouched, a
+  // name that opens under neither key left alone.
+  const folders = await getPowerSync().getAll<{ id: string; name: string }>(
+    'SELECT id, name FROM folders'
+  );
+  for (const folder of folders) {
+    const name = folder.name ?? '';
+    if (!isEncrypted(name)) continue;
+    try {
+      await getPowerSync().execute('UPDATE folders SET name = ? WHERE id = ?', [
+        encrypt(decrypt(name, oldKey), newKey),
+        folder.id,
+      ]);
+      converted++;
+    } catch {
+      skipped++;
+    }
+  }
+
   // The cache is keyed by ciphertext, and every ciphertext just changed.
   clearNoteCryptoCache();
 

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { IconButton } from '@/components/IconButton';
-import { Text as RNText, ActivityIndicator, View } from 'react-native';
+import { Text as RNText, ActivityIndicator, Platform, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { OtpInput } from 'react-native-otp-entry';
 import { useRouter } from 'expo-router';
@@ -14,7 +14,8 @@ import { UserRound, X } from 'lucide-react-native';
 
 import { supabase } from '@/lib/supabase/client';
 import { isValidEmail, normalizeEmail } from '@/lib/validation/email';
-import { signInWithGoogle } from '@/lib/auth/oauth';
+import { REDIRECT_TO, signInWithGoogle } from '@/lib/auth/oauth';
+import { onEmailLinkError } from '@/lib/auth/emailLinkSignIn';
 import {
   SIGNUPS_CLOSED_MESSAGE,
   SIGNUPS_CLOSED_NOTICE,
@@ -24,7 +25,7 @@ import {
 import { useAuth } from '@/contexts/AuthContext';
 import { BACKGROUND, ON_ACCENT, useTheme } from '@/contexts/ThemeContext';
 
-type Step = 'email' | 'code';
+type Step = 'email' | 'sent';
 
 // react-native-otp-entry styles through plain style objects rather than
 // className, so the theme tokens cannot reach it and these have to be resolved
@@ -35,8 +36,11 @@ const OTP_TEXT = { light: '#0a0a0a', dark: '#fafafa' } as const;
 const OTP_FOCUS = '#84CC16';
 
 // Reached only by tapping "Manage Sync" in the avatar menu -- never shown
-// automatically on launch. Email OTP entry (two steps: request code, verify
-// code) plus Google. Apple omitted for now -- no real credentials yet
+// automatically on launch. Email (send, then open the emailed link -- or type
+// its code) plus Google. The LINK is the default (Decisions Log, 2026-12-08):
+// live sends Supabase's stock email, which has no code at all, so the screen
+// leads with the link and keeps the code as a fallback for emails that carry
+// one (dev, self-hosting). Apple omitted for now -- no real credentials yet
 // (Stage 4 left it disabled), and a dead button would be untested UI debt.
 //
 // This screen signs you in and nothing else. It used to grow a third step
@@ -56,6 +60,7 @@ export default function EnableSyncScreen() {
   const [code, setCode] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showCode, setShowCode] = useState(false);
   // Asked of the server, not configured in the app -- see lib/auth/signups.ts.
   // null (could not ask) shows nothing; a refusal is still explained below.
   const [signupsClosed, setSignupsClosed] = useState<boolean | null>(null);
@@ -96,6 +101,10 @@ export default function EnableSyncScreen() {
     if (session) dismiss();
   }, [session, dismiss]);
 
+  // A spent or stale link opened while this screen is up says so here, as
+  // well as in the Issues log.
+  useEffect(() => onEmailLinkError(setError), []);
+
   // Validity is enforced by the button being unavailable, not by telling
   // someone their half-typed address is wrong. An address is invalid for most
   // of the time it is being typed, so anything that reacts while typing is
@@ -112,7 +121,13 @@ export default function EnableSyncScreen() {
 
     setIsSubmitting(true);
     setError(null);
-    const { error } = await supabase.auth.signInWithOtp({ email: address });
+    // The link comes back to the app on purpose rather than by way of the
+    // project's Site URL. Web has no hosted app on live, so it keeps the
+    // project default.
+    const { error } = await supabase.auth.signInWithOtp({
+      email: address,
+      options: Platform.OS === 'web' ? undefined : { emailRedirectTo: REDIRECT_TO },
+    });
     setIsSubmitting(false);
     if (error) {
       // GoTrue's own text here is "Signups not allowed for this instance",
@@ -121,7 +136,9 @@ export default function EnableSyncScreen() {
       return;
     }
     setEmail(address);
-    setStep('code');
+    setCode('');
+    setShowCode(false);
+    setStep('sent');
   }
 
   // Takes the code as an argument rather than reading state, because
@@ -200,7 +217,7 @@ export default function EnableSyncScreen() {
         {step === 'email' && (
           <>
             <RNText className="text-sm text-muted-foreground">
-              Enter your email to get your one-time code.
+              Enter your email and we&apos;ll send you a sign-in link.
             </RNText>
             {signupsClosed === true && (
               <RNText className="text-sm text-muted-foreground">{SIGNUPS_CLOSED_NOTICE}</RNText>
@@ -226,7 +243,7 @@ export default function EnableSyncScreen() {
               {isSubmitting ? (
                 <ActivityIndicator color={ON_ACCENT} />
               ) : (
-                <RNText className="text-sm font-semibold text-on-accent">Send Code</RNText>
+                <RNText className="text-sm font-semibold text-on-accent">Send Link</RNText>
               )}
             </Pressable>
 
@@ -246,57 +263,80 @@ export default function EnableSyncScreen() {
           </>
         )}
 
-        {step === 'code' && (
+        {step === 'sent' && (
           <>
+            <RNText className="text-base font-semibold text-foreground">Check your email</RNText>
             <RNText className="text-sm text-muted-foreground">
-              Enter the 6-digit code we sent to {email}.
+              We sent a sign-in link to {email}. Open it on this device and you&apos;re in.
             </RNText>
-            {/* One box per digit. Beyond looking right, this fixes a real
-                bug: the old single field gated its button on the RAW string
-                length, so a code pasted as "123 456" was seven characters and
-                the button stayed dead with nothing explaining why. Boxes
-                normalise on the way in, so that cannot happen. */}
-            <OtpInput
-              numberOfDigits={6}
-              autoFocus
-              focusColor={OTP_FOCUS}
-              // What makes iOS offer the code straight from the notification
-              // banner and Android autofill it. Neither hint was set before,
-              // so the code always had to be memorised or copied by hand.
-              textInputProps={{
-                autoComplete: 'one-time-code',
-                textContentType: 'oneTimeCode',
-                accessibilityLabel: 'Six-digit sign-in code',
-              }}
-              onTextChange={setCode}
-              // Fires on the sixth digit, so the common case needs no Verify
-              // tap at all. The button below stays for the retry after a wrong
-              // code, when the field is already full and nothing new is typed.
-              onFilled={(filled) => void handleVerifyCode(filled)}
-              theme={{
-                pinCodeContainerStyle: {
-                  borderColor: OTP_BORDER[scheme],
-                  backgroundColor: 'transparent',
-                  borderWidth: 1,
-                  borderRadius: 12,
-                  width: 46,
-                  height: 52,
-                },
-                pinCodeTextStyle: { color: OTP_TEXT[scheme], fontSize: 20, fontWeight: '600' },
-                focusStickStyle: { backgroundColor: OTP_FOCUS },
-              }}
-            />
             <Pressable
-              onPress={() => void handleVerifyCode()}
-              disabled={isSubmitting || code.length !== 6}
-              className="py-3 rounded-lg bg-lime-500 items-center active:bg-lime-600 disabled:opacity-50"
+              onPress={() => void handleSendCode()}
+              disabled={isSubmitting}
+              className="py-3 rounded-lg border border-border items-center active:bg-secondary disabled:opacity-50"
             >
               {isSubmitting ? (
-                <ActivityIndicator color={ON_ACCENT} />
+                <ActivityIndicator />
               ) : (
-                <RNText className="text-sm font-semibold text-on-accent">Verify</RNText>
+                <RNText className="text-sm font-semibold text-foreground">Send Again</RNText>
               )}
             </Pressable>
+
+            {!showCode ? (
+              <Pressable onPress={() => setShowCode(true)} className="items-center py-2">
+                <RNText className="text-xs text-muted-foreground">Enter a code instead</RNText>
+              </Pressable>
+            ) : (
+              <>
+                <RNText className="text-sm text-muted-foreground">
+                  If your email has a 6-digit code, enter it here.
+                </RNText>
+                {/* One box per digit. Beyond looking right, this fixes a real
+                    bug: the old single field gated its button on the RAW string
+                    length, so a code pasted as "123 456" was seven characters
+                    and the button stayed dead with nothing explaining why.
+                    Boxes normalise on the way in, so that cannot happen. */}
+                <OtpInput
+                  numberOfDigits={6}
+                  autoFocus
+                  focusColor={OTP_FOCUS}
+                  // What makes iOS offer the code straight from the
+                  // notification banner and Android autofill it.
+                  textInputProps={{
+                    autoComplete: 'one-time-code',
+                    textContentType: 'oneTimeCode',
+                    accessibilityLabel: 'Six-digit sign-in code',
+                  }}
+                  onTextChange={setCode}
+                  // Fires on the sixth digit, so the common case needs no
+                  // Verify tap. The button stays for the retry after a wrong
+                  // code, when the field is already full.
+                  onFilled={(filled) => void handleVerifyCode(filled)}
+                  theme={{
+                    pinCodeContainerStyle: {
+                      borderColor: OTP_BORDER[scheme],
+                      backgroundColor: 'transparent',
+                      borderWidth: 1,
+                      borderRadius: 12,
+                      width: 46,
+                      height: 52,
+                    },
+                    pinCodeTextStyle: { color: OTP_TEXT[scheme], fontSize: 20, fontWeight: '600' },
+                    focusStickStyle: { backgroundColor: OTP_FOCUS },
+                  }}
+                />
+                <Pressable
+                  onPress={() => void handleVerifyCode()}
+                  disabled={isSubmitting || code.length !== 6}
+                  className="py-3 rounded-lg bg-lime-500 items-center active:bg-lime-600 disabled:opacity-50"
+                >
+                  {isSubmitting ? (
+                    <ActivityIndicator color={ON_ACCENT} />
+                  ) : (
+                    <RNText className="text-sm font-semibold text-on-accent">Verify</RNText>
+                  )}
+                </Pressable>
+              </>
+            )}
             <Pressable onPress={() => setStep('email')} className="items-center py-2">
               <RNText className="text-xs text-muted-foreground">Use a different email</RNText>
             </Pressable>

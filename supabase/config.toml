@@ -279,12 +279,13 @@ otp_expiry = 3600
 # content_path = "./supabase/templates/invite.html"
 
 # Passwordless sign-in: this project never creates or stores a password.
-# signInWithOtp()/verifyOtp() use the same underlying mechanism as a magic
-# link -- this just changes what the email shows, from a clickable link to a
-# 6-digit code ({{ .Token }}), since the primary method here is "type the
-# code", not "click the link".
+# The email leads with the link ({{ .ConfirmationURL }}), the default way to
+# sign in, with the 6-digit code ({{ .Token }}) under it as a fallback. Live
+# can't use this file (a hosted project needs custom SMTP to edit templates)
+# and sends Supabase's link-only email, so the link is what works everywhere.
+# Decisions Log, 2026-12-08.
 [auth.email.template.magic_link]
-subject = "Your sign-in code"
+subject = "Your sign-in link"
 content_path = "./supabase/templates/magic_link.html"
 
 # Uncomment to customize notification email template

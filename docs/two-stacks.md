@@ -106,6 +106,13 @@ Sessions are deliberately not preserved; sign in again after a reset.
 
 ## Live project admin
 
+- **The sign-in email must show a code, not a link.** Dev gets this from
+  `supabase/templates/magic_link.html` via `config.toml`; a hosted project
+  never reads that file. Dashboard → Authentication → Emails → Templates: set
+  **Magic Link** and **Confirm signup** to that file's subject and HTML (it uses
+  `{{ .Token }}`). With the stock template the email is a `notes://` link the
+  app does not sign in with; since 0.2.0 such a link just opens the notes list.
+  Re-check after restoring a paused project.
 - Supabase project ref `svbrvtnldkjwtnppsugi`, region `eu-central-1`.
 - The anon key in `eas.json` is public by design — RLS is the security
   boundary, and the migration grants table privileges to `authenticated` only,

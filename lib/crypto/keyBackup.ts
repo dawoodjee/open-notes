@@ -70,3 +70,35 @@ export async function uploadAccountKey(
   if (error.code === '23505') return { claimed: false };
   throw error;
 }
+
+/**
+ * Replace the account's recovery wrapping with a new code's, for the SAME key.
+ *
+ * Through an RPC rather than an UPDATE, because user_keys deliberately has no
+ * UPDATE policy: the function updates only when the fingerprint matches what
+ * is stored, so a new code can never swap the key itself and orphan every note.
+ */
+export async function replaceRecoveryWrap(payload: {
+  wrappedByRecoveryCode: string;
+  recoverySalt: string;
+  kdfParams: KdfParams;
+  fingerprint: string;
+}): Promise<void> {
+  const { error } = await supabase.rpc('replace_recovery_wrap', {
+    wrapped: payload.wrappedByRecoveryCode,
+    salt: payload.recoverySalt,
+    kdf: payload.kdfParams,
+    fingerprint: payload.fingerprint,
+  });
+  if (error) throw error;
+}
+
+/**
+ * Start over: delete this account's notes, folders, key and link requests on
+ * the server. Every signed-in device loses its copies at its next sync. Only
+ * reachable from the "Start over" screen, behind typing ERASE.
+ */
+export async function resetAccountEncryption(): Promise<void> {
+  const { error } = await supabase.rpc('reset_account_encryption');
+  if (error) throw error;
+}

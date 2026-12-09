@@ -36,6 +36,8 @@ import './envelope.test';
 import './issueLog.test';
 import './notesStore.test';
 import './search.test';
+import './emailLink.test';
+import './deviceLink.test';
 import './desktopTopBar.test';
 import './sheetMount.test';
 import './basePath.test';
