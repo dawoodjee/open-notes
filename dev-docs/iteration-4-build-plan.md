@@ -15,6 +15,25 @@
 ### 2. Standardise and beautify sign-in, its screens, and the menus
 Match the app's overall theme and feel. That covers the sign-in sheet (email link, code fallback, Google), the key screens (save code, unlock, link a device, start over), and the ⋯ / avatar menus.
 
+**Requirement (Adam, 2026-12-09): sign-in and linking must be testable without anyone touching a device.** What matters is which screens appear, their layout and look, what success and error screens show, and how many steps and options each flow has. Proposed approach, for the stage plan:
+- **Simulate the provider, not the app.** On dev, a Mac-side script mints a session for a test account (Supabase admin API) and delivers the same `notes://` redirect Google or the email link would, into the simulator (`simctl openurl`). Every line of the app's sign-in code runs; only Google's page and the inbox are skipped. Nothing test-only ships in the app. Finish with one real Google run.
+- **Scenario runner plus a screen gallery:** each scenario is scripted, each step captured, and the result published as a page per scenario showing screens, step count and options. Scenarios:
+  - new account;
+  - returning account on the same device;
+  - returning account on a new device: unlock with the code, link a device, or start over;
+  - Google, new and existing account;
+  - spent link;
+  - cancel at each step;
+  - offline;
+  - switching accounts.
+
+  Use the web build in the browser pane for text and layout (readable DOM), and iOS and Android for native link handling and the keychain.
+- **Show code entry only where a code can arrive.** `/auth/v1/settings` (already read for sign-ups and Google) can't reveal whether the email template contains a code. **Decision for Adam:**
+  - a per-stack build setting (`EXPO_PUBLIC_EMAIL_CODE`: dev and self-host on, live off until custom SMTP);
+  - or a public `app_config` row read at launch (no rebuild needed).
+
+  Leaning towards the build setting.
+
 ### 3. Polish the floating format bar
 It looks cluttered, and expanding it looks unrefined.
 
