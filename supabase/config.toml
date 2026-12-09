@@ -176,9 +176,12 @@ site_url = "notes://"
 # "notes" matches app.json's expo "scheme" -- where OAuth redirects back into
 # the app. Not used by anything this stage (the app isn't wired up yet), but
 # needed on the allow-list before Stage 5 can redirect here.
-# The web app returns here after Google: the dev web server at the root, and a
-# local production build served under /web (see lib/auth/oauth.web.ts).
-additional_redirect_urls = ["https://127.0.0.1:3000", "notes://", "http://localhost:8102/**", "http://localhost:8130/web/**"]
+# The web app returns here after Google and after the emailed sign-in link:
+# the dev web server at the root (8102 for `expo start --web`, 8081 when the
+# main Metro server serves web), and a local production build under /web (see
+# lib/auth/webRedirect.ts). A missing origin fails silently: GoTrue sends the
+# link to site_url (`notes://`) instead.
+additional_redirect_urls = ["https://127.0.0.1:3000", "notes://", "http://localhost:8081/**", "http://localhost:8102/**", "http://localhost:8130/web/**"]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
 jwt_expiry = 3600
 # JWT issuer URL. If not set, defaults to auth.external_url.
