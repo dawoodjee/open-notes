@@ -1,5 +1,6 @@
 import React, { useCallback, useState, useSyncExternalStore } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { AuthButton } from '@/components/auth/AuthButton';
 import * as Haptics from 'expo-haptics';
 import { LegacyRecoveryCodeInput, RecoveryCodeInput } from '@/components/RecoveryCodeView';
 import { KeyStepScreen, confirmSignOut } from '@/components/KeyStepScreen';
@@ -126,27 +127,17 @@ export function AdoptKeyScreen() {
         <Text className={`text-sm ${error ? 'text-destructive' : 'text-muted-foreground'}`}>{error ?? ''}</Text>
       </View>
 
-      <Pressable
-        onPress={() => void submit()}
-        disabled={!ready}
-        className={`rounded-2xl h-12 items-center justify-center ${
-          ready ? 'bg-primary active:opacity-70' : 'bg-muted'
-        }`}
-      >
-        <Text className={`font-semibold ${ready ? 'text-primary-foreground' : 'text-muted-foreground'}`}>
-          {busy ? 'Unlocking…' : 'Unlock'}
-        </Text>
-      </Pressable>
+      <AuthButton label="Unlock" onPress={() => void submit()} disabled={!ready} busy={busy} />
 
       {/* The "Sign out instead" link that used to sit here is gone -- leaving
           is now the X in the header, the same control key setup has. */}
-      <Pressable
+      <AuthButton
+        variant="secondary"
+        label="Link from a signed-in device"
         onPress={() => setMode('link')}
         disabled={busy}
-        className="h-12 items-center justify-center active:opacity-60 mt-2"
-      >
-        <Text className="text-foreground">Link from a signed-in device</Text>
-      </Pressable>
+        className="mt-3"
+      />
 
       <Text className="text-xs text-muted-foreground mt-2">
         No code and no other device? Then these notes can&apos;t be recovered by anyone, but you can
@@ -155,9 +146,9 @@ export function AdoptKeyScreen() {
       <Pressable
         onPress={() => setMode('startOver')}
         disabled={busy}
-        className="h-11 items-center justify-center active:opacity-60"
+        className="min-h-11 mt-1 items-center justify-center active:opacity-60"
       >
-        <Text className="text-sm text-destructive">Start over</Text>
+        <Text className="text-[15px] text-destructive">Start over</Text>
       </Pressable>
     </KeyStepScreen>
   );

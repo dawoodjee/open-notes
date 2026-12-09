@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { AuthButton } from '@/components/auth/AuthButton';
 import { RecoveryCodeView } from '@/components/RecoveryCodeView';
 import { confirmSignOut } from '@/components/KeyStepScreen';
 import { getPendingKeySetup, subscribePendingKeySetup } from '@/lib/crypto/keySetup';
@@ -76,12 +77,11 @@ export function SecureAccountScreen() {
       <View className="flex-1 justify-center px-8">
         <Text className="text-xl font-semibold text-foreground mb-3">Something went wrong</Text>
         <Text className="text-sm text-muted-foreground mb-6">{error}</Text>
-        <Pressable
+        <AuthButton
+          variant="quiet"
+          label="Sign out"
           onPress={() => void pending.cancel().catch((err) => logIssue('app:account', "Couldn't cancel signing in", err))}
-          className="h-12 items-center justify-center active:opacity-60"
-        >
-          <Text className="text-muted-foreground">Sign out</Text>
-        </Pressable>
+        />
       </View>
     );
   }

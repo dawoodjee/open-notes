@@ -71,3 +71,21 @@ export function readEmailLink(url: string | null | undefined): EmailLinkResult |
   if (!access_token || !refresh_token || !type || !EMAIL_LINK_TYPES.has(type)) return null;
   return { kind: 'session', accessToken: access_token, refreshToken: refresh_token };
 }
+
+/**
+ * Whether an incoming URL is the end of a sign-in -- an email link, the Google
+ * redirect, or either one's error -- rather than an address in the app.
+ *
+ * Expo Router treats every incoming `notes://` URL as navigation. A sign-in
+ * redirect is `notes://#access_token=...`, which it reads as "go to /" and
+ * pushes a SECOND copy of the main screen on top of the open sign-in sheet.
+ * The sheet then closes itself on sign-in by dismissing the top screen -- the
+ * duplicate -- and reappears over the recovery-code screen. app/+native-intent
+ * uses this to tell the router to stay put; the sign-in itself is handled by
+ * emailLinkSignIn.ts (email) and the OAuth session (Google).
+ */
+export function isAuthRedirect(url: string | null | undefined): boolean {
+  if (!url) return false;
+  const params = linkParams(url);
+  return Boolean(params.access_token || params.refresh_token || params.error_code || params.code);
+}

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { IconButton, SURFACE } from './IconButton';
-import { Text as RNText } from 'react-native';
+import { Text as RNText, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { Pressable } from '@/components/ui/pressable';
@@ -57,6 +57,9 @@ export default function AvatarMenuTrigger({
 
   const isLoggedIn = !!session;
   const initials = isLoggedIn ? getInitials(session, profile?.full_name) : '';
+  // Full name when one is set, else the email -- the same fallback order as
+  // the initials, so the badge and the name beside it always agree.
+  const displayName = profile?.full_name?.trim() || session?.user.email || '';
 
   return (
     <>
@@ -106,6 +109,51 @@ export default function AvatarMenuTrigger({
           )
         }
       >
+        {/* The account row leads the menu, as the Apple ID card leads iOS
+            Settings: who you are first, then what you can do. Two lines in one
+            row -- the badge and name say whose notes these are, the second
+            line says where the row goes. Signed out, the same shape in red
+            says "nobody yet", and the name slot becomes the action. */}
+        <MenuItem
+          key="account"
+          textValue={isLoggedIn ? displayName : 'Sign in'}
+          onPress={() => {
+            if (isLoggedIn) {
+              setIsManageAccountOpen(true);
+            } else {
+              router.push('/enable-sync');
+            }
+          }}
+          className="px-4 py-3 flex-row items-center gap-3"
+        >
+          <View
+            className={`w-9 h-9 rounded-full items-center justify-center border ${
+              isLoggedIn ? 'bg-lime-100 border-lime-300' : 'bg-red-50 border-red-300'
+            }`}
+          >
+            {isLoggedIn ? (
+              <RNText allowFontScaling={false} className="text-xs font-bold text-lime-800">
+                {initials}
+              </RNText>
+            ) : (
+              <Icon as={CircleUserRound} className="text-red-500 w-5 h-5" />
+            )}
+          </View>
+          <View className="flex-1 max-w-[220px]">
+            <RNText
+              numberOfLines={1}
+              className={`text-base font-semibold ${isLoggedIn ? 'text-foreground' : 'text-red-600'}`}
+            >
+              {isLoggedIn ? displayName : 'Sign in'}
+            </RNText>
+            <RNText numberOfLines={1} className="text-[13px] text-muted-foreground">
+              {isLoggedIn ? 'User Devices' : 'Sync notes across devices'}
+            </RNText>
+          </View>
+        </MenuItem>
+
+        <MenuSeparator key="sep-account" />
+
         {/* Stage 11's list actions land above the separator, in the seam Stage
             9 left for them. Sort and Group By Date are not here: Group By Date
             already lives on the folder's own context menu, and adding a second
@@ -134,30 +182,6 @@ export default function AvatarMenuTrigger({
           <MenuItemLabel className="text-base text-foreground">Settings</MenuItemLabel>
         </MenuItem>
 
-        <MenuSeparator />
-
-        <MenuItem
-          key="identity"
-          textValue={isLoggedIn ? 'Manage Account' : 'Sync'}
-          onPress={() => {
-            if (isLoggedIn) {
-              setIsManageAccountOpen(true);
-            } else {
-              router.push('/enable-sync');
-            }
-          }}
-          className="px-4 py-3 flex-row items-center gap-3"
-        >
-          <Icon
-            as={CircleUserRound}
-            className={`w-[18px] h-[18px] ${isLoggedIn ? "text-muted-foreground" : "text-pink-600"}`}
-          />
-          <MenuItemLabel
-            className={`text-base ${isLoggedIn ? "text-foreground" : "text-pink-600"}`}
-          >
-            {isLoggedIn ? 'Manage Account' : 'Sync'}
-          </MenuItemLabel>
-        </MenuItem>
       </Menu>
 
       <SettingsDialog isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />

@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { LogBox, View } from 'react-native';
+import { Keyboard, LogBox, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Stack, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -73,8 +73,17 @@ const SPLASH_MAX_HOLD_MS = 4000;
 function KeyStepOverlay() {
   const adoption = usePendingAdoption();
   const keySetup = usePendingKeySetup();
+  const showing = Boolean(adoption || keySetup);
 
-  if (!adoption && !keySetup) return null;
+  // The note editor underneath can still own the keyboard when a key step
+  // appears -- a new install lands in a fresh note with the keyboard up -- and
+  // that keyboard then covers the step's buttons ("I've written it down",
+  // Unlock). Nothing beneath is usable while a step is showing, so it goes.
+  useEffect(() => {
+    if (showing) Keyboard.dismiss();
+  }, [showing]);
+
+  if (!showing) return null;
 
   return (
     <View className="absolute inset-0 bg-background">

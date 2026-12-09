@@ -690,7 +690,7 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
           </SettingsGroup>
 
           <SettingsGroup
-            caption="Your other devices"
+            caption="User Devices"
             footnote="A device that can't read your notes yet can be unlocked from this one, or with your recovery code. A new code replaces the old one; your devices stay signed in."
           >
             <SettingsRow icon={QrCodeIcon} label="Link a device" onPress={() => setPane('link')} />

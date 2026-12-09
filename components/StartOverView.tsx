@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Text, TextInput, View } from 'react-native';
+import { AuthButton } from '@/components/auth/AuthButton';
 import { PendingAdoption } from '@/lib/crypto/adoption';
 import { logIssue } from '@/lib/errors/issueLog';
 
@@ -63,26 +64,21 @@ export function StartOverView({
         autoCapitalize="characters"
         autoCorrect={false}
         editable={!busy}
-        placeholder={CONFIRM_WORD}
         accessibilityLabel={`Type ${CONFIRM_WORD} to confirm`}
         className="h-12 rounded-2xl border border-border px-4 text-base text-foreground mb-4"
       />
 
       {error ? <Text className="text-sm text-destructive mb-4">{error}</Text> : null}
 
-      <Pressable
+      <AuthButton
+        variant="destructive"
+        label="Erase and start over"
         onPress={() => void startOver()}
         disabled={!ready}
-        className={`rounded-2xl h-12 items-center justify-center ${ready ? 'bg-red-500 active:bg-red-700' : 'bg-muted'}`}
-      >
-        <Text className={`font-semibold ${ready ? 'text-on-accent' : 'text-muted-foreground'}`}>
-          {busy ? 'Erasing…' : 'Erase and start over'}
-        </Text>
-      </Pressable>
+        busy={busy}
+      />
 
-      <Pressable onPress={onBack} disabled={busy} className="h-12 items-center justify-center active:opacity-60 mt-2">
-        <Text className="text-muted-foreground">Back</Text>
-      </Pressable>
+      <AuthButton variant="quiet" label="Back" onPress={onBack} disabled={busy} className="mt-2" />
     </View>
   );
 }

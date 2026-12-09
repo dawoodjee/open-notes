@@ -1175,3 +1175,31 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
     - **after:** 1 `PATCH` + 1 `GET`.
   - The server copy grew by the ten saves' worth (284 → 364 bytes of ciphertext over both runs).
   - **Not exercised on a device:** the order of folders and notes created offline together. Folder creation needs a gesture-handler tap the simulator can't send, so it's covered by the unit tests only.
+
+### 2026-12-09 — Sign-in polish: account row in the menu, code entry per stack, one button style
+
+- **Menu account row (Adam: "one row, two lines"):**
+  - Signed in: lime initials badge, then the full name (or the email when no name is set), then "User Devices" underneath. Tapping it opens Manage Account.
+  - Signed out: the same shape with a red badge, "Sign in" as the name, and "Sync notes across devices" underneath. Tapping it opens `/enable-sync`.
+  - The row moved to the **top** of the menu, as the Apple ID card leads iOS Settings. It replaces the bottom "Manage Account" / red "Sync" item.
+  - **Accepted:** "Manage Account" is no longer a menu label. The sheet keeps that title, and `LinkRequestView`'s instructions now say "open the menu, tap your name, then Link a device".
+- **User Devices (Adam: "the two actions now"):**
+  - Manage Account's "Your other devices" section is renamed "User Devices" and still holds just Link a device and New recovery code.
+  - **Deferred:** a real list of signed-in devices waits for iteration 4's sync-hardening stage. It needs a server-side devices table, which doesn't exist yet.
+- **Code entry per stack (Adam: "per-stack build setting"):**
+  - `EXPO_PUBLIC_EMAIL_CODE` (`lib/auth/emailCode.ts`). It's on unless set to `"false"`, and only `eas.json`'s `live` profile sets it.
+  - Live's email template has no code, so "Enter a code instead" would be a dead end there.
+  - **Accepted:**
+    - The flag is fixed at build time. Adding a code to live's email template later means changing `eas.json` and rebuilding; the app can't discover it.
+    - A mismatch (flag on, template without a code) shows a path that can't succeed.
+  - **Proven:** a web export with the flag off compiles it to `const t=!1`. Dev shows the option.
+- **One button component, `components/auth/AuthButton.tsx`:**
+  - Variants: primary (lime), secondary (outlined), quiet (text) and destructive (red); 48pt tall with 17pt text.
+  - The sign-in sheet and every key screen now use it. Before, those screens drew black `bg-primary` buttons while the sheet drew lime ones.
+- **Fixed on the way:**
+  - The sign-in sheet came back on top of "Save your recovery code" after the link opened. Cause: the router pushed the auth redirect as a duplicate screen. Fix: `app/+native-intent.tsx` drops auth redirects. Proven before and after on the iOS 27.2 simulator.
+  - The editor's keyboard covered the recovery code. Fix: `KeyStepOverlay` dismisses the keyboard.
+  - The number pad covered Verify and the wrong-code error. Fix: the sheet scrolls with the keyboard.
+- **Verified:**
+  - 525/525 tests, `tsc` and `expo lint` clean (8 warnings, the same as main).
+  - Gallery: `dev-docs/design/sign-in-2026-12/README.md`.
