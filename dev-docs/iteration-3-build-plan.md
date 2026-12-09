@@ -613,6 +613,41 @@ Measure two routes and escalate with a recommendation:
   - Google sign-in under the scene lifecycle;
   - the parked "Check your email" screen reappearing over the recovery-code screen. It wasn't seen again on 0.2.0 at `6742203` and later, but wasn't retested on purpose.
 
+## Web: the email sign-in link must land in the web app (added 2026-12-09) · not started
+
+**Problem (found in the sign-in polish, `dev-docs/design/sign-in-2026-12/README.md`, "For you to decide" #3):**
+- On web, `app/enable-sync.tsx` calls `signInWithOtp` with no `emailRedirectTo`.
+  - This is deliberate (commit `acf3245`): "Web has no hosted app on live, so it keeps the project default".
+- GoTrue therefore falls back to `site_url`, which is `notes://` on dev (`supabase/config.toml`) and on live.
+- So a link requested from the browser opens the native app, or nothing on a desktop. The web app never receives the session.
+- Measured on dev 2026-12-09: the Mailpit link for a web request had `redirect_to=notes://`.
+  - Opening the same token fragment on `http://localhost:8081/` by hand signed the web app in and reached the unlock screen.
+  - So the web side already consumes the session; only the redirect is wrong.
+
+**Fix:**
+1. **Web sends its own origin.** `emailRedirectTo` is the web `REDIRECT_TO` (`lib/auth/oauth.web.ts`), as Google sign-in on web already does.
+   - The `Platform.OS === 'web' ? undefined` branch goes; `enable-sync.tsx` imports one `REDIRECT_TO` per platform.
+   - Resend uses the same call, so it follows.
+2. **Every stack allows that origin.** GoTrue silently swaps a redirect it doesn't trust for `site_url`.
+   - So each web origin must be in the stack's redirect allow-list, with a `/**` wildcard so the web base path matches.
+   - **Dev** (`supabase/config.toml` `additional_redirect_urls`): add `http://localhost:8081/**` (Metro web). 8102 and 8130 are already there. Restart the dev stack's auth container.
+   - **Self-host** (`selfhost/`): its auth env's redirect allow-list gets the self-host web origin. Read `docs/two-stacks.md` first.
+   - **Live:** the dashboard's Auth → URL Configuration → Redirect URLs gets the live web origin, if and when web is hosted for live.
+     - Until then live web keeps today's behaviour, and the plan says so.
+3. **Test:** a pure function that picks the redirect per platform, so nobody reintroduces the `undefined` branch unnoticed.
+4. **The code path on web:** `EXPO_PUBLIC_EMAIL_CODE` already covers it; nothing changes there.
+
+**Checkpoint (dev, web build at phone width in the browser pane):**
+- Request a link from the web app.
+- The Mailpit email's `redirect_to` is the web origin.
+- Opening the link in the browser lands signed in on the new-device unlock screen, or on "Save your recovery code" for a new account.
+- iOS still gets `redirect_to=notes://`: request on the simulator and check its email too.
+- Tests, `tsc` and lint clean.
+
+**Needs Adam:**
+- Only for live: the dashboard Redirect URLs edit, and the decision whether live web is hosted at all.
+- Dev and self-host need nothing from you.
+
 ## Out of scope for iteration 3
 
 Listed so these don't evaporate:
