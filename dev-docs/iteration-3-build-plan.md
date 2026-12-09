@@ -669,6 +669,33 @@ Measure two routes and escalate with a recommendation:
   - Native builds send the same `{ emailRedirectTo: REDIRECT_TO }` as before, with `REDIRECT_TO = 'notes://'` (`lib/auth/oauth.ts`).
 - **Live:** unchanged until web is hosted there. Then its origin goes into the dashboard's Redirect URLs.
 
+## Release 0.2.1: close iteration 3 (2026-12-09) · branch `release-0.2.1` · builds ready, install pending
+
+**Why:** the devices are on 0.2.0. Main has since gained upload coalescing, the sign-in polish and the web link fix. Installing also settles the two checks the 0.2 release left unexercised:
+- Google sign-in under the scene lifecycle;
+- the double "Check your email" screen, fixed on dev and never seen on a live build.
+
+**What changes for the devices:** `app.json` version 0.2.0 → 0.2.1. No migration and no sync-config change, so live's server is untouched.
+
+**Builds (prepared in advance, both against live):**
+- **APK:** `eas build --platform android --profile live --local`, with brew `openjdk@17` and `ANDROID_HOME` set. Output: `~/React/notes-apk/open-notes-live-<sha>.apk`.
+- **iPad:** `npm run ios:live` at install time. The compile is warmed beforehand with the same live env, so the run with the iPad plugged in only signs and installs.
+- **Checked in each build:**
+  - the live Supabase and PowerSync addresses are present;
+  - no `127.0.0.1` or `localhost:54321`;
+  - `EXPO_PUBLIC_EMAIL_CODE` compiles to false.
+
+**Install (needs Adam's hands):**
+1. **Phone:** plugged in and unlocked.
+   - `adb install -r` over 0.2.0. It keeps sign-in and data, and the signing certificate must match `f07d7219…a120`.
+   - Check: notes still there, Issues empty, the menu shows the new account row.
+2. **iPad:** plugged in and trusted. `npm run ios:live` re-signs and installs, which also resets the 7-day clock.
+   - Check: it opens; notes still there.
+3. **Google under the scene lifecycle:** on the iPad, sign out, then sign in with Google (Adam picks the account). Any device that needs a fresh sign-in then needs the recovery code from 1Password, or a link from the phone (QR).
+4. **The double screen on a live build:** covered by step 3's sign-in. After the redirect, only the key screen or the note list should show, never the sign-in sheet again.
+
+**Release:** a GitHub release `v0.2.1` with the APK, as for 0.2.0, only on Adam's go.
+
 ## Out of scope for iteration 3
 
 Listed so these don't evaporate:
