@@ -10,6 +10,7 @@ import { withTimeout } from '@/lib/auth/withTimeout';
 import { isTokenStale } from '@/lib/auth/tokenFreshness';
 import { getCurrentSession } from '@/lib/auth/currentUser';
 import { planUpload, writeBackLocal } from '@/lib/sync/noteMerge';
+import { coalesceCrud } from '@/lib/sync/coalesceCrud';
 import { encryptField, tryDecryptField } from '@/lib/crypto/noteCrypto';
 import { encryptBodyWrittenHere } from '@/lib/notes/writtenHere';
 import { parseNoteContent } from '@/types/note';
@@ -21,6 +22,27 @@ setIssueIdFactory(() => Crypto.randomUUID());
 const NOTES_TABLE = 'notes';
 const FOLDERS_TABLE = 'folders';
 const SETTINGS_TABLE = 'user_settings';
+
+/**
+ * Queued changes taken per upload pass. Large on purpose: coalescing makes the
+ * cost one round trip per distinct row, not per entry, so the limit only bounds
+ * memory. A longer queue simply takes another pass.
+ */
+const UPLOAD_BATCH_LIMIT = 1000;
+
+/** Current depth of every folder in the batch, so parents upload before children. */
+async function folderDepths(
+  database: AbstractPowerSyncDatabase,
+  entries: CrudEntry[]
+): Promise<Map<string, number>> {
+  const ids = [...new Set(entries.filter((e) => e.table === FOLDERS_TABLE).map((e) => e.id))];
+  if (ids.length === 0) return new Map();
+  const rows = await database.getAll<{ id: string; depth: number }>(
+    `SELECT id, depth FROM folders WHERE id IN (${ids.map(() => '?').join(',')})`,
+    ids
+  );
+  return new Map(rows.map((r) => [r.id, Number(r.depth) || 0]));
+}
 
 // Row shape notes actually has server-side -- see
 // supabase/migrations/20260806122256_notes_and_profiles.sql. Used to narrow
@@ -103,7 +125,7 @@ function pickNotesColumns(data: Record<string, any> | undefined) {
 // behind it forever.
 //
 // Dropping an op is a genuinely destructive act, not just "skip this sync":
-// once uploadData completes the CRUD transaction, PowerSync considers the
+// once uploadData completes the CRUD batch, PowerSync considers the
 // local mutation handed off and clears it at the next checkpoint, expecting
 // the authoritative row to arrive back down the sync stream. If the row was
 // never accepted server-side, nothing comes back -- and the local copy is
@@ -478,7 +500,7 @@ async function uploadNoteEntry(database: AbstractPowerSyncDatabase, entry: CrudE
       }
 
       if (ancestorPlaintext === null) {
-        // Retryable: PowerSync retries the whole transaction after its wait.
+        // Retryable: PowerSync retries the whole batch after its wait.
         throw new Error(`Note ${entry.id} kept changing on the server during upload; will retry`);
       }
       // Recorded only after the write is confirmed -- claiming agreement we
@@ -555,7 +577,7 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
     // stopped receiving anything while Issues said all was well (the Galaxy,
     // 2026-12-09: the account's notes downloaded but never appeared).
     try {
-      await this.uploadNextTransaction(database);
+      await this.uploadNextBatch(database);
       clearIssue('app:upload');
     } catch (error) {
       logIssue('app:upload', "Couldn't finish uploading this device's changes", error);
@@ -563,11 +585,23 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
     }
   }
 
-  private async uploadNextTransaction(database: AbstractPowerSyncDatabase): Promise<void> {
-    const transaction = await database.getNextCrudTransaction();
-    if (!transaction) return;
+  /**
+   * Upload a batch of queued changes -- one upload per changed row.
+   *
+   * Used to take one transaction per call, and the editor writes one
+   * transaction per save, so a device back from weeks offline made one
+   * read-and-write round trip per keystroke-save: ~1,000 of them on the
+   * Galaxy, 45 minutes during which PowerSync applied no downloads. Every
+   * handler below uploads the row's CURRENT state, so all but the last queued
+   * change of a row are redundant; coalesceCrud (lib/sync/coalesceCrud.ts)
+   * drops them and orders the rest so foreign keys hold. Decisions Log,
+   * 2026-12-09.
+   */
+  private async uploadNextBatch(database: AbstractPowerSyncDatabase): Promise<void> {
+    const batch = await database.getCrudBatch(UPLOAD_BATCH_LIMIT);
+    if (!batch) return;
 
-    for (const entry of transaction.crud) {
+    for (const entry of coalesceCrud(batch.crud, await folderDepths(database, batch.crud))) {
       // sync_issues is keyed by note_id and is surfaced in Settings > Advanced
       // as a problem with a NOTE. Recording a folder failure there would show
       // the user a note that doesn't exist, so other tables get an app-level
@@ -595,9 +629,9 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
           }
           continue;
         }
-        // Retryable -- rethrow so PowerSync retries the whole transaction
+        // Retryable -- rethrow so PowerSync retries the whole batch
         // after its configured wait period. The local row is preserved
-        // either way, since the transaction never completes.
+        // either way, since the batch never completes.
         //
         // Recorded anyway, because "retryable" doesn't mean "harmless": an
         // RLS rejection or a server that's been unreachable for days will
@@ -613,7 +647,7 @@ export class SupabaseConnector implements PowerSyncBackendConnector {
       }
     }
 
-    await transaction.complete();
+    await batch.complete();
   }
 }
 
