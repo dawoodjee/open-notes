@@ -106,13 +106,17 @@ Sessions are deliberately not preserved; sign in again after a reset.
 
 ## Live project admin
 
-- **The sign-in email must show a code, not a link.** Dev gets this from
-  `supabase/templates/magic_link.html` via `config.toml`; a hosted project
-  never reads that file. Dashboard → Authentication → Emails → Templates: set
-  **Magic Link** and **Confirm signup** to that file's subject and HTML (it uses
-  `{{ .Token }}`). With the stock template the email is a `notes://` link the
-  app does not sign in with; since 0.2.0 such a link just opens the notes list.
-  Re-check after restoring a paused project.
+- **The sign-in email is Supabase's stock one: a link, no code.** The app
+  signs in from that link (since 0.2.0), so nothing needs changing. Dev and
+  self-hosting send `supabase/templates/magic_link.html` instead, which leads
+  with the same link and adds the 6-digit code as a fallback; a hosted project
+  never reads that file, and can't use a custom template without custom SMTP.
+  Custom SMTP is due before live is opened to anyone else: Supabase's built-in
+  sender is rate-limited and not meant for production (iteration-3 Decisions
+  Log, 2026-12-08).
+- **Builds for live come from `main`.** The old `live-stack` branch and its
+  `notes-device` worktree were retired with 0.2.0; a second long-lived branch
+  is how live fell months behind.
 - Supabase project ref `svbrvtnldkjwtnppsugi`, region `eu-central-1`.
 - The anon key in `eas.json` is public by design — RLS is the security
   boundary, and the migration grants table privileges to `authenticated` only,
