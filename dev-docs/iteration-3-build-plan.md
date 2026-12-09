@@ -1074,3 +1074,29 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
   - A second account's link opened **while the app ran** switched to that account.
   - 500/500 tests, tsc clean.
   - **Not exercised:** Google sign-in. `expo-web-browser` anchors to `UIApplication.shared.keyWindow`, which is the scene's window.
+
+### 2026-12-08 — Recovery options: link a device by QR, new recovery code, start over, save to a password manager
+
+- **Problem:** the phone, signed into live, stopped at "Unlock your notes here". The recovery code had been lost, and the only device still holding the key (the iPad) had no way to pass it on.
+- **Decisions (Adam):**
+  - **Link a device by QR.**
+    - The *new* device shows a one-time X25519 public key as a QR code. The signed-in device scans it, seals the data key to that key (X25519, then HKDF-SHA256 with info `notes-device-link-v1`, then our AES-GCM envelope), and leaves the result in `device_links`.
+    - The new device opens it and checks the fingerprint against `user_keys` before adopting.
+    - **Why this direction:** the sender encrypts to the key it physically saw, so the server can't substitute one, and a photo of the code reveals only a public key. With the old device showing the code, the server *could* swap keys unnoticed, so no confirmation code is needed this way round.
+    - New dependencies: `expo-camera`, `@noble/curves`, `qrcode-generator`, drawn with the existing `react-native-svg`.
+  - **New recovery code** (Manage Account): the RPC `replace_recovery_wrap` updates the wrapping only when the fingerprint is unchanged, so the code can change and the key never can. Nothing is written locally until the new code is typed back.
+  - **Start over** (unlock screen, typed ERASE): the RPC `reset_account_encryption` deletes the account's notes, folders, key and link requests. This device's notes become the account's, with a new code. **Consequence accepted:** other devices still signed in lose their copies at their next sync. Without the code those notes can't be decrypted anyway.
+  - **Save to password manager:** the system share sheet, beside Copy. **Emailing the code was rejected:** the email inbox is also the sign-in, so it would hold both halves.
+  - **Schema on dev only for now** (`20261208120000_recovery_options.sql`). Live gets `supabase db push` on Adam's word, before the builds that use it connect.
+- **Also fixed:** adoption re-encrypted notes but not folder names (`lib/crypto/reEncrypt.ts`), so an adopting device uploaded folders nobody else could name.
+- **Also fixed:** an account switch now clears any pending key step. Without that, a previous account's half-finished setup surfaced over the new account once its own step finished. Found testing links on the simulator.
+- **Verified:**
+  - 507/507 tests;
+  - `scripts/verify-device-link.ts`, 20/20 on dev (link, RLS isolation, new code, refused key swap, start over, signed-out refusal);
+  - iOS 27.2 iPad simulator, dev:
+    - the unlock screen shows a QR code that Apple's QR detector decodes to the stored request;
+    - a script answering as the signed-in device unlocked the account, and its note "Linked by QR" was readable after relaunch;
+    - start over with ERASE left 0 notes and no key on the server, claimed a new fingerprint and issued a new code;
+    - the share sheet opened with the code.
+  - **Not exercised on the simulator:** the camera scanner (no camera) and Manage Account → New recovery code (the ⋯ menu ignores injected taps). Both get their first run on the iPad.
+- **Not built:** scanning in the browser. A browser can be the new device (it shows a code); `LinkScannerView.web.tsx` says to scan from the app instead.

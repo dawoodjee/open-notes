@@ -3,6 +3,8 @@ import { Pressable, Text, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { LegacyRecoveryCodeInput, RecoveryCodeInput } from '@/components/RecoveryCodeView';
 import { KeyStepScreen, confirmSignOut } from '@/components/KeyStepScreen';
+import { LinkRequestView } from '@/components/LinkRequestView';
+import { StartOverView } from '@/components/StartOverView';
 import { getPendingAdoption, subscribePendingAdoption } from '@/lib/crypto/adoption';
 import {
   RECOVERY_WORDS,
@@ -46,6 +48,9 @@ export function AdoptKeyScreen() {
   const code = isWords ? words.join(' ') : legacyCode;
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  // The code is still the first thing offered; the other two ways in sit
+  // beneath it, because the code works with nothing else to hand.
+  const [mode, setMode] = useState<'code' | 'link' | 'startOver'>('code');
 
   const submit = useCallback(async () => {
     if (!pending) return;
@@ -81,6 +86,22 @@ export function AdoptKeyScreen() {
   if (!pending) return null;
 
   const ready = isWellFormedRecoveryCode(code, format) && !busy;
+
+  if (mode === 'link') {
+    return (
+      <KeyStepScreen onCancel={onCancel}>
+        <LinkRequestView pending={pending} onBack={() => setMode('code')} />
+      </KeyStepScreen>
+    );
+  }
+
+  if (mode === 'startOver') {
+    return (
+      <KeyStepScreen onCancel={onCancel}>
+        <StartOverView pending={pending} onBack={() => setMode('code')} />
+      </KeyStepScreen>
+    );
+  }
 
   return (
     // cancelDisabled while busy is load-bearing here specifically: submit()
@@ -119,10 +140,25 @@ export function AdoptKeyScreen() {
 
       {/* The "Sign out instead" link that used to sit here is gone -- leaving
           is now the X in the header, the same control key setup has. */}
-      <Text className="text-xs text-muted-foreground mt-4">
-        Don&apos;t have it? Any device still signed in to this account can read these notes. Without
-        the code and without such a device, they can&apos;t be recovered by anyone.
+      <Pressable
+        onPress={() => setMode('link')}
+        disabled={busy}
+        className="h-12 items-center justify-center active:opacity-60 mt-2"
+      >
+        <Text className="text-foreground">Link from a signed-in device</Text>
+      </Pressable>
+
+      <Text className="text-xs text-muted-foreground mt-2">
+        No code and no other device? Then these notes can&apos;t be recovered by anyone, but you can
+        still start over with the notes on this device.
       </Text>
+      <Pressable
+        onPress={() => setMode('startOver')}
+        disabled={busy}
+        className="h-11 items-center justify-center active:opacity-60"
+      >
+        <Text className="text-sm text-destructive">Start over</Text>
+      </Pressable>
     </KeyStepScreen>
   );
 }

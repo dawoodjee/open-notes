@@ -6,11 +6,12 @@ import { Pressable } from '@/components/ui/pressable';
 import { VStack } from '@/components/ui/vstack';
 import { HStack } from '@/components/ui/hstack';
 import { Icon } from '@/components/ui/icon';
-import { X, LogOut, UserRound } from 'lucide-react-native';
+import { X, LogOut, UserRound, QrCode as QrCodeIcon, KeyRound } from 'lucide-react-native';
 
 import AccountField, { FieldTone } from '@/components/AccountField';
 import { SettingsGroup, SettingsHeader, SettingsRow } from '@/components/ui/settings-group';
 import { SyncRecoverySection } from '@/components/SyncRecoverySection';
+import { NewRecoveryCodeView } from '@/components/NewRecoveryCodeView';
 import { useVault } from '@/contexts/VaultContext';
 
 import { useAuth } from '@/contexts/AuthContext';
@@ -88,6 +89,11 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
   // The modal portals its children outside <VaultProvider>, so a useVault()
   // call inside it throws. See the comment in SyncRecoverySection.
   const { resetLocalData } = useVault();
+
+  // Linking a device and replacing the recovery code each take over the sheet
+  // in place of the account list, rather than opening a second modal on top:
+  // stacked modals are where focus and dismissal go wrong.
+  const [pane, setPane] = useState<'link' | 'newCode' | null>(null);
 
   const [username, setUsername] = useState('');
   const [fullName, setFullName] = useState('');
@@ -555,6 +561,11 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
             maps className to the component's own style, and a ScrollView lays
             its children out in an internal content container -- so gap and
             padding set there never reach the content. */}
+        {pane === 'link' ? (
+          <LazyLinkScanner onDone={() => setPane(null)} />
+        ) : pane === 'newCode' && session ? (
+          <NewRecoveryCodeView userId={session.user.id} onDone={() => setPane(null)} />
+        ) : (
         <ScrollView className="flex-1 px-5 pt-4 bg-background">
           {profileError && (
             <HStack className="items-center justify-between bg-red-50 rounded-2xl px-4 py-3">
@@ -678,6 +689,14 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
             <SettingsRow label="Apple" value="Not available" disabled />
           </SettingsGroup>
 
+          <SettingsGroup
+            caption="Your other devices"
+            footnote="A device that can't read your notes yet can be unlocked from this one, or with your recovery code. A new code replaces the old one; your devices stay signed in."
+          >
+            <SettingsRow icon={QrCodeIcon} label="Link a device" onPress={() => setPane('link')} />
+            <SettingsRow icon={KeyRound} label="New recovery code" onPress={() => setPane('newCode')} />
+          </SettingsGroup>
+
           <SyncRecoverySection onReset={resetLocalData} />
 
           {identityError && (
@@ -712,7 +731,20 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
               the sheet's bottom edge when scrolled all the way down. */}
           <View className="h-8" />
         </ScrollView>
+        )}
       </ModalContent>
     </Modal>
   );
+}
+
+/**
+ * The scanner, required only when opened. expo-camera is a native module, and
+ * native modules throw at import rather than at call when the running binary
+ * lacks them -- this file is imported at startup, so a static import would
+ * break every build made before the camera was added, not just this screen.
+ */
+function LazyLinkScanner({ onDone }: { onDone: () => void }) {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { LinkScannerView } = require('./LinkScannerView') as typeof import('./LinkScannerView');
+  return <LinkScannerView onDone={onDone} />;
 }
