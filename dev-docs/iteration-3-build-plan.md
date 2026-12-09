@@ -606,10 +606,7 @@ Measure two routes and escalate with a recommendation:
 - Every upload failure reaches Issues (`01fb198`): before, failures on folders, settings or `complete()` retried silently.
 
 **Deferred, with the stage that picks each up:**
-- **Coalesce queued uploads per note** → the next iteration's first sync stage.
-  - Problem: each queued change re-sends the whole note, so a device returning after weeks offline is stuck for tens of minutes. During that time it receives nothing and shows no error.
-  - Fix: upload each row once per batch.
-  - What forces it: any device offline for long, and any future re-encryption pass.
+- **Coalesce queued uploads per note: done 2026-12-09** (Decisions Log, "Uploads coalesce"). Measured on the iOS 27.2 simulator against dev, 10 offline saves to one note, uploaded once Kong (dev's API gateway) came back: 10 `GET` + 10 `PATCH` before (`6742203`), 1 + 1 after.
 - **Expo SDK 58 upgrade** → next iteration. It removes `plugins/withSceneLifecycle.js`.
 - **Custom SMTP** → before live is opened to anyone else (the link sign-in entry).
 - **Not yet exercised:**
@@ -1155,3 +1152,26 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
     - the share sheet opened with the code.
   - **Not exercised on the simulator:** the camera scanner (no camera) and Manage Account → New recovery code (the ⋯ menu ignores injected taps). Both get their first run on the iPad.
 - **Not built:** scanning in the browser. A browser can be the new device (it shows a code); `LinkScannerView.web.tsx` says to scan from the app instead.
+
+### 2026-12-09 — Uploads coalesce: one upload per changed row, not one per queued save
+
+- **Problem:** the Galaxy's first sync after linking took 45 minutes (see "Release 0.2 to live").
+  - `uploadData` took one queued transaction per call and uploaded that row's *current* state: a `GET`, then a conditional `PATCH`.
+  - Weeks of saves made while **live Supabase was paused** had all failed to upload and stayed queued, about a thousand of them.
+  - PowerSync applies no downloads until the queue is empty.
+- **Decision:** `uploadData` takes a batch (`getCrudBatch(1000)`) and uploads each changed row once (`lib/sync/coalesceCrud.ts`).
+  - **Safe because:** every handler already sends the row's current state, so the dropped entries carried nothing the kept one doesn't.
+  - **Order, needed because a batch spans many transactions:** folder upserts shallowest first, then notes, then settings, then deletes. That way a row never references one the server lacks yet.
+  - The merge, the conditional write, `note_sync_base` and the error handling are unchanged.
+- **Corrected while verifying:**
+  - A backlog builds up when **Supabase's API** is unreachable, not PowerSync: uploads go straight to Supabase and carry on while PowerSync is down (measured: `PATCH`es at 09:16:34 and 09:17:00 with dev PowerSync stopped).
+  - The editor already batches typing into saves: 30 typed bursts made about 3 writes.
+  - So the faithful reproduction stops Kong, dev's API gateway.
+- **Verified:**
+  - 518/518 tests, 11 of them new in `tests/coalesceCrud.test.ts`.
+  - tsc and lint clean.
+  - iOS 27.2 iPad simulator, dev stack, one note, Kong stopped for 10 separate saves, then restarted:
+    - **before** (`6742203`): 10 `PATCH` + 10 `GET`;
+    - **after:** 1 `PATCH` + 1 `GET`.
+  - The server copy grew by the ten saves' worth (284 → 364 bytes of ciphertext over both runs).
+  - **Not exercised on a device:** the order of folders and notes created offline together. Folder creation needs a gesture-handler tap the simulator can't send, so it's covered by the unit tests only.
