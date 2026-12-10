@@ -751,6 +751,20 @@ Measure two routes and escalate with a recommendation:
 - **GitHub release `v0.2.2`:** published with the APK (Adam, "do 3").
 - **Disk:** the Mac was down to 4.9 GB free before these builds. Adam approved clearing old Xcode device symbols, two unused emulators, old APKs and download caches, which brought it to 32 GB.
 
+## Release 0.2.3: the flattened-note fix (2026-12-10) · branch `merge-guard`
+
+**Why:** 0.2.2 flattened Adam's to-do note. The cause and the three fixes are in the Decisions Log, 2026-12-10.
+
+**Builds at `7916b2b`, both against live:**
+- **APK:** versionName 0.2.3, certificate `f07d7219…` unchanged, live addresses only. The new merge's Issues message is in the bundle, and no debug logging.
+- **iPad:** CFBundleShortVersionString 0.2.3, with the same checks.
+
+**Installed:**
+- phone: versionName 0.2.3;
+- iPad: `devicectl` reports 0.2.3.
+
+**Release:** GitHub `v0.2.3` with the APK (Adam: "yes"). It replaces 0.2.2, which has the bug.
+
 ## Out of scope for iteration 3
 
 Listed so these don't evaporate:
