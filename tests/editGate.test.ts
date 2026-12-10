@@ -8,6 +8,7 @@ import {
   isRemoteRendition,
   sameDocument,
   sameWords,
+  wordsOf,
 } from '../lib/notes/editGate';
 
 describe('isEdit — did a person cause this change event?', () => {
@@ -180,5 +181,27 @@ describe('isOwnEcho -- this editor\'s save coming back, or news?', () => {
   it('an unencrypted body has no write identity: the text-only rule', () => {
     expect(echo('<p>v1</p>', null)).toBe(true);
     expect(echo('<p>v3</p>', null)).toBe(false);
+  });
+});
+
+describe('sameWords — nested lists (2026-12-10)', () => {
+  // iOS redraws a note it is handed as plain paragraphs for a moment, before
+  // its styles apply. The gate must see those as the same words, or it saves
+  // the plain redraw -- which flattened a note on live.
+  const nested =
+    '<html>\n<h1>Todo</h1>\n<ul>\n<li>parent&#160;one<ul data-type="dash">\n<li>child</li>\n<li>child two<ol>\n<li>grandchild</li>\n</ol>\n</li>\n</ul>\n</li>\n<li>after</li>\n</ul>\n</html>';
+  const plainRedraw =
+    '<html>\n<p>Todo</p>\n<p>parent&nbsp;one</p>\n<p>child</p>\n<p>child two</p>\n<p>grandchild</p>\n<p>after</p>\n</html>';
+
+  it('a nested list reads as its own lines', () => {
+    expect(wordsOf(nested)).toBe('Todo\nparent one\nchild\nchild two\ngrandchild\nafter');
+  });
+
+  it("iOS's plain redraw of a nested note has the same words", () => {
+    expect(sameWords(plainRedraw, nested)).toBe(true);
+  });
+
+  it('a real edit inside a nested item is still a change', () => {
+    expect(sameWords(plainRedraw.replace('child two', 'child 2'), nested)).toBe(false);
   });
 });

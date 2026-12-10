@@ -52,6 +52,12 @@ Ours, in order:
     - **Both:** a swipe starting within 24pt/dp of the left edge is left to the system's back gesture.
   - **Tests:** `src/web/__tests__/nestListAt.test.tsx`, 7 tests. jsdom has no layout, so the two coordinate calls are stubbed. The native halves were checked on the Android emulator and the iOS simulator; see the app's iteration-3 plan.
 
+- `0009`: **no events while replacing the whole document (iOS)** (app branch `merge-guard`, 2026-12-10).
+  - **What upstream did:** `InputHtmlParser replaceWholeFromHtml:` sets the plain text first and applies the styles afterwards. Setting the text moves the selection, and the selection handler emitted `onChangeHtml` straight away, so for a moment the whole note was reported with no formatting.
+  - **What it caused:** the app saved that plain copy of a note it had only been handed from another device, which flattened a note on live.
+  - **The fix:** `blockEmitting` is held for the duration of the replace, the same flag the library's own style reload uses, and the finished document is emitted once at the end.
+  - **Verified:** on the iOS simulator, a nested version arriving from Android now produces a single formatted `onChangeHtml`, where it used to produce a plain one followed by the formatted one.
+
 **Stored form, on every platform:** `<ul><li>a<ul><li>b</li></ul></li></ul>`. It's standard HTML, and the form both PRs write. Checklists nest as `<ul data-type="checkbox">`.
 
 ## What differs from the npm package
@@ -76,7 +82,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007-set-value-if-text.patch` and `0008-list-nesting-at-point.patch` (not `git am` format).
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007`, `0008` and `0009` (not `git am` format).
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm

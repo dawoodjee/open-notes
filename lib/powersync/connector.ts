@@ -165,6 +165,13 @@ function isStructuralError(error: any): boolean {
 // bound and read as dozens of separate problems when it's really one. Delete
 // then insert rather than an upsert: PowerSync exposes its tables as SQLite
 // views over internal storage, and views have no ON CONFLICT.
+/**
+ * The merge would have produced broken HTML, so this device's version of the
+ * note replaced the other device's (lib/powersync/mergeBody.ts, 'overwrote').
+ */
+export const OVERWROTE_ISSUE =
+  'This note was changed on two devices at once and the changes could not be combined, so this device\'s version was kept. Changes made on the other device at the same time were not.';
+
 export async function recordSyncIssue(database: AbstractPowerSyncDatabase, noteId: string, message: string) {
   // The same write as every other issue (lib/errors/issueLog.ts), keyed by the
   // note: delete then insert, pruning anything older than 2 months.
@@ -348,7 +355,7 @@ async function writeBackLocalRow(
   readAtStart: string,
   merged: string
 ): Promise<void> {
-  const result: { partial: boolean } = { partial: false };
+  const result: { partial: boolean; overwrote: boolean } = { partial: false, overwrote: false };
   await database.writeTransaction(async (tx) => {
     const row = await tx.getOptional<{ body: string }>('SELECT body FROM notes WHERE id = ?', [noteId]);
     if (!row) return;
@@ -356,6 +363,7 @@ async function writeBackLocalRow(
     if (!now.ok) return;
     const wb = writeBackLocal({ readAtStart, rowNow: now.text, merged });
     result.partial = wb.outcome === 'partial';
+    result.overwrote = wb.outcome === 'overwrote';
     if (wb.body === null) return;
     await tx.execute('UPDATE notes SET body = ?, title = ? WHERE id = ?', [
       encryptBodyWrittenHere(wb.body),
@@ -369,6 +377,9 @@ async function writeBackLocalRow(
       noteId,
       'Some typing done during a sync could not be merged with changes from another device.'
     );
+  }
+  if (result.overwrote) {
+    await recordSyncIssue(database, noteId, OVERWROTE_ISSUE);
   }
 }
 
@@ -492,6 +503,9 @@ async function uploadNoteEntry(database: AbstractPowerSyncDatabase, entry: CrudE
             entry.id,
             'Some offline edits to this note could not be merged with changes from another device.'
           );
+        }
+        if (plan.outcome === 'overwrote') {
+          await recordSyncIssue(database, entry.id, OVERWROTE_ISSUE);
         }
         // What this device should now show: the merge, plus anything typed
         // while this upload was on the network (see writeBackLocal).

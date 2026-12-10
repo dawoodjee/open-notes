@@ -36,8 +36,10 @@ export interface EditorWrite {
    * 'merged'  -- the row moved under the editor; both sides' edits kept.
    * 'partial' -- the row moved and some of the person's edit could not be
    *              placed; the row's text stands for that part. Reported.
+   * 'overwrote' -- merging would have produced broken HTML; the editor's
+   *              version replaced the row's. Reported.
    */
-  outcome: 'plain' | 'merged' | 'partial';
+  outcome: 'plain' | 'merged' | 'partial' | 'overwrote';
 }
 
 export function resolveEditorWrite(input: {
@@ -55,6 +57,7 @@ export function resolveEditorWrite(input: {
   const result = mergeBody(known.base, html, row);
   return {
     body: result.body,
-    outcome: result.outcome === 'partial' ? 'partial' : 'merged',
+    outcome:
+      result.outcome === 'partial' || result.outcome === 'overwrote' ? result.outcome : 'merged',
   };
 }

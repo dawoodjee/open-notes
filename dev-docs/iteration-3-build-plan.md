@@ -1380,3 +1380,33 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
     - A plain line was left alone, and the keyboard stayed down.
     - Not tested: the left-edge case, which would trigger the back gesture.
   - **Not seen on a device:** the "Account & Devices" text. The emulator and web are signed out on dev, and the simulator can't open the menu.
+
+### 2026-12-10 — A note flattened to plain text on live: three fixes; "this device wins" when a merge can't be clean
+
+**What happened:** after Adam swiped list items on the phone and the iPad (0.2.2), his to-do note lost all its formatting on both devices. Only the line breaks survived. Undo was empty on both, and nothing showed in Issues. Adam chose not to recover the formatting; the 2026-12-08 backup could have restored it.
+
+**Reproduced on dev,** with the iPhone 17 Pro simulator and the `notes_b` emulator on one account, and temporary logging of every change, save and incoming version. Three faults lined up:
+1. **iOS emitted a plain copy of an incoming note** (vendored patch `0009`).
+   - Loading a version from another device sets the plain text, then the styles.
+   - Setting the text moved the selection, and the selection handler emitted `onChangeHtml` with no styles applied.
+   - Fixed by holding `blockEmitting` through the replace. Verified: one formatted emission where there were two.
+2. **The save guard let that copy through** (`lib/notes/plainTextBody.ts`).
+   - It compares words, and its plain-text conversion ran a nested list into its parent's text ("n9IYred"), so iOS's plain copy looked like different words, an edit, and was saved.
+   - It only bit once a note had a nested list, which swipe-to-indent makes.
+   - Fixed: a nested list starts a new line. Tests in `tests/editGate.test.ts`.
+3. **The merge applied the same change twice** (`lib/powersync/mergeBody.ts`).
+   - Both devices un-nesting the same item made the same change, spelled differently (iOS `😀`/`&nbsp;`, Android `&#128512;`/`&#160;`).
+   - The merge only treated identical strings as identical, so it saw two edits to one spot, patched it in twice and saved broken HTML (stray `</li></ul>`, a list never closed). It reported `merged`, so nothing reached Issues.
+   - Fixed: versions are compared and merged after spelling out character codes (`lib/notes/canonicalHtml.ts`, shared with the edit gate).
+
+**Safety net (Adam: "this device should win in both cases"):**
+- **Same document in two spellings:** this device's version is kept, with no merge.
+- **Merge would be broken HTML** (`isWellFormedHtml`: one `<html>` element, every tag closed in order): this device's version is saved instead, as the new outcome `'overwrote'`. It's logged in Issues at all three merge sites: upload, write-back and editor save.
+- **Accepted:** when both devices really change the same spot at the same time and the merge can't be made whole, the other device's change to that note is lost. Issues says so.
+
+**Verified:**
+- `tests/mergeGuard.test.ts`: on the old merge, the logged inputs reproduce byte for byte the broken HTML live saved. All 72 two-device structural edit pairs now save well-formed HTML.
+- 542/542 tests.
+- **On the dev rig,** after the fixes: four rounds of near-simultaneous swipes on both clients. Every logged change, save and incoming version was well-formed and kept its H1 and lists, with no plain emission on iOS, and both clients ended identical.
+
+**Also found:** the dev PowerSync container had exited (code 0) about an hour earlier, around when the Mac's disk filled. It was restarted with `docker compose up -d`. Until then the two-device results were taken without downloads.

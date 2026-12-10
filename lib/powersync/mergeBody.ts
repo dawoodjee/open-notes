@@ -1,4 +1,5 @@
 import { diff_match_patch } from 'diff-match-patch';
+import { canonicalHtml, isWellFormedHtml } from '../notes/canonicalHtml';
 
 // One shared instance -- diff_match_patch is stateless between calls (all
 // tuning lives in these instance fields), so there's no reason to allocate
@@ -25,8 +26,12 @@ export interface MergeResult {
    * 'partial'  -- both sides changed and at least one local hunk could not be
    *               placed; that hunk lost, the server's text for it stands.
    * 'no-base'  -- no ancestor recorded, so a real merge isn't possible.
+   * 'overwrote'-- both sides changed and the merge came out as broken HTML;
+   *               this device's version replaced the server's (Adam,
+   *               2026-12-10: "this device should win"). The other device's
+   *               change to the note is lost, so the caller reports it.
    */
-  outcome: 'clean' | 'merged' | 'partial' | 'no-base';
+  outcome: 'clean' | 'merged' | 'partial' | 'no-base' | 'overwrote';
 }
 
 /**
@@ -70,6 +75,15 @@ export function mergeBody(base: string | null, local: string, server: string): M
     return { body: local, outcome: 'clean' };
   }
 
+  // The same document in the other phone's spelling (iOS writes 😀 and
+  // &nbsp;, Android &#128512; and &#160;): both devices made the same change.
+  // Before this check the merge saw two different edits to one spot, patched
+  // the change in twice and saved broken HTML -- two devices un-nesting the
+  // same list item flattened a note on live (2026-12-10). Ours wins.
+  if (canonicalHtml(local) === canonicalHtml(server)) {
+    return { body: local, outcome: 'clean' };
+  }
+
   // No ancestor: this note has never completed a round trip on this device,
   // so there's no way to know which side changed what. Overwriting is the
   // honest fallback -- but it's reported, not hidden, so the caller can
@@ -77,6 +91,24 @@ export function mergeBody(base: string | null, local: string, server: string): M
   if (base === null) {
     return { body: local, outcome: 'no-base' };
   }
+
+  const merged = mergeCanonical(canonicalHtml(base), canonicalHtml(local), canonicalHtml(server));
+
+  // The safety net. A merge of raw HTML can still come out broken when both
+  // sides reshaped the same spot; saving that loses the note's structure on
+  // every device that loads it. This device's version wins instead.
+  if (merged.outcome !== 'clean' && !isWellFormedHtml(merged.body) && isWellFormedHtml(local)) {
+    return { body: local, outcome: 'overwrote' };
+  }
+  return merged;
+}
+
+/**
+ * The merge proper, on versions already in one spelling -- so a character
+ * written differently by the other phone is not mistaken for an edit.
+ */
+function mergeCanonical(base: string, local: string, server: string): MergeResult {
+  if (base === server) return { body: local, outcome: 'clean' };
 
   const patches = dmp.patch_make(base, local);
   if (patches.length === 0) {

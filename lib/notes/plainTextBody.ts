@@ -99,6 +99,15 @@ export function toPlainText(body: string): string {
     // Formatting whitespace BETWEEN tags, dropped. Whitespace inside a block is
     // the note's own and is left alone.
     .replace(/>\s*\n\s*</g, '><')
+    // A nested list is its own lines (Stage 20 put lists inside items:
+    // <li>parent<ul><li>child</li></ul></li>). It starts a new line after the
+    // parent's text, and the parent's </li> after it adds no second one --
+    // so "parent\nchild", exactly as the same lines read as paragraphs. Before
+    // this the two ran together ("parentchild"), and the edit gate mistook
+    // iOS's momentary plain redraw of a note for a different set of words and
+    // saved it, flattening a note on live (2026-12-10).
+    .replace(/([^>\n])(<(?:ul|ol)\b)/gi, '$1\n$2')
+    .replace(/(<\/(?:ul|ol)>)<\/li>/gi, '$1')
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|h[1-6]|li|blockquote)>/gi, '\n')
     .replace(/<[^>]*>/g, '');

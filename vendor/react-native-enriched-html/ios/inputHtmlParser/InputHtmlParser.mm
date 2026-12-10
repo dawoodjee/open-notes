@@ -20,6 +20,15 @@
 }
 
 - (void)replaceWholeFromHtml:(NSString *_Nonnull)html {
+  // Vendored (patch 0009): no events while the document is half-built.
+  // Setting the plain text moves the selection, and the selection handler
+  // emits onChangeHtml at once -- the whole note with no styles applied yet.
+  // The app saved that plain copy of a note it was only displaying, which
+  // flattened a note on live (2026-12-10). The same flag the styles reload
+  // uses; the finished document is emitted once, below.
+  BOOL wasBlocking = _input->blockEmitting;
+  _input->blockEmitting = YES;
+
   // reset the text first and reset typing attributes
   _input->textView.text = @"";
   _input->textView.typingAttributes = _input->defaultTypingAttributes;
@@ -39,6 +48,7 @@
            offsetFromBeginning:0
                plainTextLength:plainText.length];
     [self applyProcessedAlignments:alignments offset:0];
+    _input->blockEmitting = wasBlocking;
     [_input anyTextMayHaveBeenModified];
   } @catch (NSException *exception) {
     RCTLogWarn(@"[EnrichedTextInput]: Failed to parse HTML: (%@), falling back "
@@ -47,6 +57,7 @@
 
     // set new text
     _input->textView.text = html;
+    _input->blockEmitting = wasBlocking;
   }
 }
 

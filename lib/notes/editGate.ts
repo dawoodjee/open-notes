@@ -1,3 +1,4 @@
+import { canonicalHtml } from './canonicalHtml';
 import { toPlainText } from './plainTextBody';
 
 /**
@@ -163,19 +164,6 @@ export function isOwnEcho(
 export function sameDocument(a: string, b: string | undefined): boolean {
   if (b === undefined) return false;
   return canonicalHtml(a) === canonicalHtml(b);
-}
-
-const MARKUP_CODES = new Set([0x22, 0x26, 0x27, 0x3c, 0x3e]);
-
-function canonicalHtml(html: string): string {
-  const fromCode = (m: string, code: number) =>
-    Number.isInteger(code) && code > 0 && code <= 0x10ffff && !MARKUP_CODES.has(code)
-      ? String.fromCodePoint(code)
-      : m;
-  return html
-    .replace(/&#(\d+);/g, (m, n) => fromCode(m, Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (m, n) => fromCode(m, parseInt(n, 16)))
-    .replace(/&nbsp;/g, '\u00a0');
 }
 
 /**
