@@ -3,10 +3,11 @@
 **Governs:** iteration 3 only. Iteration 2 is closed; its plan and Decisions Log
 (`iteration-2-build-plan.md`) are history but still explain the code they built.
 
-**Status: closed 2026-12-08.** Stages 17–21 and 20b merged, then a run of
-sync and polish fixes (below). `main` @ `e9bcb2a`, `npm test` 493/493, `tsc`
-clean. All of it is on the **dev stack only**: nothing from iteration 3 has
-reached the live stack or a release build yet. That is the next piece of work.
+**Status: closed 2026-12-10.** Stages 17–21 and 20b merged, then a run of
+sync and polish fixes (below), then releases 0.2.1–0.2.3 to live. The devices
+are on 0.2.3 (`main` @ `a7e9975`, 542/542 tests). The device checks still
+outstanding are grouped in the iteration-4 plan, "Pending device tests", to be
+run together (Adam, 2026-12-10). Everything else open moved to iteration 4.
 
 **What landed after Stage 21** (each has a Decisions Log entry dated 12-04 to
 12-08):

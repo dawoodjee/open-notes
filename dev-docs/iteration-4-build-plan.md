@@ -8,7 +8,13 @@
 - **Seal the remaining sync bugs.** Start from what's already known:
   - the unexplained Android self-duplication ("f1 f2 f5 f4 f31…", iteration-3 investigation, 2026-12-04);
   - the `app:sync` Issues row, never yet seen on a device;
-  - a device returning from a long offline spell (upload coalescing landed 2026-12-09; check it holds at scale on a real device).
+  - a device returning from a long offline spell. Upload coalescing landed 2026-12-09; check it holds at scale on a real device.
+    - **What should happen to its offline edits (Adam, 2026-12-10):** "is it possible to try and merge? how does apple resolve this conflict?" and "same as apple notes".
+    - **Apple Notes:** it merges automatically, with no time limit and no conflict copies. Two lines added offline on two devices both survive. Apple doesn't publish how; its "TopoText" patent describes a graph-based merge where combining devices is a union.
+    - **Ours already merges** every upload (three-way, on HTML). The gap:
+      - when a merge can't be made whole, "this device wins" (2026-12-10), and a device stale for days would be "this device";
+      - fuzzy placement can still misplace edits in repetitive text.
+    - **The stage plan decides:** whether the stale device should lose those fallbacks, and whether a structural merge (on the document, not the HTML string) or a CRDT is worth it.
 - **Sync indicator:** subtle and minimal, like iOS Notes. It sits on the list view, just below the nav bar.
 - **Pull down on the list to sync now.**
 
@@ -46,6 +52,27 @@ Match the app's overall theme and feel. That covers the sign-in sheet (email lin
 
 ### 3. Polish the floating format bar
 It looks cluttered, and expanding it looks unrefined.
+
+### 4. Undo that keeps its history (Adam, 2026-12-10)
+"Undo isn't working to satisfaction. It's usually got no history." Two causes are known from the code:
+- **History is in memory only:** `lib/notes/undoStore.ts` holds it until the app closes, as decided 2026-12-04. On a phone, iOS and Android end apps in the background often, so it is usually gone.
+- **Every version from another device wipes it:** `resetTo` in `RichEditor.handleChangeHtml`. With two devices syncing, a note's history rarely survives a minute. Seen 2026-12-10: Undo was greyed out on both devices right after the flattened-note incident.
+
+The stage plan decides how long history should last (per note? across launches?) and how undo should treat other devices' edits (step over them, or undo only this device's).
+
+## Pending device tests (Adam, 2026-12-10: "group all the pending tests and do them at once later")
+Run together in one session with both devices to hand:
+1. **0.2.3 swipe to indent,** on the phone and iPad:
+   - while reading, then while editing;
+   - the same note on both at about the same time: formatting must survive, and Issues may show "this device's version was kept".
+2. **Google sign-in under the iOS 27 scene lifecycle** on the iPad: sign out, then sign in with Google, with the recovery code or the phone's QR ready. It also checks that the duplicate "Check your email" screen is gone on a live build.
+3. **Menu:**
+   - "Account & Devices" row and sheet title;
+   - Issues empty after normal use;
+   - smaller bullets, and — next to • in the format bar.
+4. **Swipe edge cases:**
+   - iOS: a swipe from the far left edge still goes back, not nest;
+   - Android: whether a vertical drag on a short note raising the keyboard also happens on 0.2.1, or is new.
 
 ## Carried in from iteration 3: where each was deferred, and what forces it
 
