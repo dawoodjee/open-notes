@@ -669,7 +669,7 @@ Measure two routes and escalate with a recommendation:
   - Native builds send the same `{ emailRedirectTo: REDIRECT_TO }` as before, with `REDIRECT_TO = 'notes://'` (`lib/auth/oauth.ts`).
 - **Live:** unchanged until web is hosted there. Then its origin goes into the dashboard's Redirect URLs.
 
-## Release 0.2.1: close iteration 3 (2026-12-09) · branch `release-0.2.1` · builds ready, install pending
+## Release 0.2.1: close iteration 3 (2026-12-09) · branch `release-0.2.1` · phone installed; iPad goes straight to 0.2.2
 
 **Why:** the devices are on 0.2.0. Main has since gained upload coalescing, the sign-in polish and the web link fix. Installing also settles the two checks the 0.2 release left unexercised:
 - Google sign-in under the scene lifecycle;
@@ -706,6 +706,42 @@ Measure two routes and escalate with a recommendation:
   - **Gotcha:** `ios/` is generated and gitignored, and `scripts/ios-live.sh` only re-runs prebuild when the scheme name changes. So a version bump in `app.json` did not reach `ios/Notes/Info.plist`, and the first build said 0.2.0.
   - Fixed by setting `CFBundleShortVersionString` to 0.2.1, which is what prebuild writes.
   - Next time, run `npx expo prebuild --platform ios` after a version bump.
+
+**Installed (2026-12-10):**
+- **Phone (Galaxy S21):** `adb install -r` over 0.2.0 succeeded, and Android reports versionName 0.2.1. Notes opened on the last note, with its content intact and no crash in logcat. Adam checks the menu row and Issues.
+- **iPad:** not installed. Adam asked for swipe to indent and more the same morning, and those need new native builds, so the iPad goes straight to 0.2.2. That saves one re-sign.
+
+## Release 0.2.2: swipe to indent, smaller bullets, "Account & Devices" (2026-12-10) · branch `lists-swipe-and-account` (off `release-0.2.1`) · builds ready, install pending
+
+**What's in it:** see the Decisions Log, 2026-12-10. It includes vendored editor patch `0008`, which is native, so this needs new builds; a JavaScript update over 0.2.1 isn't enough.
+
+**What changes for the devices:** `app.json` 0.2.1 → 0.2.2. No migration and no sync-config change, so live's server is untouched.
+
+**Builds (both against live, the same way as 0.2.1):**
+- **iPad:** `npx expo prebuild --platform ios` first, so the version reaches `Info.plist`, then a warm Release compile. `npm run ios:live` with the iPad plugged in only signs and installs.
+- **APK:** `eas build --platform android --profile live --local`.
+- **Checks:** the same as 0.2.1, plus versionName/CFBundleShortVersionString 0.2.2 and an unchanged signing certificate.
+
+**Install (needs Adam's hands):**
+1. **Phone:** `adb install -r` over 0.2.1. Check:
+   - a swipe right on a list item nests it, and left un-nests it;
+   - the dots are smaller;
+   - — sits next to • in the format bar;
+   - the menu says "Account & Devices".
+2. **iPad:** plugged in and trusted, then `npm run ios:live`. **The iPad is the first real-finger test on iOS**: swipe a list item while reading, then while editing.
+3. **Google under the scene lifecycle, and the double screen:** carried over from 0.2.1. On the iPad, sign out, then sign in with Google, with the recovery code or the phone's QR ready.
+
+**Release:** GitHub `v0.2.2` with the APK, only on Adam's go.
+
+**Builds made (2026-12-10, at `283991c`):**
+- **APK** `~/React/notes-apk/open-notes-live-283991c.apk`:
+  - versionName 0.2.2;
+  - certificate `f07d7219…a120`, unchanged, so `adb install -r` over 0.2.1 works;
+  - live Supabase and PowerSync addresses present, no `127.0.0.1:54321` / `:8080`;
+  - the live profile's env loaded, including `EXPO_PUBLIC_EMAIL_CODE`;
+  - the native swipe (`listSwipeNesting`, `nestListAt`) is in the dex.
+- **iPad** `ios/build/Build/Products/Release-iphoneos/Notes.app`: CFBundleShortVersionString 0.2.2 (prebuild ran first, so the 0.2.1 gotcha didn't recur), team `CSQF3NV289`, live address present, dev absent.
+- **Disk:** the Mac was down to 4.9 GB free before these builds. Adam approved clearing old Xcode device symbols, two unused emulators, old APKs and download caches, which brought it to 32 GB.
 
 ## Out of scope for iteration 3
 
