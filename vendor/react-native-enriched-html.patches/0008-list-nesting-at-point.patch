@@ -1,0 +1,700 @@
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+index c4e2628..c907e3f 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputView.kt
+@@ -85,6 +85,7 @@ import com.swmansion.enriched.textinput.watchers.EnrichedSpanWatcher
+ import com.swmansion.enriched.textinput.watchers.EnrichedTextWatcher
+ import java.util.regex.Pattern
+ import java.util.regex.PatternSyntaxException
++import kotlin.math.abs
+ import kotlin.math.ceil
+ 
+ class EnrichedTextInputView :
+@@ -336,8 +337,73 @@ class EnrichedTextInputView :
+     super.onDraw(canvas)
+   }
+ 
++  // Vendored (patch 0008): swipe-to-indent, on when `listSwipeNesting` is.
++  // Detected HERE rather than by a gesture handler above the view, because
++  // ACTION_DOWN below disallows every parent from intercepting -- a parent's
++  // gesture is cancelled before it can recognise anything.
++  //
++  // Judged at the lift by distance and time, not by velocity: Android's
++  // velocity tracker reads a pointer that paused 40 ms before lifting as
++  // stopped, and with the keyboard up the moves arrive far enough apart that
++  // a real flick measured zero (logged on the emulator). Under 500 ms also
++  // keeps out a long-press selection drag, which only starts after 500 ms.
++  var listSwipeNesting = false
++  private var listSwipeTracking = false
++  private var listSwipeDownX = 0f
++  private var listSwipeDownY = 0f
++  private var listSwipeDownTime = 0L
++  private var listSwipeSelection = Pair(0, 0)
++
++  private fun isListSwipe(up: MotionEvent): Boolean {
++    val density = resources.displayMetrics.density
++    val dx = up.x - listSwipeDownX
++    val dy = up.y - listSwipeDownY
++    return up.eventTime - listSwipeDownTime <= 500 &&
++      abs(dx) >= 48 * density &&
++      abs(dx) >= 2 * abs(dy) &&
++      listSwipeDownX >= 24 * density // the system back gesture's edge
++  }
++
+   // https://github.com/facebook/react-native/blob/36df97f500aa0aa8031098caf7526db358b6ddc1/packages/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactEditText.kt#L295C1-L296C1
+   override fun onTouchEvent(ev: MotionEvent): Boolean {
++    if (listSwipeNesting) {
++      when (ev.actionMasked) {
++        MotionEvent.ACTION_DOWN -> {
++          listSwipeTracking = true
++          listSwipeDownX = ev.x
++          listSwipeDownY = ev.y
++          listSwipeDownTime = ev.eventTime
++          listSwipeSelection = Pair(selectionStart, selectionEnd)
++        }
++
++        MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> listSwipeTracking = false
++
++        MotionEvent.ACTION_UP -> {
++          val swiped = listSwipeTracking && isListSwipe(ev)
++          listSwipeTracking = false
++          if (swiped) {
++            nestListAtPx(listSwipeDownX, listSwipeDownY, ev.x > listSwipeDownX)
++            // Hand the text field a CANCEL instead of the lift: a lift counts
++            // as a tap, and a tap focuses the field, raises the keyboard and
++            // moves the caret -- none of which a swipe should do.
++            val cancel = MotionEvent.obtain(ev)
++            cancel.action = MotionEvent.ACTION_CANCEL
++            super.onTouchEvent(cancel)
++            cancel.recycle()
++            // While editing, the field moves the caret on touch-down already;
++            // put it back. Nesting changes spans, never characters, so the
++            // old offsets are still valid.
++            val (selStart, selEnd) = listSwipeSelection
++            val length = text?.length ?: 0
++            if (isFocused && selStart in 0..length && selEnd in 0..length) {
++              setSelection(selStart, selEnd)
++            }
++            return true
++          }
++        }
++      }
++    }
++
+     when (ev.action) {
+       MotionEvent.ACTION_DOWN -> {
+         detectScrollMovement = true
+@@ -1108,6 +1174,38 @@ class EnrichedTextInputView :
+     layoutManager.invalidateLayout()
+   }
+ 
++  // Vendored (patch 0008): swipe-to-indent. (x, y) is in this view's own
++  // coordinates, in dp as React Native sends them. getOffsetForPosition
++  // accounts for padding and scroll; the line check stops a point below the
++  // last line, or between paragraphs' padding, from snapping to a character.
++  // The selection is not touched, so the keyboard is not raised.
++  fun nestListAt(
++    xDp: Float,
++    yDp: Float,
++    increasing: Boolean,
++  ) {
++    val density = resources.displayMetrics.density
++    nestListAtPx(xDp * density, yDp * density, increasing)
++  }
++
++  private fun nestListAtPx(
++    x: Float,
++    y: Float,
++    increasing: Boolean,
++  ) {
++    val textLayout = layout ?: return
++    val localY = y - totalPaddingTop + scrollY
++    if (localY < 0 || localY > textLayout.height) return
++    val offset = getOffsetForPosition(x, y)
++    if (offset < 0) return
++
++    runAsATransaction {
++      listStyles?.nestListAt(offset, increasing)
++    }
++
++    layoutManager.invalidateLayout()
++  }
++
+   fun addLink(
+     start: Int,
+     end: Int,
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
+index 76dec3c..d2a0184 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/EnrichedTextInputViewManager.kt
+@@ -237,6 +237,14 @@ class EnrichedTextInputViewManager :
+     view?.setFontStyle(style)
+   }
+ 
++  @ReactProp(name = "listSwipeNesting")
++  override fun setListSwipeNesting(
++    view: EnrichedTextInputView,
++    value: Boolean,
++  ) {
++    view.listSwipeNesting = value
++  }
++
+   @ReactProp(name = "scrollEnabled")
+   override fun setScrollEnabled(
+     view: EnrichedTextInputView,
+@@ -460,6 +468,15 @@ class EnrichedTextInputViewManager :
+     view?.outdentList()
+   }
+ 
++  override fun nestListAt(
++    view: EnrichedTextInputView?,
++    x: Float,
++    y: Float,
++    increasing: Boolean,
++  ) {
++    view?.nestListAt(x, y, increasing)
++  }
++
+   override fun addLink(
+     view: EnrichedTextInputView?,
+     start: Int,
+diff --git a/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt b/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt
+index 7a3070c..5c32cc5 100644
+--- a/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt
++++ b/android/src/main/java/com/swmansion/enriched/textinput/styles/ListStyles.kt
+@@ -238,9 +238,12 @@ class ListStyles(
+     toggleStyle(EnrichedSpans.CHECKBOX_LIST, checked, ancestorListStyles)
+   }
+ 
+-  private fun modifyListNesting(increasing: Boolean) {
++  private fun modifyListNesting(
++    increasing: Boolean,
++    range: Pair<Int, Int>? = null,
++  ) {
+     val spannable = view.text as? SpannableStringBuilder ?: return
+-    val (start, end) = view.selection?.getParagraphSelection() ?: return
++    val (start, end) = range ?: view.selection?.getParagraphSelection() ?: return
+ 
+     var nextParagraphStart = start
+     for (paragraph in spannable.substring(start, end).split("\n")) {
+@@ -282,6 +285,16 @@ class ListStyles(
+     modifyListNesting(increasing = false)
+   }
+ 
++  // Vendored (patch 0008): the paragraph at `offset`, not the selection's.
++  fun nestListAt(
++    offset: Int,
++    increasing: Boolean,
++  ) {
++    val spannable = view.text as? SpannableStringBuilder ?: return
++    if (offset < 0 || offset > spannable.length) return
++    modifyListNesting(increasing, spannable.getParagraphBounds(offset))
++  }
++
+   private fun handleAfterTextChanged(
+     s: Editable,
+     name: String,
+diff --git a/ios/EnrichedTextInputView.mm b/ios/EnrichedTextInputView.mm
+index 35db3ec..1ced442 100644
+--- a/ios/EnrichedTextInputView.mm
++++ b/ios/EnrichedTextInputView.mm
+@@ -53,6 +53,9 @@ @interface EnrichedTextInputView () <
+ 
+ @implementation EnrichedTextInputView {
+   EnrichedTextInputViewShadowNode::ConcreteState::Shared _state;
++  // Vendored (patch 0008): swipe-to-indent, enabled by `listSwipeNesting`.
++  UISwipeGestureRecognizer *_listSwipeRight;
++  UISwipeGestureRecognizer *_listSwipeLeft;
+   int _componentViewHeightUpdateCounter;
+   NSMutableSet<NSNumber *> *_activeStyles;
+   NSMutableSet<NSNumber *> *_blockedStyles;
+@@ -185,6 +188,47 @@ - (void)setupTextView {
+   [textView addGestureRecognizer:[[TextBlockTapGestureRecognizer alloc]
+                                      initWithInput:self
+                                             action:@selector(onTextBlockTap:)]];
++
++  // Vendored (patch 0008). Added after the text-block tap, which makes every
++  // recognizer present when IT is created wait for it to fail; a swipe must
++  // not wait on a tap. Off until `listSwipeNesting` turns them on.
++  _listSwipeRight = [[UISwipeGestureRecognizer alloc]
++      initWithTarget:self
++              action:@selector(onListSwipe:)];
++  _listSwipeRight.direction = UISwipeGestureRecognizerDirectionRight;
++  _listSwipeLeft = [[UISwipeGestureRecognizer alloc]
++      initWithTarget:self
++              action:@selector(onListSwipe:)];
++  _listSwipeLeft.direction = UISwipeGestureRecognizerDirectionLeft;
++  for (UISwipeGestureRecognizer *gr in @[ _listSwipeRight, _listSwipeLeft ]) {
++    gr.delegate = self;
++    gr.enabled = NO;
++    [textView addGestureRecognizer:gr];
++  }
++}
++
++// Alongside the text view's own recognizers (scrolling, selection), never
++// instead of them: a swipe that isn't on a list item must change nothing.
++- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
++    shouldRecognizeSimultaneouslyWithGestureRecognizer:
++        (UIGestureRecognizer *)otherGestureRecognizer {
++  return gestureRecognizer == _listSwipeRight ||
++         gestureRecognizer == _listSwipeLeft;
++}
++
++- (void)onListSwipe:(UISwipeGestureRecognizer *)gr {
++  if (gr.state != UIGestureRecognizerStateEnded) {
++    return;
++  }
++  // For a swipe, locationInView: is where the finger came DOWN -- the line
++  // the user meant -- not where it lifted.
++  CGPoint start = [textView convertPoint:[gr locationInView:textView]
++                                  toView:self];
++  if (start.x < 24) {
++    return; // the system's back gesture
++  }
++  [self nestListAtPoint:start
++             increasing:gr.direction == UISwipeGestureRecognizerDirectionRight];
+ }
+ 
+ - (void)setupPlaceholderLabel {
+@@ -616,6 +660,11 @@ - (void)updateProps:(Props::Shared const &)props
+     [textView setScrollEnabled:newViewProps.scrollEnabled];
+   }
+ 
++  if (newViewProps.listSwipeNesting != _listSwipeRight.enabled) {
++    _listSwipeRight.enabled = newViewProps.listSwipeNesting;
++    _listSwipeLeft.enabled = newViewProps.listSwipeNesting;
++  }
++
+   if (newViewProps.allowFontScaling != oldViewProps.allowFontScaling) {
+     [newConfig setAllowFontScaling:newViewProps.allowFontScaling];
+     stylePropChanged = YES;
+@@ -1396,6 +1445,11 @@ - (void)handleCommand:(const NSString *)commandName args:(const NSArray *)args {
+     [self indentList];
+   } else if ([commandName isEqualToString:@"outdentList"]) {
+     [self outdentList];
++  } else if ([commandName isEqualToString:@"nestListAt"]) {
++    CGFloat x = [(NSNumber *)args[0] floatValue];
++    CGFloat y = [(NSNumber *)args[1] floatValue];
++    BOOL increasing = [args[2] boolValue];
++    [self nestListAtPoint:CGPointMake(x, y) increasing:increasing];
+   } else if ([commandName isEqualToString:@"toggleBlockQuote"]) {
+     [self toggleRegularStyle:[BlockQuoteStyle getType]];
+   } else if ([commandName isEqualToString:@"toggleCodeBlock"]) {
+@@ -1778,6 +1832,42 @@ - (void)indentList {
+   [self anyTextMayHaveBeenModified];
+ }
+ 
++// Vendored (patch 0008): swipe-to-indent. Nests or un-nests the list item
++// under a point in this view's own coordinates -- not the one with the caret.
++// convertPoint:toView: adds the text view's scroll offset, and
++// closestPositionToPoint: accounts for its insets. Nesting changes paragraph
++// attributes, never characters, so the old selection is put back unchanged and
++// the keyboard is not raised.
++- (void)nestListAtPoint:(CGPoint)point increasing:(BOOL)increasing {
++  CGPoint p = [self convertPoint:point toView:textView];
++  UITextPosition *position = [textView closestPositionToPoint:p];
++  if (position == nil) {
++    return;
++  }
++  // closestPositionToPoint: snaps a point below the last line, or in a
++  // margin, to the nearest character; only act when the point is on its line.
++  CGRect caret = [textView caretRectForPosition:position];
++  if (p.y < CGRectGetMinY(caret) - 4 || p.y > CGRectGetMaxY(caret) + 4) {
++    return;
++  }
++  NSInteger offset = [textView offsetFromPosition:textView.beginningOfDocument
++                                       toPosition:position];
++  NSRange range = [textView.textStorage.string
++      paragraphRangeForRange:NSMakeRange(offset, 0)];
++  StyleBase *activeListStyle = [self activeListStyleForRange:range];
++  if (activeListStyle == nullptr) {
++    return;
++  }
++
++  NSRange selection = textView.selectedRange;
++  [(ListStyleBase *)activeListStyle modifyListNestingInRange:range
++                                                  increasing:increasing];
++  if (NSMaxRange(selection) <= textView.textStorage.length) {
++    textView.selectedRange = selection;
++  }
++  [self anyTextMayHaveBeenModified];
++}
++
+ - (void)outdentList {
+   NSRange range = [textView.textStorage.string
+       paragraphRangeForRange:textView.selectedRange];
+diff --git a/src/native/EnrichedTextInput.tsx b/src/native/EnrichedTextInput.tsx
+index f26e567..ed4698d 100644
+--- a/src/native/EnrichedTextInput.tsx
++++ b/src/native/EnrichedTextInput.tsx
+@@ -293,6 +293,9 @@ export const EnrichedTextInput = ({
+     outdentList: () => {
+       Commands.outdentList(nullthrows(nativeRef.current));
+     },
++    nestListAt: (x: number, y: number, increasing: boolean) => {
++      Commands.nestListAt(nullthrows(nativeRef.current), x, y, increasing);
++    },
+     setLink: (start: number, end: number, text: string, url: string) => {
+       Commands.addLink(nullthrows(nativeRef.current), start, end, text, url);
+     },
+diff --git a/src/spec/EnrichedTextInputNativeComponent.ts b/src/spec/EnrichedTextInputNativeComponent.ts
+index 36c9921..4c0b779 100644
+--- a/src/spec/EnrichedTextInputNativeComponent.ts
++++ b/src/spec/EnrichedTextInputNativeComponent.ts
+@@ -412,6 +412,8 @@ export interface NativeProps extends ViewProps {
+   spellCheck?: boolean;
+   htmlStyle?: HtmlStyleInternal;
+   scrollEnabled?: boolean;
++  // Vendored (patch 0008): swipe-to-indent recognised natively.
++  listSwipeNesting?: boolean;
+   linkRegex?: LinkNativeRegex;
+   contextMenuItems?: ReadonlyArray<Readonly<ContextMenuItemConfig>>;
+   textShortcuts: ReadonlyArray<Readonly<TextShortcut>>;
+@@ -504,6 +506,12 @@ interface NativeCommands {
+   ) => void;
+   indentList: (viewRef: React.ElementRef<ComponentType>) => void;
+   outdentList: (viewRef: React.ElementRef<ComponentType>) => void;
++  nestListAt: (
++    viewRef: React.ElementRef<ComponentType>,
++    x: CodegenTypes.Float,
++    y: CodegenTypes.Float,
++    increasing: boolean
++  ) => void;
+   addLink: (
+     viewRef: React.ElementRef<ComponentType>,
+     start: CodegenTypes.Int32,
+@@ -575,6 +583,7 @@ export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
+     'toggleCheckboxList',
+     'indentList',
+     'outdentList',
++    'nestListAt',
+     'addLink',
+     'removeLink',
+     'addImage',
+diff --git a/src/types.ts b/src/types.ts
+index 568ac08..2cde0c3 100644
+--- a/src/types.ts
++++ b/src/types.ts
+@@ -597,6 +597,16 @@ export interface EnrichedTextInputInstance {
+    */
+   outdentList: () => void;
+ 
++  /**
++   * Vendored (patch 0008). Nests (`increasing`) or un-nests the list item
++   * under the point (x, y), given in this input's own coordinates with (0, 0)
++   * at its top-left -- what a gesture handler on the input reports. Not the
++   * item with the caret: this is for swipe-to-indent. The selection is left
++   * where it was and the input is not focused. A point that is not on a list
++   * item's line does nothing.
++   */
++  nestListAt: (x: number, y: number, increasing: boolean) => void;
++
+   /**
+    * Inserts or updates a hyperlink over the character range `[start, end)`.
+    *
+@@ -779,6 +789,18 @@ export interface EnrichedTextInputProps extends Omit<ViewProps, 'children'> {
+    */
+   scrollEnabled?: boolean;
+ 
++  /**
++   * Vendored (patch 0008). When `true`, a quick sideways swipe on a list item
++   * nests it (right) or un-nests it (left) -- the item under the finger, as
++   * `nestListAt` does. Recognised by the native view itself: a gesture handler
++   * above the input never sees these touches on Android, because the text
++   * field claims every touch on it. A swipe starting within 24pt of the left
++   * edge is left to the system's back gesture. Defaults to `false`.
++   *
++   * @platform ios, android
++   */
++  listSwipeNesting?: boolean;
++
+   /**
+    * Regular expression used to auto-detect links as the user types. Set to
+    * `null` to disable automatic link detection. Defaults to a built-in URL
+diff --git a/src/web/EnrichedTextInput.tsx b/src/web/EnrichedTextInput.tsx
+index 41221fb..6b93d35 100644
+--- a/src/web/EnrichedTextInput.tsx
++++ b/src/web/EnrichedTextInput.tsx
+@@ -94,7 +94,11 @@ import { useBaseFontFamily } from './utils/useBaseFontFamily';
+ import { normalizeColorValue } from './normalization/colorNormalizer';
+ import { handleCheckboxPress } from './htmlExtensions/handleCheckboxPress';
+ import { runFocused } from './utils/runFocused';
+-import { indentList, outdentList } from './formats/listNesting';
++import {
++  indentList,
++  outdentList,
++  nestListAtPoint,
++} from './formats/listNesting';
+ 
+ // Keep leading, trailing and consecutive spaces, which ProseMirror collapses by
+ // default. `true` rather than `'full'`, so that line breaks between blocks of
+@@ -468,6 +472,8 @@ export const EnrichedTextInput = ({
+         runFocused(editor, (c) => c.toggleCheckboxList(checked)),
+       indentList: () => runSafelyInEditor(editor, (e) => indentList(e)),
+       outdentList: () => runSafelyInEditor(editor, (e) => outdentList(e)),
++      nestListAt: (x: number, y: number, increasing: boolean) =>
++        runSafelyInEditor(editor, (e) => nestListAtPoint(e, x, y, increasing)),
+       setLink: (start: number, end: number, text: string, url: string) =>
+         runSafelyInEditor(editor, (e) => setLink(e, start, end, text, url)),
+       removeLink: (start: number, end: number) =>
+diff --git a/src/web/formats/listNesting.ts b/src/web/formats/listNesting.ts
+index fb37316..c40501b 100644
+--- a/src/web/formats/listNesting.ts
++++ b/src/web/formats/listNesting.ts
+@@ -1,4 +1,5 @@
+ import type { Editor } from '@tiptap/core';
++import type { ResolvedPos } from '@tiptap/pm/model';
+ import type { EditorState } from '@tiptap/pm/state';
+ 
+ import { withPreservedAlignment } from './formatRules';
+@@ -28,7 +29,10 @@ type ItemName = (typeof ITEM_NAMES)[number];
+ 
+ /** The item the caret is in, innermost first -- the one Tab acts on. */
+ function innermostItem(state: EditorState): ItemName | null {
+-  const { $from } = state.selection;
++  return innermostItemAt(state.selection.$from);
++}
++
++function innermostItemAt($from: ResolvedPos): ItemName | null {
+   for (let d = $from.depth; d > 0; d--) {
+     const name = $from.node(d).type.name;
+     if ((ITEM_NAMES as readonly string[]).includes(name))
+@@ -39,7 +43,10 @@ function innermostItem(state: EditorState): ItemName | null {
+ 
+ /** The lists around the caret, innermost first. */
+ function enclosingLists(state: EditorState): ListName[] {
+-  const { $from } = state.selection;
++  return enclosingListsAt(state.selection.$from);
++}
++
++function enclosingListsAt($from: ResolvedPos): ListName[] {
+   const out: ListName[] = [];
+   for (let d = $from.depth; d > 0; d--) {
+     const name = $from.node(d).type.name;
+@@ -86,6 +93,71 @@ export function outdentList(editor: Editor): boolean {
+   );
+ }
+ 
++/**
++ * Vendored (patch 0008): nest or un-nest the list item at document position
++ * `pos` -- the one under a finger, not the one with the caret. Used by the
++ * swipe-to-indent gesture, through `nestListAtPoint` below.
++ *
++ * The caret is left where it was (mapped through the change), and the editor
++ * is NOT focused: a swipe while reading must not raise the keyboard. Same
++ * limits as indent/outdent: the first item cannot nest, and a top-level item
++ * cannot un-nest (that would take it out of the list).
++ */
++export function nestListAtPos(
++  editor: Editor,
++  pos: number,
++  increasing: boolean
++): boolean {
++  const { doc, selection: before } = editor.state;
++  if (pos < 0 || pos > doc.content.size) return false;
++  const $pos = doc.resolve(pos);
++  const item = innermostItemAt($pos);
++  if (!item) return false;
++  if (!increasing && enclosingListsAt($pos).length < 2) return false;
++
++  // The item's own alignment, which sink/lift would otherwise drop.
++  let alignment: string | null = null;
++  for (let d = $pos.depth; d >= 0; d--) {
++    const a = $pos.node(d).attrs.textAlign;
++    if (a) {
++      alignment = a;
++      break;
++    }
++  }
++
++  let c = editor.chain().setTextSelection(pos);
++  c = increasing ? c.sinkListItem(item) : c.liftListItem(item);
++  if (alignment && alignment !== 'auto') c = c.setTextAlign(alignment);
++  return c
++    .command(({ tr }) => {
++      tr.setSelection(before.map(tr.doc, tr.mapping));
++      return true;
++    })
++    .run();
++}
++
++/**
++ * `nestListAtPos` for a point given in the input's own coordinates (what a
++ * React Native gesture reports): (0, 0) is the top-left of the component.
++ * A point beside or between lines, rather than on one, does nothing.
++ */
++export function nestListAtPoint(
++  editor: Editor,
++  x: number,
++  y: number,
++  increasing: boolean
++): boolean {
++  const host = editor.view.dom.parentElement ?? editor.view.dom;
++  const box = host.getBoundingClientRect();
++  const left = box.left + x;
++  const top = box.top + y;
++  const hit = editor.view.posAtCoords({ left, top });
++  if (!hit) return false;
++  const line = editor.view.coordsAtPos(hit.pos);
++  if (top < line.top - 4 || top > line.bottom + 4) return false;
++  return nestListAtPos(editor, hit.pos, increasing);
++}
++
+ /** Tab / Shift-Tab inside a list; outside one they fall through. */
+ export const listTabShortcuts = {
+   'Tab': ({ editor }: { editor: Editor }) => {
+diff --git a/src/web/__tests__/nestListAt.test.tsx b/src/web/__tests__/nestListAt.test.tsx
+new file mode 100644
+index 0000000..20428da
+--- /dev/null
++++ b/src/web/__tests__/nestListAt.test.tsx
+@@ -0,0 +1,149 @@
++import { act, createRef } from 'react';
++import { createRoot, type Root } from 'react-dom/client';
++import { EditorView } from '@tiptap/pm/view';
++import { EnrichedTextInput } from '../EnrichedTextInput';
++import type { EnrichedTextInputInstance } from '../../types';
++
++jest.mock('../EnrichedText.css', () => ({}));
++
++/*
++ * Vendored patch 0008: nestListAt(x, y, increasing) -- swipe-to-indent acts on
++ * the item UNDER THE FINGER, not the one with the caret.
++ *
++ * jsdom has no layout, so the two ProseMirror calls that need one are stubbed:
++ * every line is 20px tall, and the point (x, y) lands on the item whose text
++ * is `TARGET`. The rest -- the schema, sink/lift, the selection mapping, and
++ * the HTML that comes out -- is the real editor.
++ */
++
++let target = '';
++const LINE = { top: 0, bottom: 20, left: 0, right: 0 };
++
++beforeAll(() => {
++  const empty = () =>
++    ({
++      length: 0,
++      item: () => null,
++      [Symbol.iterator]: [][Symbol.iterator],
++    }) as unknown as DOMRectList;
++  const rect = () =>
++    ({
++      x: 0,
++      y: 0,
++      top: 0,
++      left: 0,
++      right: 0,
++      bottom: 0,
++      width: 0,
++      height: 0,
++      toJSON() {},
++    }) as DOMRect;
++  for (const proto of [
++    Element.prototype,
++    Range.prototype,
++    Text.prototype,
++  ] as any[]) {
++    proto.getClientRects ??= empty;
++    proto.getBoundingClientRect ??= rect;
++  }
++
++  jest
++    .spyOn(EditorView.prototype, 'posAtCoords')
++    .mockImplementation(function (this: EditorView) {
++      let found: number | null = null;
++      this.state.doc.descendants((node, pos) => {
++        if (found === null && node.isText && node.text === target) {
++          found = pos + 1;
++        }
++      });
++      return found === null ? null : { pos: found, inside: -1 };
++    });
++  jest.spyOn(EditorView.prototype, 'coordsAtPos').mockReturnValue(LINE);
++});
++
++const FLAT = '<html><ul><li>a</li><li>b</li><li>c</li></ul></html>';
++const B_NESTED = '<html><ul><li>a<ul><li>b</li></ul></li><li>c</li></ul></html>';
++
++describe('nestListAt (swipe-to-indent)', () => {
++  let container: HTMLDivElement;
++  let root: Root;
++
++  beforeEach(() => {
++    (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
++    container = document.createElement('div');
++    document.body.appendChild(container);
++    root = createRoot(container);
++  });
++
++  afterEach(() => {
++    act(() => root.unmount());
++    container.remove();
++  });
++
++  async function mount(defaultValue: string) {
++    const ref = createRef<EnrichedTextInputInstance>();
++    act(() => {
++      root.render(<EnrichedTextInput ref={ref} defaultValue={defaultValue} />);
++    });
++    await settle();
++    return ref.current!;
++  }
++
++  const settle = () =>
++    act(() => new Promise<void>((resolve) => setTimeout(resolve, 20)));
++
++  async function swipe(
++    input: EnrichedTextInputInstance,
++    on: string,
++    increasing: boolean,
++    y = 10
++  ) {
++    target = on;
++    act(() => input.nestListAt(40, y, increasing));
++    await settle();
++  }
++
++  test('right on the second item nests THAT item', async () => {
++    const input = await mount(FLAT);
++    await swipe(input, 'b', true);
++    expect(await input.getHTML()).toBe(B_NESTED);
++  });
++
++  test('left on a nested item brings it back', async () => {
++    const input = await mount(B_NESTED);
++    await swipe(input, 'b', false);
++    expect(await input.getHTML()).toBe(FLAT);
++  });
++
++  test('the first item cannot nest (nothing to nest under)', async () => {
++    const input = await mount(FLAT);
++    await swipe(input, 'a', true);
++    expect(await input.getHTML()).toBe(FLAT);
++  });
++
++  test('left on a top-level item leaves it in the list', async () => {
++    const input = await mount(FLAT);
++    await swipe(input, 'b', false);
++    expect(await input.getHTML()).toBe(FLAT);
++  });
++
++  test('a plain paragraph is left alone', async () => {
++    const html = '<html><p>x</p><ul><li>a</li><li>b</li></ul></html>';
++    const input = await mount(html);
++    await swipe(input, 'x', true);
++    expect(await input.getHTML()).toBe(html);
++  });
++
++  test('a point off the line (below the text) does nothing', async () => {
++    const input = await mount(FLAT);
++    await swipe(input, 'b', true, 100);
++    expect(await input.getHTML()).toBe(FLAT);
++  });
++
++  test('does not focus the editor (no keyboard while reading)', async () => {
++    const input = await mount(FLAT);
++    await swipe(input, 'b', true);
++    const editable = container.querySelector('[contenteditable]');
++    expect(document.activeElement).not.toBe(editable);
++  });
++});

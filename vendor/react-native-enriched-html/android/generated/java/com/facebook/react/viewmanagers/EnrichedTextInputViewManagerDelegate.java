@@ -65,6 +65,9 @@ public class EnrichedTextInputViewManagerDelegate<T extends View, U extends Base
       case "scrollEnabled":
         mViewManager.setScrollEnabled(view, value == null ? false : (boolean) value);
         break;
+      case "listSwipeNesting":
+        mViewManager.setListSwipeNesting(view, value == null ? false : (boolean) value);
+        break;
       case "linkRegex":
         mViewManager.setLinkRegex(view, (ReadableMap) value);
         break;
@@ -198,6 +201,9 @@ public class EnrichedTextInputViewManagerDelegate<T extends View, U extends Base
         break;
       case "outdentList":
         mViewManager.outdentList(view);
+        break;
+      case "nestListAt":
+        mViewManager.nestListAt(view, (float) args.getDouble(0), (float) args.getDouble(1), args.getBoolean(2));
         break;
       case "addLink":
         mViewManager.addLink(view, args.getInt(0), args.getInt(1), args.getString(2), args.getString(3));

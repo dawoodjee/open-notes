@@ -38,6 +38,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)toggleCheckboxList:(BOOL)checked;
 - (void)indentList;
 - (void)outdentList;
+- (void)nestListAt:(float)x y:(float)y increasing:(BOOL)increasing;
 - (void)addLink:(NSInteger)start end:(NSInteger)end text:(NSString *)text url:(NSString *)url;
 - (void)removeLink:(NSInteger)start end:(NSInteger)end;
 - (void)addImage:(NSString *)uri width:(float)width height:(float)height;
@@ -434,6 +435,42 @@ if ([commandName isEqualToString:@"outdentList"]) {
   
 
   [componentView outdentList];
+  return;
+}
+
+if ([commandName isEqualToString:@"nestListAt"]) {
+#if RCT_DEBUG
+  if ([args count] != 3) {
+    RCTLogError(@"%@ command %@ received %d arguments, expected %d.", @"EnrichedTextInputView", commandName, (int)[args count], 3);
+    return;
+  }
+#endif
+
+  NSObject *arg0 = args[0];
+#if RCT_DEBUG
+  if (!RCTValidateTypeOfViewCommandArgument(arg0, [NSNumber class], @"float", @"EnrichedTextInputView", commandName, @"1st")) {
+    return;
+  }
+#endif
+  float x = [(NSNumber *)arg0 floatValue];
+
+NSObject *arg1 = args[1];
+#if RCT_DEBUG
+  if (!RCTValidateTypeOfViewCommandArgument(arg1, [NSNumber class], @"float", @"EnrichedTextInputView", commandName, @"2nd")) {
+    return;
+  }
+#endif
+  float y = [(NSNumber *)arg1 floatValue];
+
+NSObject *arg2 = args[2];
+#if RCT_DEBUG
+  if (!RCTValidateTypeOfViewCommandArgument(arg2, [NSNumber class], @"boolean", @"EnrichedTextInputView", commandName, @"3rd")) {
+    return;
+  }
+#endif
+  BOOL increasing = [(NSNumber *)arg2 boolValue];
+
+  [componentView nestListAt:x y:y increasing:increasing];
   return;
 }
 

@@ -40,6 +40,17 @@ Ours, in order:
   - **Android:** drops the IME's composing spans before replacing, and restarts input after, so Gboard doesn't re-apply a stale word.
   - **iOS:** `unmarkText` first.
   - **Web:** answers `true`, then replaces. Tiptap runs on the caller's thread, so there's no race.
+- `0008`: **swipe-to-indent** (app branch `lists-swipe-and-account`, 2026-12-10). It nests or un-nests the list item **under a point**, not the one with the caret. A point that isn't on a list item's line does nothing. The selection is put back and the input isn't focused, so a swipe while reading doesn't raise the keyboard.
+  - **`nestListAt(x, y, increasing)`:** a command, in the input's own coordinates.
+    - **iOS:** `closestPositionToPoint:` after converting the point into the text view, which adds its scroll offset. A line check against `caretRectForPosition:` follows, then the existing `modifyListNestingInRange:`.
+    - **Android:** `getOffsetForPosition` after a dp-to-px conversion and a line check. `modifyListNesting` gains an optional paragraph range in place of the selection's.
+    - **Web:** `posAtCoords` and `coordsAtPos` from the component's top-left, then `sinkListItem` or `liftListItem` at that position, with the old selection mapped through the change. No `focus()`.
+  - **`listSwipeNesting` prop (iOS and Android):** the native view recognises the swipe itself and calls the same code.
+    - Why native: the Android text field calls `requestDisallowInterceptTouchEvent(true)` on every touch-down, so a gesture handler above it is cancelled before it can recognise anything.
+    - **iOS:** two `UISwipeGestureRecognizer`s on the text view, recognising alongside its own. The point used is where the finger came down.
+    - **Android:** judged at `ACTION_UP` by distance and time (≥ 48dp sideways, ≥ 2× the vertical, ≤ 500 ms), not by velocity. The text field then gets an `ACTION_CANCEL` instead of the lift, so it doesn't focus, raise the keyboard or move the caret. When it's already focused, the selection from touch-down is put back.
+    - **Both:** a swipe starting within 24pt/dp of the left edge is left to the system's back gesture.
+  - **Tests:** `src/web/__tests__/nestListAt.test.tsx`, 7 tests. jsdom has no layout, so the two coordinate calls are stubbed. The native halves were checked on the Android emulator and the iOS simulator; see the app's iteration-3 plan.
 
 **Stored form, on every platform:** `<ul><li>a<ul><li>b</li></ul></li></ul>`. It's standard HTML, and the form both PRs write. Checklists nest as `<ul data-type="checkbox">`.
 
@@ -57,7 +68,7 @@ Ours, in order:
 
 ## Tests (run in a clone, not here)
 
-- The library's jest suite: 501 tests, including `src/web/__tests__/nestedLists.test.tsx`, `dashedLists.test.tsx` and `undoRedo.test.tsx`.
+- The library's jest suite: 508 tests, including `src/web/__tests__/nestedLists.test.tsx`, `dashedLists.test.tsx`, `undoRedo.test.tsx` and `nestListAt.test.tsx`.
 - `yarn typecheck:lib`.
 - `cpp/tests/GumboParserTest.cpp`: 214 checks, including `NestedListsStayInsideTheirItem` and `DashedListsKeepTheirKind`.
 
@@ -65,7 +76,7 @@ Ours, in order:
 
 1. Clone upstream and check out the new tag.
 2. `git fetch origin pull/836/head:pr836 && git merge pr836`. Resolve conflicts with `0000` as the guide.
-3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply ../react-native-enriched-html.patches/0007-set-value-if-text.patch` (a plain diff, not `git am` format).
+3. `git am ../react-native-enriched-html.patches/000[1-6]*.patch`, then `git apply` the plain diffs `0007-set-value-if-text.patch` and `0008-list-nesting-at-point.patch` (not `git am` format).
 4. Run the tests above, then copy `src android ios cpp Package.swift *.podspec react-native.config.js package.json LICENSE README.md` over this folder. Regenerate `lib/typescript` and the codegen output, and re-apply the `package.json` edits described above.
 
 ## Going back to npm

@@ -147,7 +147,7 @@ export default function AvatarMenuTrigger({
               {isLoggedIn ? displayName : 'Sign in'}
             </RNText>
             <RNText numberOfLines={1} className="text-[13px] text-muted-foreground">
-              {isLoggedIn ? 'User Devices' : 'Sync notes across devices'}
+              {isLoggedIn ? 'Account & Devices' : 'Sync notes across devices'}
             </RNText>
           </View>
         </MenuItem>

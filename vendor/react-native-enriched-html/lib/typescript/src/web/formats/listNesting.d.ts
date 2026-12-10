@@ -19,6 +19,23 @@ export declare function indentList(editor: Editor): boolean;
  * not outdent's.
  */
 export declare function outdentList(editor: Editor): boolean;
+/**
+ * Vendored (patch 0008): nest or un-nest the list item at document position
+ * `pos` -- the one under a finger, not the one with the caret. Used by the
+ * swipe-to-indent gesture, through `nestListAtPoint` below.
+ *
+ * The caret is left where it was (mapped through the change), and the editor
+ * is NOT focused: a swipe while reading must not raise the keyboard. Same
+ * limits as indent/outdent: the first item cannot nest, and a top-level item
+ * cannot un-nest (that would take it out of the list).
+ */
+export declare function nestListAtPos(editor: Editor, pos: number, increasing: boolean): boolean;
+/**
+ * `nestListAtPos` for a point given in the input's own coordinates (what a
+ * React Native gesture reports): (0, 0) is the top-left of the component.
+ * A point beside or between lines, rather than on one, does nothing.
+ */
+export declare function nestListAtPoint(editor: Editor, x: number, y: number, increasing: boolean): boolean;
 /** Tab / Shift-Tab inside a list; outside one they fall through. */
 export declare const listTabShortcuts: {
     Tab: ({ editor }: {

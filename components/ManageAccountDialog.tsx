@@ -546,7 +546,7 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
             is what made this title sit at a different inset and size from the
             one next door. */}
         <SettingsHeader
-          title="Manage Account"
+          title="Account & Devices"
           icon={UserRound}
           right={
             // A plain Pressable, not ModalCloseButton: that one closes through
@@ -690,7 +690,7 @@ export default function ManageAccountDialog({ isOpen, onClose }: ManageAccountDi
           </SettingsGroup>
 
           <SettingsGroup
-            caption="User Devices"
+            caption="Devices"
             footnote="A device that can't read your notes yet can be unlocked from this one, or with your recovery code. A new code replaces the old one; your devices stay signed in."
           >
             <SettingsRow icon={QrCodeIcon} label="Link a device" onPress={() => setPane('link')} />

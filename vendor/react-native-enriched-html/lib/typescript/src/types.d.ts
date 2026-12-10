@@ -413,9 +413,13 @@ export interface EnrichedTextInputInstance {
     setValue: (value: string) => void;
     /**
      * Replaces the content with `value` ONLY if the editor's plain text (as
-     * `onChangeText` reports it) still equals `expected`; checked and applied
-     * in one step on the UI thread. `onResult(applied)` is called from the
-     * native answer, ahead of the replace's change events.
+     * `onChangeText` reports it) still equals `expected`. The check and the
+     * replace run as one step on the UI thread, so nothing typed in between can
+     * be overwritten -- unlike `setValue`, which lands asynchronously.
+     *
+     * `onResult(applied)` is called from the native answer, which arrives
+     * BEFORE the change events of the replace, so bookkeeping done there is in
+     * place when they are handled. Web applies synchronously and answers true.
      */
     setValueIfText: (value: string, expected: string, onResult: (applied: boolean) => void) => void;
     /** Moves the text cursor (or extends the selection) to the range `[start, end)`. */
@@ -494,6 +498,15 @@ export interface EnrichedTextInputInstance {
      * @platform ios
      */
     outdentList: () => void;
+    /**
+     * Vendored (patch 0008). Nests (`increasing`) or un-nests the list item
+     * under the point (x, y), given in this input's own coordinates with (0, 0)
+     * at its top-left -- what a gesture handler on the input reports. Not the
+     * item with the caret: this is for swipe-to-indent. The selection is left
+     * where it was and the input is not focused. A point that is not on a list
+     * item's line does nothing.
+     */
+    nestListAt: (x: number, y: number, increasing: boolean) => void;
     /**
      * Inserts or updates a hyperlink over the character range `[start, end)`.
      *
@@ -644,6 +657,17 @@ export interface EnrichedTextInputProps extends Omit<ViewProps, 'children'> {
      * expands to fit all content. Defaults to `true`.
      */
     scrollEnabled?: boolean;
+    /**
+     * Vendored (patch 0008). When `true`, a quick sideways swipe on a list item
+     * nests it (right) or un-nests it (left) -- the item under the finger, as
+     * `nestListAt` does. Recognised by the native view itself: a gesture handler
+     * above the input never sees these touches on Android, because the text
+     * field claims every touch on it. A swipe starting within 24pt of the left
+     * edge is left to the system's back gesture. Defaults to `false`.
+     *
+     * @platform ios, android
+     */
+    listSwipeNesting?: boolean;
     /**
      * Regular expression used to auto-detect links as the user types. Set to
      * `null` to disable automatic link detection. Defaults to a built-in URL

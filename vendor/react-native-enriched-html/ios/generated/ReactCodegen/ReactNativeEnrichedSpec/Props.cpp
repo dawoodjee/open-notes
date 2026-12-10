@@ -33,6 +33,7 @@ EnrichedTextInputViewProps::EnrichedTextInputViewProps(
     spellCheck(convertRawProp(context, rawProps, "spellCheck", sourceProps.spellCheck, {false})),
     htmlStyle(convertRawProp(context, rawProps, "htmlStyle", sourceProps.htmlStyle, {})),
     scrollEnabled(convertRawProp(context, rawProps, "scrollEnabled", sourceProps.scrollEnabled, {false})),
+    listSwipeNesting(convertRawProp(context, rawProps, "listSwipeNesting", sourceProps.listSwipeNesting, {false})),
     linkRegex(convertRawProp(context, rawProps, "linkRegex", sourceProps.linkRegex, {})),
     contextMenuItems(convertRawProp(context, rawProps, "contextMenuItems", sourceProps.contextMenuItems, {})),
     textShortcuts(convertRawProp(context, rawProps, "textShortcuts", sourceProps.textShortcuts, {})),
@@ -118,6 +119,10 @@ folly::dynamic EnrichedTextInputViewProps::getDiffProps(
     
   if (scrollEnabled != oldProps->scrollEnabled) {
     result["scrollEnabled"] = scrollEnabled;
+  }
+    
+  if (listSwipeNesting != oldProps->listSwipeNesting) {
+    result["listSwipeNesting"] = listSwipeNesting;
   }
     
   if (linkRegex != oldProps->linkRegex) {

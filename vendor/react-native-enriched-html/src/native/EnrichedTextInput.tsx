@@ -293,6 +293,9 @@ export const EnrichedTextInput = ({
     outdentList: () => {
       Commands.outdentList(nullthrows(nativeRef.current));
     },
+    nestListAt: (x: number, y: number, increasing: boolean) => {
+      Commands.nestListAt(nullthrows(nativeRef.current), x, y, increasing);
+    },
     setLink: (start: number, end: number, text: string, url: string) => {
       Commands.addLink(nullthrows(nativeRef.current), start, end, text, url);
     },

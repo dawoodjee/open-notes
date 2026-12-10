@@ -237,6 +237,14 @@ class EnrichedTextInputViewManager :
     view?.setFontStyle(style)
   }
 
+  @ReactProp(name = "listSwipeNesting")
+  override fun setListSwipeNesting(
+    view: EnrichedTextInputView,
+    value: Boolean,
+  ) {
+    view.listSwipeNesting = value
+  }
+
   @ReactProp(name = "scrollEnabled")
   override fun setScrollEnabled(
     view: EnrichedTextInputView,
@@ -458,6 +466,15 @@ class EnrichedTextInputViewManager :
 
   override fun outdentList(view: EnrichedTextInputView?) {
     view?.outdentList()
+  }
+
+  override fun nestListAt(
+    view: EnrichedTextInputView?,
+    x: Float,
+    y: Float,
+    increasing: Boolean,
+  ) {
+    view?.nestListAt(x, y, increasing)
   }
 
   override fun addLink(
