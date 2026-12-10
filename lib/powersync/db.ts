@@ -2,7 +2,7 @@ import { Note, parseNoteContent } from '@/types/note';
 import type { CommonPowerSyncDatabase } from '@powersync/common';
 import * as Crypto from 'expo-crypto';
 import { AppSchema } from './schema';
-import { connector, recordSyncIssue } from './connector';
+import { connector, OVERWROTE_ISSUE, recordSyncIssue } from './connector';
 import { clearIssue, setIssueDatabase } from '@/lib/errors/issueLog';
 import { resolveEditorWrite, type EditorWrite, type KnownVersion } from '@/lib/notes/editorWrite';
 import { getCurrentUserId } from '@/lib/auth/currentUser';
@@ -541,6 +541,9 @@ export async function updateNoteInDB(
       id,
       'Some of your typing could not be merged with an edit that arrived from another device at the same moment.'
     );
+  }
+  if (result.outcome === 'overwrote') {
+    await recordSyncIssue(getPowerSync(), id, OVERWROTE_ISSUE);
   }
   return result.outcome;
 }
