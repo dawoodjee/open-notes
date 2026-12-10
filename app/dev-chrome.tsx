@@ -210,7 +210,7 @@ function Toggle({ label, on, onPress }: { label: string; on: boolean; onPress: (
       accessibilityRole="button"
       accessibilityLabel={`${label} ${on ? 'shown' : 'hidden'}`}
     >
-      <RNText className={on ? 'text-xs text-on-accent font-semibold' : 'text-xs text-foreground'}>
+      <RNText className={on ? 'text-xs text-on-lime font-semibold' : 'text-xs text-foreground'}>
         {label}: {on ? 'shown' : 'hidden'}
       </RNText>
     </Pressable>

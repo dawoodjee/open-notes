@@ -83,7 +83,7 @@ Before and after shots of the email sign-in flow and the account menu, for decid
 1. **Which steps to cut.** The candidates I'd look at first:
    - **"Type it back":** it proves the code was written down, at the cost of 12 typed words.
    - **"Open Mail":** useful only if Mail is the inbox.
-2. **Contrast on the lime buttons.** White text on `lime-500` is about 2:1, under the 4.5:1 readability guideline.
+2. **Contrast on the lime buttons. Decided 2026-12-10: dark text on lime** (8.5:1, from 1.9:1), on every lime fill. See the iteration-3 Decisions Log. White text on `lime-500` is about 2:1, under the 4.5:1 readability guideline.
    - This was already the case for the sheet before; now every key screen uses it too.
    - Fix options:
      - dark text on lime;

@@ -131,7 +131,10 @@ export default function AccountField({
                 canCommit ? 'bg-lime-500 active:bg-lime-600' : 'bg-muted'
               }`}
             >
-              <Icon as={canCommit ? Check : X} className="text-on-accent w-4 h-4" />
+              <Icon
+                as={canCommit ? Check : X}
+                className={`w-4 h-4 ${canCommit ? 'text-on-lime' : 'text-muted-foreground'}`}
+              />
             </InputSlot>
           )}
         </Input>

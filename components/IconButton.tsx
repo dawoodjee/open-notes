@@ -237,7 +237,7 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
           disabled
             ? 'text-muted-foreground opacity-60'
             : accent
-              ? 'text-on-accent'
+              ? 'text-on-lime'
               : 'text-foreground'
         }
       />

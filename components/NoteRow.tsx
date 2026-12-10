@@ -126,7 +126,7 @@ function NoteRowInner({
                   : 'w-6 h-6 rounded-full border-2 border-muted-foreground'
               }
             >
-              {isChecked ? <Icon as={Check} className="w-4 h-4 text-on-accent" /> : null}
+              {isChecked ? <Icon as={Check} className="w-4 h-4 text-on-lime" /> : null}
             </View>
           </View>
         ) : null}
