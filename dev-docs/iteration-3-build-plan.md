@@ -1438,3 +1438,8 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
 - **Rejected:** a darker lime (lime-700, 4.8:1). It passed, but it would have turned the accent olive everywhere it's a fill.
 - **Verified:** web build, dark mode. The selected folder's label computes to `rgb(29, 29, 31)` on lime, and the sign-in button reads dark on lime. 542/542 tests, `tsc` clean.
 - **Ships:** in the next release build.
+- **Same day, the signed-out menu row (Adam: "change sign in text color to normal, and just say 'Enable sync'"):**
+  - one line, "Enable sync", in the normal text colour, where there were a red "Sign in" and "Sync notes across devices" under it;
+  - the red badge stays as the only sign something is off;
+  - signed in, the row is unchanged (name, then "Account & Devices").
+  - Checked in the web build's menu.
