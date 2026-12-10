@@ -711,7 +711,7 @@ Measure two routes and escalate with a recommendation:
 - **Phone (Galaxy S21):** `adb install -r` over 0.2.0 succeeded, and Android reports versionName 0.2.1. Notes opened on the last note, with its content intact and no crash in logcat. Adam checks the menu row and Issues.
 - **iPad:** not installed. Adam asked for swipe to indent and more the same morning, and those need new native builds, so the iPad goes straight to 0.2.2. That saves one re-sign.
 
-## Release 0.2.2: swipe to indent, smaller bullets, "Account & Devices" (2026-12-10) · branch `lists-swipe-and-account` (off `release-0.2.1`) · builds ready, install pending
+## Release 0.2.2: swipe to indent, smaller bullets, "Account & Devices" (2026-12-10) · branch `lists-swipe-and-account` (off `release-0.2.1`) · installed on both devices; Adam's on-device checks pending
 
 **What's in it:** see the Decisions Log, 2026-12-10. It includes vendored editor patch `0008`, which is native, so this needs new builds; a JavaScript update over 0.2.1 isn't enough.
 
@@ -741,6 +741,14 @@ Measure two routes and escalate with a recommendation:
   - the live profile's env loaded, including `EXPO_PUBLIC_EMAIL_CODE`;
   - the native swipe (`listSwipeNesting`, `nestListAt`) is in the dex.
 - **iPad** `ios/build/Build/Products/Release-iphoneos/Notes.app`: CFBundleShortVersionString 0.2.2 (prebuild ran first, so the 0.2.1 gotcha didn't recur), team `CSQF3NV289`, live address present, dev absent.
+**Installed (2026-12-10):**
+- **Phone:** `adb install -r` succeeded, and Android reports versionName 0.2.2. The phone was locked, so I didn't launch the app; Adam checks it.
+- **iPad:** `npm run ios:live` signed and installed it, and `devicectl` reports version 0.2.2. That restarts the 7-day signing clock.
+- **Still Adam's to check:**
+  - a real-finger swipe on both devices, while reading and while editing;
+  - the bullets, the dashed list in the bar, and "Account & Devices";
+  - Google sign-in and the double-screen check on the iPad.
+- **GitHub release `v0.2.2`:** published with the APK (Adam, "do 3").
 - **Disk:** the Mac was down to 4.9 GB free before these builds. Adam approved clearing old Xcode device symbols, two unused emulators, old APKs and download caches, which brought it to 32 GB.
 
 ## Out of scope for iteration 3
