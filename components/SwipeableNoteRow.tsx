@@ -395,7 +395,12 @@ function SwipeAction({
         ]}
       >
         <Animated.View style={iconStyle}>
-          <Icon as={icon} className="w-5 h-5 text-on-accent" />
+          {/* Dark on the lime Pin capsule (white was 1.9:1), white on the
+              blue, indigo and red ones. */}
+          <Icon
+            as={icon}
+            className={`w-5 h-5 ${colors === ACTION_COLORS.pin ? 'text-on-lime' : 'text-on-accent'}`}
+          />
         </Animated.View>
       </Animated.View>
       <RNText className="text-xs text-muted-foreground" numberOfLines={1}>

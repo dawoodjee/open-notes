@@ -213,7 +213,7 @@ export function PadStylePanel({
               >
                 <RNText
                   className={`${pill.className} ${
-                    on ? 'text-on-accent' : unavailable ? 'text-muted-foreground opacity-60' : 'text-foreground'
+                    on ? 'text-on-lime' : unavailable ? 'text-muted-foreground opacity-60' : 'text-foreground'
                   }`}
                 >
                   {pill.label}

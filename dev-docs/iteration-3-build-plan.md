@@ -1425,3 +1425,16 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
 - **On the dev rig,** after the fixes: four rounds of near-simultaneous swipes on both clients. Every logged change, save and incoming version was well-formed and kept its H1 and lists, with no plain emission on iOS, and both clients ended identical.
 
 **Also found:** the dev PowerSync container had exited (code 0) about an hour earlier, around when the Mac's disk filled. It was restarted with `docker compose up -d`. Until then the two-device results were taken without downloads.
+
+### 2026-12-10 — Lime fills get dark labels (Adam: "A: dark text on lime")
+- **What changed:** white on lime-500 was 1.9:1, under the 4.5:1 readability line. Labels and icons on every lime fill are now near-black `#1d1d1f` (8.5:1), and the lime itself is unchanged.
+- **Where:**
+  - the primary button (`AuthButton`) and the other lime buttons;
+  - the ✓ and new-note circles, and selected icon buttons (`IconButton`);
+  - the selected folder and selected format chips;
+  - the Pin swipe capsule and the checked note circle;
+  - the passcode, lock and suspended screens, and the account field's confirm.
+- **How:** a new token, `--on-lime` / `ON_LIME`. Red and other dark fills (Delete, Log Out, destructive buttons, the Share/Move/Delete capsules) keep the near-white `--on-accent`.
+- **Rejected:** a darker lime (lime-700, 4.8:1). It passed, but it would have turned the accent olive everywhere it's a fill.
+- **Verified:** web build, dark mode. The selected folder's label computes to `rgb(29, 29, 31)` on lime, and the sign-in button reads dark on lime. 542/542 tests, `tsc` clean.
+- **Ships:** in the next release build.

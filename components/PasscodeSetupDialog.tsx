@@ -153,7 +153,7 @@ export function PasscodeSetupDialog({
                 accessibilityRole="button"
                 accessibilityLabel="Use a passkey"
               >
-                <Text className="text-base font-medium text-on-accent">Use a passkey</Text>
+                <Text className="text-base font-medium text-on-lime">Use a passkey</Text>
               </Pressable>
             ) : null}
 

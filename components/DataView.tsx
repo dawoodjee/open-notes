@@ -348,7 +348,7 @@ function PrimaryButton({ label, busy, onPress }: { label: string; busy: boolean;
       accessibilityLabel={label}
       accessibilityState={{ disabled: busy, busy }}
     >
-      <RNText className={`text-base font-medium ${busy ? 'text-muted-foreground' : 'text-on-accent'}`}>
+      <RNText className={`text-base font-medium ${busy ? 'text-muted-foreground' : 'text-on-lime'}`}>
         {busy ? 'Working…' : label}
       </RNText>
     </Pressable>

@@ -188,7 +188,7 @@ export function FolderRow({
           <Icon
             as={GlyphFor}
             style={{ width: iconSize, height: iconSize }}
-            className={isSelected ? 'text-on-accent' : 'text-lime-600 dark:text-lime-400'}
+            className={isSelected ? 'text-on-lime' : 'text-lime-600 dark:text-lime-400'}
           />
         </View>
 
@@ -201,7 +201,7 @@ export function FolderRow({
         <View style={{ flex: 1, minWidth: 0 }}>
           <RNText
             className={`text-base ${
-              isSelected ? 'text-on-accent font-medium' : 'text-foreground'
+              isSelected ? 'text-on-lime font-medium' : 'text-foreground'
             }`}
             numberOfLines={1}
             ellipsizeMode="tail"
@@ -212,7 +212,7 @@ export function FolderRow({
 
         {isEditing ? null : (
           <RNText
-            className={`text-sm ${isSelected ? 'text-on-accent' : 'text-muted-foreground'}`}
+            className={`text-sm ${isSelected ? 'text-on-lime' : 'text-muted-foreground'}`}
             // The count is the row's one piece of data, so the NAME truncates
             // and this never does. minWidth reserves room for it before the
             // label is measured; textAlign keeps multi-digit counts aligned.

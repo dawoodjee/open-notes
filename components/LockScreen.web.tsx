@@ -160,7 +160,7 @@ export function LockScreen() {
             {busy ? (
               <ActivityIndicator />
             ) : (
-              <Text className="text-base font-medium text-on-accent">Unlock</Text>
+              <Text className="text-base font-medium text-on-lime">Unlock</Text>
             )}
           </Pressable>
         </>

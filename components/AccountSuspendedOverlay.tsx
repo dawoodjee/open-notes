@@ -207,7 +207,7 @@ function Suspended({ pending }: { pending: Pending }) {
           accessibilityLabel="Cancel deletion"
           accessibilityState={{ disabled: busy, busy }}
         >
-          <RNText className={`text-base font-medium ${busy ? 'text-muted-foreground' : 'text-on-accent'}`}>
+          <RNText className={`text-base font-medium ${busy ? 'text-muted-foreground' : 'text-on-lime'}`}>
             {busy ? 'Working…' : 'Cancel deletion'}
           </RNText>
         </Pressable>
@@ -255,7 +255,7 @@ function ErasedNotice() {
           accessibilityRole="button"
           accessibilityLabel="OK"
         >
-          <RNText className="text-base font-medium text-on-accent">OK</RNText>
+          <RNText className="text-base font-medium text-on-lime">OK</RNText>
         </Pressable>
       </View>
     </View>
