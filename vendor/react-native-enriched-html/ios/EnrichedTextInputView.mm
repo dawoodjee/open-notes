@@ -53,6 +53,9 @@ using namespace facebook::react;
 
 @implementation EnrichedTextInputView {
   EnrichedTextInputViewShadowNode::ConcreteState::Shared _state;
+  // Vendored (patch 0008): swipe-to-indent, enabled by `listSwipeNesting`.
+  UISwipeGestureRecognizer *_listSwipeRight;
+  UISwipeGestureRecognizer *_listSwipeLeft;
   int _componentViewHeightUpdateCounter;
   NSMutableSet<NSNumber *> *_activeStyles;
   NSMutableSet<NSNumber *> *_blockedStyles;
@@ -185,6 +188,47 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   [textView addGestureRecognizer:[[TextBlockTapGestureRecognizer alloc]
                                      initWithInput:self
                                             action:@selector(onTextBlockTap:)]];
+
+  // Vendored (patch 0008). Added after the text-block tap, which makes every
+  // recognizer present when IT is created wait for it to fail; a swipe must
+  // not wait on a tap. Off until `listSwipeNesting` turns them on.
+  _listSwipeRight = [[UISwipeGestureRecognizer alloc]
+      initWithTarget:self
+              action:@selector(onListSwipe:)];
+  _listSwipeRight.direction = UISwipeGestureRecognizerDirectionRight;
+  _listSwipeLeft = [[UISwipeGestureRecognizer alloc]
+      initWithTarget:self
+              action:@selector(onListSwipe:)];
+  _listSwipeLeft.direction = UISwipeGestureRecognizerDirectionLeft;
+  for (UISwipeGestureRecognizer *gr in @[ _listSwipeRight, _listSwipeLeft ]) {
+    gr.delegate = self;
+    gr.enabled = NO;
+    [textView addGestureRecognizer:gr];
+  }
+}
+
+// Alongside the text view's own recognizers (scrolling, selection), never
+// instead of them: a swipe that isn't on a list item must change nothing.
+- (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
+    shouldRecognizeSimultaneouslyWithGestureRecognizer:
+        (UIGestureRecognizer *)otherGestureRecognizer {
+  return gestureRecognizer == _listSwipeRight ||
+         gestureRecognizer == _listSwipeLeft;
+}
+
+- (void)onListSwipe:(UISwipeGestureRecognizer *)gr {
+  if (gr.state != UIGestureRecognizerStateEnded) {
+    return;
+  }
+  // For a swipe, locationInView: is where the finger came DOWN -- the line
+  // the user meant -- not where it lifted.
+  CGPoint start = [textView convertPoint:[gr locationInView:textView]
+                                  toView:self];
+  if (start.x < 24) {
+    return; // the system's back gesture
+  }
+  [self nestListAtPoint:start
+             increasing:gr.direction == UISwipeGestureRecognizerDirectionRight];
 }
 
 - (void)setupPlaceholderLabel {
@@ -614,6 +658,11 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
   if (newViewProps.scrollEnabled != oldViewProps.scrollEnabled ||
       textView.scrollEnabled != newViewProps.scrollEnabled) {
     [textView setScrollEnabled:newViewProps.scrollEnabled];
+  }
+
+  if (newViewProps.listSwipeNesting != _listSwipeRight.enabled) {
+    _listSwipeRight.enabled = newViewProps.listSwipeNesting;
+    _listSwipeLeft.enabled = newViewProps.listSwipeNesting;
   }
 
   if (newViewProps.allowFontScaling != oldViewProps.allowFontScaling) {
@@ -1396,6 +1445,11 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
     [self indentList];
   } else if ([commandName isEqualToString:@"outdentList"]) {
     [self outdentList];
+  } else if ([commandName isEqualToString:@"nestListAt"]) {
+    CGFloat x = [(NSNumber *)args[0] floatValue];
+    CGFloat y = [(NSNumber *)args[1] floatValue];
+    BOOL increasing = [args[2] boolValue];
+    [self nestListAtPoint:CGPointMake(x, y) increasing:increasing];
   } else if ([commandName isEqualToString:@"toggleBlockQuote"]) {
     [self toggleRegularStyle:[BlockQuoteStyle getType]];
   } else if ([commandName isEqualToString:@"toggleCodeBlock"]) {
@@ -1775,6 +1829,42 @@ Class<RCTComponentViewProtocol> EnrichedTextInputViewCls(void) {
 
   [(ListStyleBase *)activeListStyle modifyListNestingInRange:range
                                                   increasing:YES];
+  [self anyTextMayHaveBeenModified];
+}
+
+// Vendored (patch 0008): swipe-to-indent. Nests or un-nests the list item
+// under a point in this view's own coordinates -- not the one with the caret.
+// convertPoint:toView: adds the text view's scroll offset, and
+// closestPositionToPoint: accounts for its insets. Nesting changes paragraph
+// attributes, never characters, so the old selection is put back unchanged and
+// the keyboard is not raised.
+- (void)nestListAtPoint:(CGPoint)point increasing:(BOOL)increasing {
+  CGPoint p = [self convertPoint:point toView:textView];
+  UITextPosition *position = [textView closestPositionToPoint:p];
+  if (position == nil) {
+    return;
+  }
+  // closestPositionToPoint: snaps a point below the last line, or in a
+  // margin, to the nearest character; only act when the point is on its line.
+  CGRect caret = [textView caretRectForPosition:position];
+  if (p.y < CGRectGetMinY(caret) - 4 || p.y > CGRectGetMaxY(caret) + 4) {
+    return;
+  }
+  NSInteger offset = [textView offsetFromPosition:textView.beginningOfDocument
+                                       toPosition:position];
+  NSRange range = [textView.textStorage.string
+      paragraphRangeForRange:NSMakeRange(offset, 0)];
+  StyleBase *activeListStyle = [self activeListStyleForRange:range];
+  if (activeListStyle == nullptr) {
+    return;
+  }
+
+  NSRange selection = textView.selectedRange;
+  [(ListStyleBase *)activeListStyle modifyListNestingInRange:range
+                                                  increasing:increasing];
+  if (NSMaxRange(selection) <= textView.textStorage.length) {
+    textView.selectedRange = selection;
+  }
   [self anyTextMayHaveBeenModified];
 }
 

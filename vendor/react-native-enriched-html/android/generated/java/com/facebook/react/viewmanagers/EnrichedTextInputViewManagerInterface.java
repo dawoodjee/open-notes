@@ -29,6 +29,7 @@ public interface EnrichedTextInputViewManagerInterface<T extends View> extends V
   void setSpellCheck(T view, boolean value);
   void setHtmlStyle(T view, @Nullable ReadableMap value);
   void setScrollEnabled(T view, boolean value);
+  void setListSwipeNesting(T view, boolean value);
   void setLinkRegex(T view, @Nullable ReadableMap value);
   void setContextMenuItems(T view, @Nullable ReadableArray value);
   void setTextShortcuts(T view, @Nullable ReadableArray value);
@@ -71,6 +72,7 @@ public interface EnrichedTextInputViewManagerInterface<T extends View> extends V
   void toggleCheckboxList(T view, boolean checked);
   void indentList(T view);
   void outdentList(T view);
+  void nestListAt(T view, float x, float y, boolean increasing);
   void addLink(T view, int start, int end, String text, String url);
   void removeLink(T view, int start, int end);
   void addImage(T view, String uri, float width, float height);

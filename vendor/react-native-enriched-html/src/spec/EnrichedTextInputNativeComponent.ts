@@ -412,6 +412,8 @@ export interface NativeProps extends ViewProps {
   spellCheck?: boolean;
   htmlStyle?: HtmlStyleInternal;
   scrollEnabled?: boolean;
+  // Vendored (patch 0008): swipe-to-indent recognised natively.
+  listSwipeNesting?: boolean;
   linkRegex?: LinkNativeRegex;
   contextMenuItems?: ReadonlyArray<Readonly<ContextMenuItemConfig>>;
   textShortcuts: ReadonlyArray<Readonly<TextShortcut>>;
@@ -504,6 +506,12 @@ interface NativeCommands {
   ) => void;
   indentList: (viewRef: React.ElementRef<ComponentType>) => void;
   outdentList: (viewRef: React.ElementRef<ComponentType>) => void;
+  nestListAt: (
+    viewRef: React.ElementRef<ComponentType>,
+    x: CodegenTypes.Float,
+    y: CodegenTypes.Float,
+    increasing: boolean
+  ) => void;
   addLink: (
     viewRef: React.ElementRef<ComponentType>,
     start: CodegenTypes.Int32,
@@ -575,6 +583,7 @@ export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
     'toggleCheckboxList',
     'indentList',
     'outdentList',
+    'nestListAt',
     'addLink',
     'removeLink',
     'addImage',

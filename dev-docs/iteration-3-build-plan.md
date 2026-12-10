@@ -1297,3 +1297,42 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
 - **Verified:**
   - 525/525 tests, `tsc` and `expo lint` clean (8 warnings, the same as main).
   - Gallery: `dev-docs/design/sign-in-2026-12/README.md`.
+
+### 2026-12-10 — Swipe to indent acts on the item under the finger; smaller bullets; "Account & Devices"
+
+- **Swipe target (Adam: "item under finger"):**
+  - A quick sideways flick nests the list item **under the finger** (right) or un-nests it (left), as in Apple Notes. It is not the item with the caret.
+  - **Accepted:**
+    - It needed a new native command in the vendored editor (patch `0008`, `nestListAt`), so it ships in new builds (0.2.2), not as a JavaScript update over 0.2.1.
+    - The swipe does nothing on a line that isn't a list item; it doesn't make one.
+  - **Recognised inside the native editor on phones (Adam: "detect it in the editor"):** a gesture handler above the editor never gets the touch on Android. The text field claims every touch (`requestDisallowInterceptTouchEvent` on touch-down), and that cancels the gesture as it begins, which I measured on the emulator.
+    - **iOS:** `UISwipeGestureRecognizer`s on the text view.
+    - **Android:** judged at the lift by distance and time (≥ 48dp sideways, at least twice the vertical, under 500 ms, not from the left 24dp edge). Not by velocity: with the keyboard up, the emulator's moves arrived 107 ms apart and Android's velocity tracker read zero.
+    - **Web:** a gesture-handler fling, under a finger only. Desktop web keeps Tab and Shift-Tab.
+  - **A swipe changes nothing but the nesting:** it doesn't raise the keyboard, and it leaves the caret where it was.
+- **Bullets (Adam picked "C" from a three-way preview):**
+  - 5pt dots, down from 8.
+  - The dash, drawn 1.5× the dot, shrinks with them to 7.5pt.
+  - The text column doesn't move: the gap grows by 3 on Android and web, which count the dot in the indent; iOS doesn't count it.
+  - **Accepted:** the dashes are shorter than before, on every platform.
+- **Dashed list in the phone format bar,** right after Bulleted list. It was only in the iPad and desktop `Aa` panel.
+- **"Account & Devices" (Adam):**
+  - The menu row's second line, and Manage Account's sheet title, both read "Account & Devices".
+  - The sheet's device section is now just "Devices" (my call), so the sheet doesn't say "devices" twice.
+- **Verified (dev stack):**
+  - App: 532/532 tests, `tsc` clean, lint 0 errors (the same 8 warnings as main).
+  - Editor library: 508/508 jest tests (7 new in `nestListAt.test.tsx`), and its typecheck is clean.
+  - **Web**, in the browser pane at phone size with a touch pointer: a synthetic flick nested "Bananas" under "Apples", and a left flick brought it back. The first item didn't nest, a plain line was left alone, a dashed item nested as a dashed child, and the editor never took focus.
+    - Chrome won't capture a synthetic pointer, so that test stubs `setPointerCapture`; a real finger doesn't need it.
+    - RNGH's default `touch-action: none` would have stopped a finger scrolling the note on phone web. The detector now sets `pan-y` and `userSelect="auto"`.
+  - **Android emulator** (`notes_a`, debug build), using `adb input swipe`, which is real touch input:
+    - Reading: nest and un-nest work, and the keyboard stays down.
+    - Editing: the same works, and the caret stays where it was.
+    - The first item, the title, and nesting two levels below the parent are all no-ops.
+    - A nest survives relaunch.
+    - A vertical drag on a short note raises the keyboard. That's Android focusing the field on a lift, not the swipe, and I didn't compare it with 0.2.1.
+  - **iOS simulator** (iPhone 17 Pro, debug build), with injected swipes, which do reach a plain `UISwipeGestureRecognizer`:
+    - A dashed item nested under a bullet and came back.
+    - A plain line was left alone, and the keyboard stayed down.
+    - Not tested: the left-edge case, which would trigger the back gesture.
+  - **Not seen on a device:** the "Account & Devices" text. The emulator and web are signed out on dev, and the simulator can't open the menu.

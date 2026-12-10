@@ -52,6 +52,8 @@ import {
 import { getStoredHistory, storeHistory } from '@/lib/notes/undoStore';
 import { mapCaretThroughEdit } from '@/lib/notes/caretMap';
 import Animated, { useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated';
+import { Directions, Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { EDGE_RESERVED, hasCoarsePointer, swipeIndentEnabled } from '@/lib/notes/swipeIndent';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   DEFAULT_HUE,
@@ -1156,6 +1158,25 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
     return { height: Math.max(0, kb + barHeight - (keyboardShown ? 0 : insets.bottom)) };
   });
 
+  // Swipe to indent (lib/notes/swipeIndent.ts). On iOS and Android the
+  // editor recognises it itself (`listSwipeNesting` below): a gesture handler
+  // up here never gets the touches on Android, where the text field claims
+  // every touch and cancels gestures above it. On web the editor is a plain
+  // DOM tree, so a gesture handler here is the way: two flings, one per
+  // direction, each asking the editor to nest the item at the point the flick
+  // started. runOnJS: the editor ref lives on the JS thread.
+  const swipeIndent = useMemo(() => {
+    const enabled = Platform.OS === 'web' && swipeIndentEnabled(Platform.OS, hasCoarsePointer());
+    const fling = (direction: number, increasing: boolean) =>
+      Gesture.Fling()
+        .direction(direction)
+        .enabled(enabled)
+        .hitSlop({ left: -EDGE_RESERVED })
+        .runOnJS(true)
+        .onStart((e) => ref.current?.nestListAt(e.x, e.y, increasing));
+    return Gesture.Race(fling(Directions.RIGHT, true), fling(Directions.LEFT, false));
+  }, []);
+
   const isDark = scheme === 'dark';
   const text = isDark ? '#fafafa' : '#111111';
   const muted = isDark ? '#8b8b8b' : '#6b6b6b';
@@ -1163,6 +1184,11 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
 
   return (
     <Box className="flex-1 bg-background flex flex-col">
+      {/* touchAction / userSelect are web-only. RNGH's defaults ('none' for
+          both) would stop a finger scrolling the note and stop text selection
+          in a phone browser; vertical panning stays the browser's, and a
+          sideways flick still reaches the gesture. */}
+      <GestureDetector gesture={swipeIndent} touchAction="pan-y" userSelect="auto">
       <View ref={editorWrapRef} style={{ flex: 1 }}>
         <EnrichedTextInput
           ref={ref}
@@ -1170,6 +1196,7 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
           autoFocus={autoFocus}
           onFocus={handleFocus}
           textShortcuts={LIST_SHORTCUTS}
+          listSwipeNesting={Platform.OS !== 'web'}
           onChangeHtml={handleChangeHtml}
           // A key press is a person: it ends the remote-rendition window at
           // once, so the first keystroke after a remote apply still saves.
@@ -1209,11 +1236,22 @@ const RichEditor = forwardRef<RichEditorHandle, RichEditorProps>(function RichEd
             code: { color: text, backgroundColor: surface },
             codeblock: { color: text, backgroundColor: surface, borderRadius: 8 },
             a: { color: '#84cc16', textDecorationLine: 'underline' },
-            ul: { bulletColor: muted, marginLeft: 12, gapWidth: 8 },
+            // 5pt dots (were the library's 8), and the dash -- drawn 1.5x the
+            // dot -- shrinks with them to 7.5 (Adam's pick "C", 2026-12-10).
+            // The TEXT column must not move: Android and web count the dot's
+            // width in the indent, so their gap grows by the 3pt the dot lost;
+            // iOS indents by margin + gap alone, so its gap stays 8.
+            ul: {
+              bulletColor: muted,
+              bulletSize: 5,
+              marginLeft: 12,
+              gapWidth: Platform.OS === 'ios' ? 8 : 11,
+            },
             ol: { markerColor: muted, marginLeft: 12, gapWidth: 8 },
           }}
         />
       </View>
+      </GestureDetector>
       <Animated.View style={barSpacer} pointerEvents="none" />
 
       {/* ON SCREEN ONLY WHEN THERE IS SOMETHING TO FORMAT, and it rides the

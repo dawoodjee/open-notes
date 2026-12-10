@@ -55,6 +55,11 @@ describe('toolbarOrder — invariants across every context', () => {
     }
   });
 
+  it('Dashed list sits right after Bulleted list on the phone bar', () => {
+    const order = toolbarOrder(PLAIN);
+    expect(order.indexOf('dashedList')).toBe(order.indexOf('bulletList') + 1);
+  });
+
   it('never repeats a control', () => {
     for (const ctx of ALL) {
       const order = toolbarOrder(ctx);

@@ -238,9 +238,12 @@ class ListStyles(
     toggleStyle(EnrichedSpans.CHECKBOX_LIST, checked, ancestorListStyles)
   }
 
-  private fun modifyListNesting(increasing: Boolean) {
+  private fun modifyListNesting(
+    increasing: Boolean,
+    range: Pair<Int, Int>? = null,
+  ) {
     val spannable = view.text as? SpannableStringBuilder ?: return
-    val (start, end) = view.selection?.getParagraphSelection() ?: return
+    val (start, end) = range ?: view.selection?.getParagraphSelection() ?: return
 
     var nextParagraphStart = start
     for (paragraph in spannable.substring(start, end).split("\n")) {
@@ -280,6 +283,16 @@ class ListStyles(
 
   fun outdentList() {
     modifyListNesting(increasing = false)
+  }
+
+  // Vendored (patch 0008): the paragraph at `offset`, not the selection's.
+  fun nestListAt(
+    offset: Int,
+    increasing: Boolean,
+  ) {
+    val spannable = view.text as? SpannableStringBuilder ?: return
+    if (offset < 0 || offset > spannable.length) return
+    modifyListNesting(increasing, spannable.getParagraphBounds(offset))
   }
 
   private fun handleAfterTextChanged(

@@ -94,7 +94,11 @@ import { useBaseFontFamily } from './utils/useBaseFontFamily';
 import { normalizeColorValue } from './normalization/colorNormalizer';
 import { handleCheckboxPress } from './htmlExtensions/handleCheckboxPress';
 import { runFocused } from './utils/runFocused';
-import { indentList, outdentList } from './formats/listNesting';
+import {
+  indentList,
+  outdentList,
+  nestListAtPoint,
+} from './formats/listNesting';
 
 // Keep leading, trailing and consecutive spaces, which ProseMirror collapses by
 // default. `true` rather than `'full'`, so that line breaks between blocks of
@@ -468,6 +472,8 @@ export const EnrichedTextInput = ({
         runFocused(editor, (c) => c.toggleCheckboxList(checked)),
       indentList: () => runSafelyInEditor(editor, (e) => indentList(e)),
       outdentList: () => runSafelyInEditor(editor, (e) => outdentList(e)),
+      nestListAt: (x: number, y: number, increasing: boolean) =>
+        runSafelyInEditor(editor, (e) => nestListAtPoint(e, x, y, increasing)),
       setLink: (start: number, end: number, text: string, url: string) =>
         runSafelyInEditor(editor, (e) => setLink(e, start, end, text, url)),
       removeLink: (start: number, end: number) =>

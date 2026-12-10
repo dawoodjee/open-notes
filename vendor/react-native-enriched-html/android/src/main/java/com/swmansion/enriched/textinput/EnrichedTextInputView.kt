@@ -85,6 +85,7 @@ import com.swmansion.enriched.textinput.watchers.EnrichedSpanWatcher
 import com.swmansion.enriched.textinput.watchers.EnrichedTextWatcher
 import java.util.regex.Pattern
 import java.util.regex.PatternSyntaxException
+import kotlin.math.abs
 import kotlin.math.ceil
 
 class EnrichedTextInputView :
@@ -336,8 +337,73 @@ class EnrichedTextInputView :
     super.onDraw(canvas)
   }
 
+  // Vendored (patch 0008): swipe-to-indent, on when `listSwipeNesting` is.
+  // Detected HERE rather than by a gesture handler above the view, because
+  // ACTION_DOWN below disallows every parent from intercepting -- a parent's
+  // gesture is cancelled before it can recognise anything.
+  //
+  // Judged at the lift by distance and time, not by velocity: Android's
+  // velocity tracker reads a pointer that paused 40 ms before lifting as
+  // stopped, and with the keyboard up the moves arrive far enough apart that
+  // a real flick measured zero (logged on the emulator). Under 500 ms also
+  // keeps out a long-press selection drag, which only starts after 500 ms.
+  var listSwipeNesting = false
+  private var listSwipeTracking = false
+  private var listSwipeDownX = 0f
+  private var listSwipeDownY = 0f
+  private var listSwipeDownTime = 0L
+  private var listSwipeSelection = Pair(0, 0)
+
+  private fun isListSwipe(up: MotionEvent): Boolean {
+    val density = resources.displayMetrics.density
+    val dx = up.x - listSwipeDownX
+    val dy = up.y - listSwipeDownY
+    return up.eventTime - listSwipeDownTime <= 500 &&
+      abs(dx) >= 48 * density &&
+      abs(dx) >= 2 * abs(dy) &&
+      listSwipeDownX >= 24 * density // the system back gesture's edge
+  }
+
   // https://github.com/facebook/react-native/blob/36df97f500aa0aa8031098caf7526db358b6ddc1/packages/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactEditText.kt#L295C1-L296C1
   override fun onTouchEvent(ev: MotionEvent): Boolean {
+    if (listSwipeNesting) {
+      when (ev.actionMasked) {
+        MotionEvent.ACTION_DOWN -> {
+          listSwipeTracking = true
+          listSwipeDownX = ev.x
+          listSwipeDownY = ev.y
+          listSwipeDownTime = ev.eventTime
+          listSwipeSelection = Pair(selectionStart, selectionEnd)
+        }
+
+        MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> listSwipeTracking = false
+
+        MotionEvent.ACTION_UP -> {
+          val swiped = listSwipeTracking && isListSwipe(ev)
+          listSwipeTracking = false
+          if (swiped) {
+            nestListAtPx(listSwipeDownX, listSwipeDownY, ev.x > listSwipeDownX)
+            // Hand the text field a CANCEL instead of the lift: a lift counts
+            // as a tap, and a tap focuses the field, raises the keyboard and
+            // moves the caret -- none of which a swipe should do.
+            val cancel = MotionEvent.obtain(ev)
+            cancel.action = MotionEvent.ACTION_CANCEL
+            super.onTouchEvent(cancel)
+            cancel.recycle()
+            // While editing, the field moves the caret on touch-down already;
+            // put it back. Nesting changes spans, never characters, so the
+            // old offsets are still valid.
+            val (selStart, selEnd) = listSwipeSelection
+            val length = text?.length ?: 0
+            if (isFocused && selStart in 0..length && selEnd in 0..length) {
+              setSelection(selStart, selEnd)
+            }
+            return true
+          }
+        }
+      }
+    }
+
     when (ev.action) {
       MotionEvent.ACTION_DOWN -> {
         detectScrollMovement = true
@@ -1103,6 +1169,38 @@ class EnrichedTextInputView :
   fun outdentList() {
     runAsATransaction {
       listStyles?.outdentList()
+    }
+
+    layoutManager.invalidateLayout()
+  }
+
+  // Vendored (patch 0008): swipe-to-indent. (x, y) is in this view's own
+  // coordinates, in dp as React Native sends them. getOffsetForPosition
+  // accounts for padding and scroll; the line check stops a point below the
+  // last line, or between paragraphs' padding, from snapping to a character.
+  // The selection is not touched, so the keyboard is not raised.
+  fun nestListAt(
+    xDp: Float,
+    yDp: Float,
+    increasing: Boolean,
+  ) {
+    val density = resources.displayMetrics.density
+    nestListAtPx(xDp * density, yDp * density, increasing)
+  }
+
+  private fun nestListAtPx(
+    x: Float,
+    y: Float,
+    increasing: Boolean,
+  ) {
+    val textLayout = layout ?: return
+    val localY = y - totalPaddingTop + scrollY
+    if (localY < 0 || localY > textLayout.height) return
+    val offset = getOffsetForPosition(x, y)
+    if (offset < 0) return
+
+    runAsATransaction {
+      listStyles?.nestListAt(offset, increasing)
     }
 
     layoutManager.invalidateLayout()

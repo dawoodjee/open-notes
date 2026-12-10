@@ -91,9 +91,11 @@ export function isSupported(key: ToolKey): boolean {
  * Resting order: inline marks first, then block structure, then insertions.
  * Everything THE PHONE BAR can ever show appears here exactly once.
  *
- * Not every `ToolKey` is here, and that is the point: `heading2`, `heading3`,
- * `body` and `dashedList` exist for the desktop `Aa` panel, which has room for
- * named paragraph styles where a thumb-width scroller does not.
+ * Not every `ToolKey` is here, and that is the point: `heading2`, `heading3`
+ * and `body` exist for the desktop `Aa` panel, which has room for named
+ * paragraph styles where a thumb-width scroller does not. `dashedList` joined
+ * the bar beside Bulleted list (Adam, 2026-12-10): it is a list kind, not a
+ * paragraph style, and `- ` alone was too hidden a way to reach it.
  */
 const RESTING_ORDER: readonly ToolKey[] = [
   'bold',
@@ -104,6 +106,7 @@ const RESTING_ORDER: readonly ToolKey[] = [
   'textColor',
   'heading',
   'bulletList',
+  'dashedList',
   'numberedList',
   'checklist',
   'indent',
