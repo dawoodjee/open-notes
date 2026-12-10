@@ -116,7 +116,7 @@ export default function AvatarMenuTrigger({
             says "nobody yet", and the name slot becomes the action. */}
         <MenuItem
           key="account"
-          textValue={isLoggedIn ? displayName : 'Sign in'}
+          textValue={isLoggedIn ? displayName : 'Enable sync'}
           onPress={() => {
             if (isLoggedIn) {
               setIsManageAccountOpen(true);
@@ -140,15 +140,16 @@ export default function AvatarMenuTrigger({
             )}
           </View>
           <View className="flex-1 max-w-[220px]">
-            <RNText
-              numberOfLines={1}
-              className={`text-base font-semibold ${isLoggedIn ? 'text-foreground' : 'text-red-600'}`}
-            >
-              {isLoggedIn ? displayName : 'Sign in'}
+            {/* Signed out: one line, in the normal text colour (Adam,
+                2026-12-10). The red badge alone says something is off. */}
+            <RNText numberOfLines={1} className="text-base font-semibold text-foreground">
+              {isLoggedIn ? displayName : 'Enable sync'}
             </RNText>
-            <RNText numberOfLines={1} className="text-[13px] text-muted-foreground">
-              {isLoggedIn ? 'Account & Devices' : 'Sync notes across devices'}
-            </RNText>
+            {isLoggedIn ? (
+              <RNText numberOfLines={1} className="text-[13px] text-muted-foreground">
+                Account & Devices
+              </RNText>
+            ) : null}
           </View>
         </MenuItem>
 
