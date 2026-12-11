@@ -47,10 +47,6 @@
        (the lime buttons). Deliberately does NOT flip with the theme:
        lime stays lime in dark mode, so its label must stay light. */
     --on-accent: 251 251 253;
-    /* Near-black for labels and icons on a LIME fill: white on lime-500 is
-       1.9:1, this is 8.5:1 (Adam chose "dark text on lime", 2026-12-10).
-       --on-accent stays near-white for red and other dark fills. */
-    --on-lime: 29 29 31;
   }
 
   @media (prefers-color-scheme: dark) {
@@ -73,10 +69,6 @@
       --accent-foreground: 245 245 247;
       --ring: 115 115 115;
       --on-accent: 251 251 253;
-    /* Near-black for labels and icons on a LIME fill: white on lime-500 is
-       1.9:1, this is 8.5:1 (Adam chose "dark text on lime", 2026-12-10).
-       --on-accent stays near-white for red and other dark fills. */
-    --on-lime: 29 29 31;
     }
   }
 
@@ -99,10 +91,6 @@
     --accent-foreground: 245 245 247;
     --ring: 115 115 115;
     --on-accent: 251 251 253;
-    /* Near-black for labels and icons on a LIME fill: white on lime-500 is
-       1.9:1, this is 8.5:1 (Adam chose "dark text on lime", 2026-12-10).
-       --on-accent stays near-white for red and other dark fills. */
-    --on-lime: 29 29 31;
   }
 
   :root.light {
@@ -124,10 +112,6 @@
     --accent: 247 247 247;
     --accent-foreground: 52 52 52;
     --on-accent: 251 251 253;
-    /* Near-black for labels and icons on a LIME fill: white on lime-500 is
-       1.9:1, this is 8.5:1 (Adam chose "dark text on lime", 2026-12-10).
-       --on-accent stays near-white for red and other dark fills. */
-    --on-lime: 29 29 31;
   }
 }
 
@@ -150,5 +134,4 @@
   --color-accent: rgb(var(--accent));
   --color-accent-foreground: rgb(var(--accent-foreground));
   --color-on-accent: rgb(var(--on-accent));
-  --color-on-lime: rgb(var(--on-lime));
 }

@@ -206,11 +206,11 @@ function Toggle({ label, on, onPress }: { label: string; on: boolean; onPress: (
   return (
     <Pressable
       onPress={onPress}
-      className={`rounded-xl px-3 py-2 ${on ? 'bg-lime-500' : 'bg-foreground/10'}`}
+      className={`rounded-xl px-3 py-2 ${on ? 'bg-lime-500/20' : 'bg-foreground/10'}`}
       accessibilityRole="button"
       accessibilityLabel={`${label} ${on ? 'shown' : 'hidden'}`}
     >
-      <RNText className={on ? 'text-xs text-on-lime font-semibold' : 'text-xs text-foreground'}>
+      <RNText className={on ? 'text-xs text-foreground font-semibold' : 'text-xs text-foreground'}>
         {label}: {on ? 'shown' : 'hidden'}
       </RNText>
     </Pressable>

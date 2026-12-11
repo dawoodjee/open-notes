@@ -1,7 +1,7 @@
 import React from 'react';
 import { ActivityIndicator, Text as RNText, View } from 'react-native';
 import { Pressable } from '@/components/ui/pressable';
-import { ON_ACCENT, ON_LIME } from '@/contexts/ThemeContext';
+import { ON_ACCENT } from '@/contexts/ThemeContext';
 
 /**
  * The one button the sign-in flow and its key screens use.
@@ -46,7 +46,7 @@ export function AuthButton({
 
   const shell =
     variant === 'primary'
-      ? 'h-12 rounded-xl bg-lime-500 active:bg-lime-600'
+      ? 'h-12 rounded-xl bg-lime-500/20 active:bg-lime-500/30'
       : variant === 'destructive'
         ? 'h-12 rounded-xl bg-red-500 active:bg-red-700'
         : variant === 'secondary'
@@ -55,7 +55,7 @@ export function AuthButton({
 
   const text =
     variant === 'primary'
-      ? 'text-[17px] font-semibold text-on-lime'
+      ? 'text-[17px] font-semibold text-foreground'
       : variant === 'destructive'
       ? 'text-[17px] font-semibold text-on-accent'
       : variant === 'secondary'
@@ -73,7 +73,7 @@ export function AuthButton({
     >
       {busy ? (
         <ActivityIndicator
-          color={variant === 'primary' ? ON_LIME : variant === 'destructive' ? ON_ACCENT : undefined}
+          color={variant === 'destructive' ? ON_ACCENT : undefined}
         />
       ) : (
         <View className="flex-row items-center gap-2.5">

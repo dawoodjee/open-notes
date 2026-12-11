@@ -149,11 +149,11 @@ export function PasscodeSetupDialog({
               <Pressable
                 onPress={() => void guard('app:passcode', "Couldn't set up the passkey", setUpPasskey)}
                 disabled={busy}
-                className="px-6 py-3 rounded-full bg-lime-500 items-center"
+                className="px-6 py-3 rounded-full bg-lime-500/20 items-center"
                 accessibilityRole="button"
                 accessibilityLabel="Use a passkey"
               >
-                <Text className="text-base font-medium text-on-lime">Use a passkey</Text>
+                <Text className="text-base font-medium text-foreground">Use a passkey</Text>
               </Pressable>
             ) : null}
 

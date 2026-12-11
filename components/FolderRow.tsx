@@ -169,7 +169,7 @@ export function FolderRow({
         // Type makes the label taller, instead of clipping its descenders.
         style={{ minHeight: 44, paddingVertical: 6 }}
         className={`flex-row items-center gap-2 px-3 rounded-xl ${
-          isSelected ? 'bg-lime-500' : 'bg-transparent'
+          isSelected ? 'bg-lime-500/20' : 'bg-transparent'
         }`}
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${noteCount} ${noteCount === 1 ? 'note' : 'notes'}`}
@@ -188,7 +188,7 @@ export function FolderRow({
           <Icon
             as={GlyphFor}
             style={{ width: iconSize, height: iconSize }}
-            className={isSelected ? 'text-on-lime' : 'text-lime-600 dark:text-lime-400'}
+            className="text-lime-600 dark:text-lime-400"
           />
         </View>
 
@@ -201,7 +201,7 @@ export function FolderRow({
         <View style={{ flex: 1, minWidth: 0 }}>
           <RNText
             className={`text-base ${
-              isSelected ? 'text-on-lime font-medium' : 'text-foreground'
+              isSelected ? 'text-foreground font-medium' : 'text-foreground'
             }`}
             numberOfLines={1}
             ellipsizeMode="tail"
@@ -212,7 +212,7 @@ export function FolderRow({
 
         {isEditing ? null : (
           <RNText
-            className={`text-sm ${isSelected ? 'text-on-lime' : 'text-muted-foreground'}`}
+            className={`text-sm ${'text-muted-foreground'}`}
             // The count is the row's one piece of data, so the NAME truncates
             // and this never does. minWidth reserves room for it before the
             // label is measured; textAlign keeps multi-digit counts aligned.

@@ -203,7 +203,7 @@ export function PadStylePanel({
                 key={pill.key}
                 disabled={unavailable}
                 onPress={() => onRun(pill.key)}
-                className={`px-3 py-1.5 rounded-full ${on ? 'bg-lime-500' : 'bg-foreground/10'}`}
+                className={`px-3 py-1.5 rounded-full ${on ? 'bg-lime-500/20' : 'bg-foreground/10'}`}
                 onLayout={
                   on ? (e) => onActivePillLayout(e.nativeEvent.layout.x) : undefined
                 }
@@ -213,7 +213,7 @@ export function PadStylePanel({
               >
                 <RNText
                   className={`${pill.className} ${
-                    on ? 'text-on-lime' : unavailable ? 'text-muted-foreground opacity-60' : 'text-foreground'
+                    on ? 'text-foreground' : unavailable ? 'text-muted-foreground opacity-60' : 'text-foreground'
                   }`}
                 >
                   {pill.label}

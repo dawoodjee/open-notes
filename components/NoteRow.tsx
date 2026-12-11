@@ -88,14 +88,16 @@ function NoteRowInner({
       ? `${isFirstInSection ? 'rounded-t-xl' : ''} ${isLastInSection ? 'rounded-b-xl' : ''}`
       : 'rounded-xl';
 
-  // The open note. Flat layouts get the accent border the reference draws;
-  // card layouts get a tint instead, because a border inside a shared rounded
-  // card cuts across the block. On a phone this is nearly moot anyway -- the
-  // list is hidden while a note is open.
+  // The open note: the same borderless light-lime tint as every other
+  // selection in the app -- the selected folder, toggled buttons (Adam,
+  // 2026-12-10). It replaced an accent border on flat layouts. On a phone
+  // this is nearly moot anyway -- the list is hidden while a note is open.
+  // The transparent border on flat rows, open or not, keeps every row the
+  // same size, so selecting one doesn't shift the list by a pixel.
   const openTreatment = isOpen
-    ? variant === 'flat'
-      ? 'border border-lime-500 bg-lime-500/10'
-      : 'bg-lime-500/10'
+    ? variant === 'card'
+      ? 'bg-lime-500/20'
+      : 'border border-transparent bg-lime-500/20'
     : variant === 'card'
       ? 'bg-card'
       : 'border border-transparent';
@@ -110,7 +112,7 @@ function NoteRowInner({
       // into a context menu. Longer than the swipe's own recognition, so the
       // gesture that started first wins.
       style={{ paddingHorizontal: variant === 'card' ? 12 : 10 }}
-      className={`${corners} ${openTreatment} ${isChecked ? 'bg-lime-500/15' : ''}`}
+      className={`${corners} ${openTreatment} ${isChecked ? 'bg-lime-500/20' : ''}`}
       accessibilityRole="button"
       accessibilityLabel={title}
       accessibilityState={isSelectMode ? { checked: isChecked } : { selected: isOpen }}
@@ -122,11 +124,11 @@ function NoteRowInner({
             <View
               className={
                 isChecked
-                  ? 'w-6 h-6 rounded-full bg-lime-500 items-center justify-center'
+                  ? 'w-6 h-6 rounded-full bg-lime-500/30 items-center justify-center'
                   : 'w-6 h-6 rounded-full border-2 border-muted-foreground'
               }
             >
-              {isChecked ? <Icon as={Check} className="w-4 h-4 text-on-lime" /> : null}
+              {isChecked ? <Icon as={Check} className="w-4 h-4 text-foreground" /> : null}
             </View>
           </View>
         ) : null}

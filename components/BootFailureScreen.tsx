@@ -10,7 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react-native';
 import { Icon } from '@/components/ui/icon';
-import { BACKGROUND, ON_ACCENT, ON_LIME, useTheme } from '@/contexts/ThemeContext';
+import { BACKGROUND, ON_ACCENT, useTheme } from '@/contexts/ThemeContext';
 
 /**
  * What the app shows when the vault or the database refuses to open.
@@ -127,12 +127,12 @@ export function BootFailureScreen({
         <Pressable
           onPress={handleRetry}
           disabled={retrying}
-          className="py-3.5 rounded-2xl bg-lime-500 items-center active:opacity-80 disabled:opacity-50 mb-3"
+          className="py-3.5 rounded-2xl bg-lime-500/20 items-center active:opacity-80 disabled:opacity-50 mb-3"
         >
           {retrying ? (
-            <ActivityIndicator color={ON_LIME} />
+            <ActivityIndicator />
           ) : (
-            <RNText className="text-sm font-semibold text-on-lime">Try again</RNText>
+            <RNText className="text-sm font-semibold text-foreground">Try again</RNText>
           )}
         </Pressable>
 
