@@ -16,6 +16,10 @@ import { ON_ACCENT } from '@/contexts/ThemeContext';
  *   quiet        text only, a way out or a less common path
  *   destructive  red, only for an action that erases something
  *
+ * Primary is the app's light lime tint, except in dark mode, where it is a
+ * brighter lime-400 at 50% (white text 4.7:1): the 20% tint read as a dim
+ * olive on the sign-in sheet (Adam, 2026-12-11). Sign-in screens only.
+ *
  * 48pt tall for the filled ones: above the 44pt minimum touch target with room
  * for 17pt text, the iOS body size.
  */
@@ -46,7 +50,7 @@ export function AuthButton({
 
   const shell =
     variant === 'primary'
-      ? 'h-12 rounded-xl bg-lime-500/20 active:bg-lime-500/30'
+      ? 'h-12 rounded-xl bg-lime-500/20 active:bg-lime-500/30 dark:bg-lime-400/50 dark:active:bg-lime-400/60'
       : variant === 'destructive'
         ? 'h-12 rounded-xl bg-red-500 active:bg-red-700'
         : variant === 'secondary'
