@@ -128,12 +128,12 @@ export default function AccountField({
               onPress={canCommit ? onCommit : undefined}
               disabled={!canCommit}
               className={`w-9 h-9 rounded-xl items-center justify-center ${
-                canCommit ? 'bg-lime-500 active:bg-lime-600' : 'bg-muted'
+                canCommit ? 'bg-lime-500/20 active:bg-lime-500/30' : 'bg-muted'
               }`}
             >
               <Icon
                 as={canCommit ? Check : X}
-                className={`w-4 h-4 ${canCommit ? 'text-on-lime' : 'text-muted-foreground'}`}
+                className={`w-4 h-4 ${canCommit ? 'text-foreground' : 'text-muted-foreground'}`}
               />
             </InputSlot>
           )}

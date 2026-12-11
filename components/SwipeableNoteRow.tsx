@@ -88,7 +88,7 @@ const CAPSULE_HEIGHT = 44;
  * cannot participate -- it compiles down to a static style.
  */
 const ACTION_COLORS = {
-  pin: ['#84cc16', '#65a30d'], // lime-500 -> lime-600
+  pin: ['#65a30d', '#4d7c0f'], // lime-600 -> lime-700: white icon 3.0:1 -> 4.8:1
   share: ['#3b82f6', '#2563eb'], // blue-500 -> blue-600
   move: ['#6366f1', '#4f46e5'], // indigo-500 -> indigo-600
   delete: ['#ef4444', '#dc2626'], // red-500 -> red-600
@@ -395,12 +395,7 @@ function SwipeAction({
         ]}
       >
         <Animated.View style={iconStyle}>
-          {/* Dark on the lime Pin capsule (white was 1.9:1), white on the
-              blue, indigo and red ones. */}
-          <Icon
-            as={icon}
-            className={`w-5 h-5 ${colors === ACTION_COLORS.pin ? 'text-on-lime' : 'text-on-accent'}`}
-          />
+          <Icon as={icon} className="w-5 h-5 text-on-accent" />
         </Animated.View>
       </Animated.View>
       <RNText className="text-xs text-muted-foreground" numberOfLines={1}>

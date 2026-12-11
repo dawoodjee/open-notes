@@ -15,7 +15,7 @@ import { CAPSULE_PADDING, GROUP_GAP, SLOT, SURFACE } from '@/lib/layout/chromeMe
  * and SIX different glyph sizes for what is conceptually one control --
  * `w-8 h-8 rounded-full border`, bare `44x44`, bare `44x36`,
  * `44x44 + bg-foreground/10`, `p-1.5 rounded-full active:bg-muted`,
- * `p-1.5 rounded-full hover:bg-muted`, and `w-10 h-10 rounded-full bg-lime-500`.
+ * `p-1.5 rounded-full hover:bg-muted`, and `w-10 h-10 rounded-full bg-lime-500/20`.
  * Two of those were hover-only, which on a phone means no press feedback at all.
  *
  * ── THE NUMBERS ARE MEASURED, NOT CHOSEN ──────────────────────────────────
@@ -217,7 +217,7 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
   };
 
   const glyph = (
-    <View style={inset} className={selected ? 'bg-lime-500' : undefined}>
+    <View style={inset} className={selected ? 'bg-lime-500/20' : undefined}>
       {/* Not rendered at all when selected or disabled: a toggled button has
           its own solid fill and must not also brighten under a cursor, or it
           reads as about to do something else; a disabled one must not react
@@ -237,7 +237,7 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
           disabled
             ? 'text-muted-foreground opacity-60'
             : accent
-              ? 'text-on-lime'
+              ? 'text-foreground'
               : 'text-foreground'
         }
       />
@@ -276,7 +276,7 @@ export const IconButton = React.forwardRef<View, IconButtonProps>(function IconB
       className={
         paintsSurface
           ? variant === 'accent'
-            ? 'bg-lime-500'
+            ? 'bg-lime-500/20'
             : 'bg-foreground/10'
           : undefined
       }

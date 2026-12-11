@@ -153,14 +153,14 @@ export function LockScreen() {
           <Pressable
             onPress={() => void guard('app:unlock', "Couldn't unlock", runPasskey)}
             disabled={busy}
-            className="px-6 py-3 rounded-full bg-lime-500"
+            className="px-6 py-3 rounded-full bg-lime-500/20"
             accessibilityRole="button"
             accessibilityLabel="Unlock with your passkey"
           >
             {busy ? (
               <ActivityIndicator />
             ) : (
-              <Text className="text-base font-medium text-on-lime">Unlock</Text>
+              <Text className="text-base font-medium text-foreground">Unlock</Text>
             )}
           </Pressable>
         </>

@@ -1426,7 +1426,7 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
 
 **Also found:** the dev PowerSync container had exited (code 0) about an hour earlier, around when the Mac's disk filled. It was restarted with `docker compose up -d`. Until then the two-device results were taken without downloads.
 
-### 2026-12-10 — Lime fills get dark labels (Adam: "A: dark text on lime")
+### 2026-12-10 — Lime fills get dark labels (Adam: "A: dark text on lime") — superseded the same day, see "Lime becomes a light tint" below
 - **What changed:** white on lime-500 was 1.9:1, under the 4.5:1 readability line. Labels and icons on every lime fill are now near-black `#1d1d1f` (8.5:1), and the lime itself is unchanged.
 - **Where:**
   - the primary button (`AuthButton`) and the other lime buttons;
@@ -1444,3 +1444,20 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
   - the red badge stays as the only sign something is off;
   - signed in, the row is unchanged (name, then "Account & Devices").
   - Checked in the web build's menu.
+
+### 2026-12-10 — Lime becomes a light tint, with normal text, everywhere (supersedes "dark labels")
+- **Adam:** "text changing color looks inconsistent, best to use the lighter lime shade around the selected item". He then asked for the tint without a border, "everywhere, including the selected Note".
+- **The rule:** lime never sits solid behind text or an icon. It's a borderless 20% tint (`bg-lime-500/20`, pressed `/30`), and text and icons keep their normal colours (`text-foreground`, the folder icon its usual lime).
+- **Where:**
+  - the selected folder and the open note card (which loses its lime border);
+  - toggled format chips and selected icon buttons, plus the ✓ and new-note circles;
+  - the checked note row, and its circle (`/30`);
+  - every lime button: `AuthButton` primary, Unlock, Use a passkey, OK, Try again, Import, and the account field's confirm.
+- **Left solid** (no text on them): the passcode dots and the progress bar.
+- **Pin swipe capsule (my call):** it stays solid, like the blue, indigo and red capsules beside it, but moves to lime-600→lime-700 so its white icon reaches 3.0→4.8:1. Icons need 3:1.
+- **Removed:** the `--on-lime` / `ON_LIME` token from the morning's change.
+- **Accepted:** the main button stands out less than a solid fill; it reads as Apple's "tinted" style.
+- **Verified:**
+  - web, light and dark: the selected folder, the open note and the sign-in button all show the borderless tint with normal text;
+  - flat rows keep a transparent border, so selecting a note doesn't shift the list;
+  - 542/542 tests, `tsc` clean.

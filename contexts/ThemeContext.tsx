@@ -153,12 +153,6 @@ export const BACKGROUND = { light: '#fbfbfd', dark: '#0a0a0c' } as const;
  */
 export const ON_ACCENT = '#fbfbfd';
 
-/**
- * Labels and icons on a LIME fill (buttons, the selected folder, the round
- * accent buttons). Near-black, 8.5:1 on lime-500 where white was 1.9:1 --
- * Adam's pick, 2026-12-10. Kept in step with --on-lime in global.css by hand.
- */
-export const ON_LIME = '#1d1d1f';
 
 /**
  * The launch screen's background, which is NOT the app's.
