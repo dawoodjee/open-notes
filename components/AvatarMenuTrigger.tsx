@@ -116,7 +116,7 @@ export default function AvatarMenuTrigger({
             says "nobody yet", and the name slot becomes the action. */}
         <MenuItem
           key="account"
-          textValue={isLoggedIn ? displayName : 'Enable sync'}
+          textValue={isLoggedIn ? displayName : 'Sync'}
           onPress={() => {
             if (isLoggedIn) {
               setIsManageAccountOpen(true);
@@ -126,31 +126,31 @@ export default function AvatarMenuTrigger({
           }}
           className="px-4 py-3 flex-row items-center gap-3"
         >
-          <View
-            className={`w-9 h-9 rounded-full items-center justify-center border ${
-              isLoggedIn ? 'bg-lime-100 border-lime-300' : 'bg-red-50 border-red-300'
-            }`}
-          >
-            {isLoggedIn ? (
-              <RNText allowFontScaling={false} className="text-xs font-bold text-lime-800">
-                {initials}
-              </RNText>
-            ) : (
-              <Icon as={CircleUserRound} className="text-red-500 w-5 h-5" />
-            )}
-          </View>
-          <View className="flex-1 max-w-[220px]">
-            {/* Signed out: one line, in the normal text colour (Adam,
-                2026-12-10). The red badge alone says something is off. */}
-            <RNText numberOfLines={1} className="text-base font-semibold text-foreground">
-              {isLoggedIn ? displayName : 'Enable sync'}
-            </RNText>
-            {isLoggedIn ? (
-              <RNText numberOfLines={1} className="text-[13px] text-muted-foreground">
-                Account & Devices
-              </RNText>
-            ) : null}
-          </View>
+          {isLoggedIn ? (
+            <>
+              <View className="w-9 h-9 rounded-full items-center justify-center border bg-lime-100 border-lime-300">
+                <RNText allowFontScaling={false} className="text-xs font-bold text-lime-800">
+                  {initials}
+                </RNText>
+              </View>
+              <View className="flex-1 max-w-[220px]">
+                <RNText numberOfLines={1} className="text-base font-semibold text-foreground">
+                  {displayName}
+                </RNText>
+                <RNText numberOfLines={1} className="text-[13px] text-muted-foreground">
+                  Account & Devices
+                </RNText>
+              </View>
+            </>
+          ) : (
+            // Signed out: an ordinary menu row like Select Notes and Settings --
+            // same 18px icon, same label style -- with only the icon red to say
+            // sync is off (Adam, 2026-12-10).
+            <>
+              <Icon as={CircleUserRound} className="text-red-500 w-[18px] h-[18px]" />
+              <MenuItemLabel className="text-base text-foreground">Sync</MenuItemLabel>
+            </>
+          )}
         </MenuItem>
 
         <MenuSeparator key="sep-account" />
