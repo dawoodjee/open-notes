@@ -1461,3 +1461,8 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
   - web, light and dark: the selected folder, the open note and the sign-in button all show the borderless tint with normal text;
   - flat rows keep a transparent border, so selecting a note doesn't shift the list;
   - 542/542 tests, `tsc` clean.
+- **2026-12-11, dark mode on sign-in (Adam: "dark mode needs a brighter lime, at least for sign in"):**
+  - **Previews:** the current 20% tint, lime-500 at 45%, lime-400 at 50% and 65%, and the original solid lime. Adam picked lime-400 at 50%, for sign-in only.
+  - **Where:** in dark mode only, `AuthButton` primary is `dark:bg-lime-400/50` (pressed `/60`), with white text at 4.7:1. That covers the sign-in sheet and its key screens.
+  - **Unchanged:** light mode, and every other lime surface in both modes, keep the 20% tint.
+  - **Verified:** in the web build, dark mode computes lime-400 at 0.5 alpha, and light mode still shows the pale tint.
