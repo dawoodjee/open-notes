@@ -1466,3 +1466,4 @@ Two-device run (5 alternating rounds about 1 s apart, logged):
   - **Where:** in dark mode only, `AuthButton` primary is `dark:bg-lime-400/50` (pressed `/60`), with white text at 4.7:1. That covers the sign-in sheet and its key screens.
   - **Unchanged:** light mode, and every other lime surface in both modes, keep the 20% tint.
   - **Verified:** in the web build, dark mode computes lime-400 at 0.5 alpha, and light mode still shows the pale tint.
+- **Then, light mode too (Adam: "yes, sign in button only"):** `AuthButton` primary is `bg-lime-400/50` (pressed `/60`) in both modes. Normal text: 13.3:1 in light, 4.7:1 in dark. All other lime surfaces keep the 20% tint. Checked in the web build in both modes.
