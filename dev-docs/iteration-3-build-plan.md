@@ -766,6 +766,27 @@ Measure two routes and escalate with a recommendation:
 
 **Release:** GitHub `v0.2.3` with the APK (Adam: "yes"). It replaces 0.2.2, which has the bug.
 
+## Release 0.2.4: today's look (2026-12-11) · branch `release-0.2.4`
+
+**What's in it:**
+- lime as a light tint with normal text;
+- the stronger lime-400 at 50% on the sign-in buttons;
+- the signed-out menu row "Sync", with a red crossed-out cloud.
+
+All are in the Decisions Log, 2026-12-10 and 2026-12-11. JavaScript and styles only; no native change.
+
+**Builds at `b6d24dc`, both against live:**
+- **APK:** versionName 0.2.4, certificate `f07d7219…` unchanged, live addresses only. `bg-lime-400/50` and `CloudOff` are in the bundle, and no debug logging.
+- **iPad:** CFBundleShortVersionString 0.2.4, with the same checks.
+
+**Installed:**
+- phone: versionName 0.2.4;
+- iPad: `devicectl` reports 0.2.4.
+
+**Release:** GitHub `v0.2.4` with the APK (Adam: "release").
+
+**Next:** the device checklist (iteration-4 plan, "Pending device tests").
+
 ## Out of scope for iteration 3
 
 Listed so these don't evaporate:

@@ -61,7 +61,7 @@ It looks cluttered, and expanding it looks unrefined.
 The stage plan decides how long history should last (per note? across launches?) and how undo should treat other devices' edits (step over them, or undo only this device's).
 
 ## Pending device tests (Adam, 2026-12-10: "group all the pending tests and do them at once later")
-Run together in one session with both devices to hand:
+Run together in one session with both devices to hand. **The 0.2.4 checklist** (24 checks in run order, including the 0.2.4 visual changes: lime tints, the "Sync" menu row, the sign-in button) is at https://claude.ai/artifact/6a41YTgapM6CuiVEJdFXUx. It's private to Adam, and "Copy results" gives text to paste back. The list below is its source:
 1. **0.2.3 swipe to indent,** on the phone and iPad:
    - while reading, then while editing;
    - the same note on both at about the same time: formatting must survive, and Issues may show "this device's version was kept".
