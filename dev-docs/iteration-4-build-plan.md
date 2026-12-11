@@ -87,5 +87,6 @@ Run together in one session with both devices to hand:
 | **iPad 7-day re-sign:** Sideloadly (Adam, 2026-12-09), or the paid Apple program for TestFlight | 2026-12-09 | Every 7 days until automated |
 
 ## Housekeeping (not features)
-- Delete `~/React/notes-apk/backups/live-2026-12-08.sql` once 0.2 has settled. It holds sign-in tokens.
+- ~~Delete `~/React/notes-apk/backups/live-2026-12-08.sql`~~ **done 2026-12-11** (Adam: "delete"). It held sign-in tokens, and it was the only copy of the to-do note's formatting from before 2026-12-10. Adam chose not to recover that.
+- The 0.2.2 GitHub release is left as it is, with no pointer to 0.2.3 (Adam: "no").
 - Dev test accounts from 2026-12-09 (`linksim-…`, `scene-…`, `skills-…`); harmless.
