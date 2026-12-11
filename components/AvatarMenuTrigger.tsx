@@ -6,7 +6,7 @@ import { useRouter } from 'expo-router';
 import { Pressable } from '@/components/ui/pressable';
 import { Icon } from '@/components/ui/icon';
 import { Menu, MenuItem, MenuItemLabel, MenuSeparator } from '@/components/ui/menu';
-import { Settings, CircleUserRound, MoreHorizontal, CircleCheck } from 'lucide-react-native';
+import { Settings, CircleUserRound, CloudOff, MoreHorizontal, CircleCheck } from 'lucide-react-native';
 
 import { useAuth } from '@/contexts/AuthContext';
 import { useProfile } from '@/lib/auth/useProfile';
@@ -145,9 +145,11 @@ export default function AvatarMenuTrigger({
           ) : (
             // Signed out: an ordinary menu row like Select Notes and Settings --
             // same 18px icon, same label style -- with only the icon red to say
-            // sync is off (Adam, 2026-12-10).
+            // sync is off (Adam, 2026-12-10). A crossed-out cloud: the state
+            // ("not syncing"), as iCloud draws it, rather than circular arrows,
+            // which read as "syncing now".
             <>
-              <Icon as={CircleUserRound} className="text-red-500 w-[18px] h-[18px]" />
+              <Icon as={CloudOff} className="text-red-500 w-[18px] h-[18px]" />
               <MenuItemLabel className="text-base text-foreground">Sync</MenuItemLabel>
             </>
           )}
